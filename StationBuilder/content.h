@@ -26,6 +26,8 @@ namespace content
 		int items = 0;                       //items, materials and families in the files
 		int materials = 0;
 		int families = 0;
+		int regions = 0;                     //kinds of region
+		int grounds = 0;
 		int errors() const;
 		int warnings() const;
 	};

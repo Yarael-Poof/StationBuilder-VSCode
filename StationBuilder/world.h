@@ -1,4 +1,5 @@
 #pragma once
+#include "player.h"
 #include "station.h"
 #include "electricalNetwork.h"
 #include "fluidNetwork.h"
@@ -6,6 +7,11 @@
 #include "logistics.h"
 #include "processing.h"
 #include "flight.h"
+#include "repair.h"
+#include "tileCatalogue.h"
+#include "terrain.h"
+#include "terrainView.h"
+#include "lighting.h"
 #include <SFML/Graphics/View.hpp>
 #include <memory>
 #include <string>
@@ -15,6 +21,73 @@ class simulationManager;
 class gameManager;
 class textureManager;
 struct vessel;
+
+//the numbers regions work with
+namespace regionTuning
+{
+	const double radius = 1000.0;       //m: a region reaches this far from its middle (2 km across)
+	const int asteroidGrid = 18;        //tiles: a test asteroid's grid
+	//made regions (from the content files' kinds of region)
+	const char* const derelictFolder = "derelicts";   //the derelicts' layouts: blueprint files (not in the build menu)
+	const double asteroidSpread = 0.45; //asteroids are scattered over this share of the radius round the middle
+	const double derelictSpread = 0.15; //derelicts lie nearer it
+	const int startingCount = 5;        //a new game's regions beyond home
+	const double nearestMm = 18.0;      //how far they are from home: the first (the nearest) up to 12 Mm more than this
+	const double farthestMm = 80.0;
+	const double apartMm = 12.0;        //and at least this far from each other
+}
+
+//travel between regions: a placeholder until the ships' own drives (slip travel) are designed. a ship flies to its
+//region's edge on the side facing where it is going, pays its fuel there, is in transit (in no region) for a time that
+//grows with the distance, and arrives on the far region's edge facing in
+namespace travelTuning
+{
+	const double secondsPerMm = 6.0;        //game seconds in transit for each megametre between the regions
+	const double fuelPerTonneMm = 0.4;      //kg of fuel for each tonne of ship and megametre
+	const double edgeMargin = 30.0;         //m inside the edge: where it leaves from, and arrives at
+	const double atEdge = 12.0;             //m from its departure point: close enough to go
+}
+
+//a ship's travel to another region: on its way to its region's edge (phase 1), or in transit (phase 2)
+struct travelPlan
+{
+	int from = -1;
+	int to = -1;
+	int phase = 0;              //0 none, 1 to the edge, 2 in transit
+	double secondsLeft = 0.0;
+	double seconds = 0.0;       //the whole transit
+	double fuelKg = 0.0;        //what it pays at the edge
+	std::string note;           //why it stopped (not enough fuel at the edge...), for its panel
+};
+
+//what a body is: the station, a ship, a derelict (someone else's, wrecked), an asteroid, a surface (a planet's ground,
+//or a test patch of terrain)
+enum class bodyKind { station, ship, derelict, asteroid, surface };
+const char* bodyKindName(bodyKind _kind);
+bodyKind bodyKindFrom(const std::string& _name, bodyKind _otherwise);
+
+//a region: an area of space the game takes place in (the station's, an asteroid field, an old station's...), seen one
+//at a time on the screen and the nav map. its bodies are the world's vessels that are in it (vessel::region). it ticks
+//while anything of the player's is in it (the player, its station, its ships), and is frozen otherwise.
+//the region grid: bodies at rest there (the station, asteroids, parked ships) sit square on it at whole tiles and decks,
+//so they are drawn together and can touch
+struct region
+{
+	std::string name;
+	std::string kind = "home";          //what it is: "home", "test", or a kind of region from the content files (regions.toml)
+	std::uint32_t seed = 0;             //what its bodies are made from: the same seed makes the same region
+	double radius = regionTuning::radius;
+	vec2 middle;                        //the area point at its middle
+	vec2 sector;                        //where it is among the regions (the sector map), in megametres (Mm)
+	vec2 gridCorner;                    //the area point at the corner of the grid's tile 1,1 (before it, up and left)
+	bool gridSet = false;               //set from the first body put on it (the station)
+	bool active = true;                 //ticking
+	//its bodies have been made. a region of a content kind is charted (on the sector map) but empty until a ship first
+	//arrives (world::generateRegion); home and test regions are made as they are added
+	bool generated = true;
+	//its sun (lighting.h): none, unless it is near a star (a planet's surface); the lighting panel changes it
+	lighting::sunlight sun;
+};
 
 //a docking point on a vessel: where it is, the face a ship docks against, and its item (the docks are found again
 //whenever the vessel changes)
@@ -79,7 +152,21 @@ struct vessel
 	vessel& operator=(const vessel&) = delete;
 
 	std::string name;
-	bool ship = false;
+	bool ship = false;           //it can move (has engines to fly with)
+	bodyKind kind = bodyKind::station;
+	bool owned = true;           //the player's: its region ticks while it is there
+	int region = 0;              //which of the world's regions it is in
+	std::string folder;          //where its decks are saved ("" until it is first saved)
+	//on the region grid (at rest, square to it): its tile + gridOffset is the grid's tile, its deck + deckOffset the
+	//grid's height. a docked ship is on it through its host (world::gridPlace)
+	bool onGrid = false;
+	sf::Vector2i gridOffset;
+	int deckOffset = 0;
+	//flying to a place on the grid to park there (the dock autopilot, with a berth on the grid)
+	bool parking = false;
+	sf::Vector2i parkOffset;
+	bool ticking = false;        //its simulations are on the clock (its region is active)
+	travelPlan travel;           //on its way to another region (region is -1 while in transit)
 	station layout;              //its decks
 	electricalNetwork power;
 	fluidNetwork liquid;
@@ -87,6 +174,13 @@ struct vessel
 	logisticsNetwork items;
 	processingSystem machines;
 	flightSystem flight;         //a ship's engines and motion; the station just keeps still
+	repairSystem repairs;        //what is being mended (repair.h)
+	//its terrain (an asteroid, a planet's surface), if it has one: on its decks' grid, its heights from its deck 0's floor;
+	//and what is drawn of it (made again when it, or the deck it is seen from, changes)
+	std::unique_ptr<terrain> ground;
+	terrainMesh groundMesh;
+	//gives it a terrain (empty), or takes it away (nullptr)
+	terrain* makeGround();
 	//the screen's view of it when it was last looked at (each vessel keeps its own), and the revision its line art
 	//was last drawn for
 	sf::View camera;
@@ -105,11 +199,95 @@ public:
 	world(textureManager& _textures, simulationManager& _simulation);
 	~world();
 
+	//the player (player.h): on a deck of one of the vessels, with what it carries. saved in the .world file
+	player character;
+
+	//---- regions ----
+	//region 0 is home: the station's. a new world has just it
+	int regionCount() const { return int(regions.size()); }
+	region& regionAt(int _index) { return regions[size_t(_index)]; }
+	const region& regionAt(int _index) const { return regions[size_t(_index)]; }
+	int addRegion(const std::string& _name, const std::string& _kind, std::uint32_t _seed);
+	int regionNamed(const std::string& _name) const;
+	//the bodies in a region, by number
+	std::vector<int> bodiesIn(int _region) const;
+	//which regions tick: those with the player, or anything of the player's, in them. their bodies' simulations go on
+	//the clock, the others' come off it. (each change of region calls it)
+	void updateActive();
+
+	//---- the region grid ----
+	//where a body sits on its region's grid, if it does: at rest there, or docked to something that is. false if not
+	bool gridPlace(const vessel& _body, sf::Vector2i& _offset, int& _deckOffset) const;
+	//puts a body at rest on its region's grid (square, still; the first one there sets where the grid is)
+	void placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset);
+	//the region's grid: where its tile 1,1's corner is (set from the station, or the region's middle)
+	vec2 gridCorner(int _region);
+	//would a body at this place on the grid overlap another body there (a tile with something on it of each)? the one it
+	//would overlap, or nullptr. _gap: tiles to keep between them; _wholeAreas: the others' whole decks' areas count, built
+	//on or not (so something new keeps out of where the station can grow)
+	vessel* overlapping(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _gap = 0, bool _wholeAreas = false) const;
+	//the nearest whole place on the grid to where a body is now
+	sf::Vector2i nearestGridOffset(const vessel& _body);
+	//sends a ship to park at the nearest place on the grid to it (the autopilot flies it in square, as docking does). false
+	//and why if it can't (another body is there, it is docked)
+	bool parkHere(vessel& _ship, std::string* _whyNot = nullptr);
+	//lets a parked ship go: it floats free, still, where it was
+	void leaveGrid(vessel& _ship);
+	//an asteroid: a lump of rock tiles about _across tiles across (0: 8-14, from the seed), of the rocks given (solid
+	//items and their shares: the largest share its body, the others in clusters through it, each about its share of the
+	//tiles; none given: plain rock), on its region's grid clear of everything else (two tiles between), as near _aim (an
+	//area point) as it can be, or the region's middle
+	vessel& addAsteroid(int _region, std::uint32_t _seed, int _across = 0, const std::vector<std::pair<std::string, double>>& _rocks = {},
+		const vec2* _aim = nullptr);
+	//a test patch of terrain (terrainMaker::testPatch), _size tiles square, on the region's grid clear of everything (two
+	//tiles between), as near its middle as it can be: decks over it up to its height, all open
+	vessel& addTerrainPatch(int _region, std::uint32_t _seed, int _size = 32);
+	//a tile of a body taken at a deck: something built on it there, or its terrain's rock in that deck's half steps
+	static bool takenAt(const vessel& _body, int _deck, sf::Vector2i _tile);
+	//a derelict: one of the layouts in derelicts/ (a blueprint file, by its name without .toml), weathered by the rule's
+	//damage (decks::weather), what its tanks held mostly gone, its containers holding the rule's loot; on its region's
+	//grid as near _aim as it can be. nullptr (and a message) if the layout can't be read
+	vessel* addDerelict(int _region, const derelictRule& _rule, std::uint32_t _seed, const vec2* _aim = nullptr);
+	//a region of a kind from the content files, charted but not made yet (generateRegion makes it when a ship first
+	//arrives): named from its kind's names (one not taken), or "<kind name> N". its number
+	int addRegionOfKind(const regionKindInfo& _kind, std::uint32_t _seed, vec2 _sector);
+	//makes a region's bodies from its kind if they aren't made yet: derelicts near its middle (each with its chance),
+	//asteroids scattered round it. a ship arriving calls it
+	void generateRegion(int _region);
+	//a new game's regions beyond home: a few of the content files' kinds of region, picked by their weights, 18-80 Mm away
+	//(the nearest one has asteroids). without any kinds, Rock field: a hand-made one with a few test asteroids
+	void startingRegions(std::uint32_t _seed);
+	//a test region: a kind picked by weight (empty, kind "test", if there are none), somewhere 20-60 Mm from home. its number
+	int addTestRegion(std::uint32_t _seed);
+
+	//---- travel between regions (a placeholder for the ships' own drives) ----
+	//megametres between two regions
+	double distanceBetween(int _from, int _to) const;
+	//what going would take: whether it can, the time in transit, the fuel, the distance
+	struct travelQuote
+	{
+		bool possible = false;
+		std::string whyNot;
+		double seconds = 0.0;
+		double fuelKg = 0.0;
+		double distance = 0.0;
+	};
+	travelQuote quoteTravel(vessel& _ship, int _to);
+	//sends a ship (leaving the grid if it is parked) to its region's edge, then on to the other region. false and why if
+	//it can't (docked, no power at its console, no engine, not enough fuel...)
+	bool travelTo(vessel& _ship, int _to, std::string* _whyNot = nullptr);
+	//calls it off on the way to the edge (in transit it can't be)
+	void cancelTravel(vessel& _ship);
+	//(testing) there at once, free: undocked or left the grid, then on the far region's edge
+	void jumpTo(vessel& _ship, int _to);
+	//where a region's edge is, on the side facing another region (an area point)
+	vec2 edgeTowards(int _region, int _other) const;
+
 	//adds a vessel (and its simulations to the clock). it lives as long as the world, or until clearShips
 	vessel& add(const std::string& _name, bool _ship);
 	//a new ship with the starter layout (shipLayout::starter), a little way from the others, facing up the map
 	vessel& newShip();
-	//takes away every ship (before loading)
+	//takes away every body but the station, and every region but home (before loading)
 	void clearShips();
 
 	int count() const { return int(vessels.size()); }
@@ -127,6 +305,8 @@ public:
 	int takeViewChange() { const int v = wantedView; wantedView = -1; return v; }
 	void setViewed(int _index);
 	std::string nextShipName() const;
+	//"Asteroid 3": the first free name of that kind
+	std::string nextName(const std::string& _start) const;
 	int numberOf(const vessel& _vessel) const;
 
 	//---- docking (docking.cpp) ----
@@ -181,6 +361,18 @@ private:
 	textureManager* textures;
 	simulationManager* sim;
 	std::vector<std::unique_ptr<vessel>> vessels;
+	std::vector<region> regions;
+	//puts a body's simulations on the clock, or takes them off
+	void setTicking(vessel& _body, bool _on);
+	//holds the bodies at rest on their grid in place (each tick, before the docked ships)
+	void holdGrounded();
+	//each tick: ships on their way to the edge, in transit, arriving
+	void tickTravel(double _dt);
+	//a ship arriving in a region, on its edge facing in from where it came (the region made first, if it isn't yet)
+	void arrive(vessel& _ship, int _to, int _from);
+	//puts a body on its region's grid at the nearest place to _aim (an area point) clear of everything, _gap tiles
+	//between, searching outwards
+	void settle(vessel& _body, int _region, vec2 _aim, int _gap);
 	int viewedIndex = 0;
 	int wantedView = -1;
 	int shipsMade = 0;

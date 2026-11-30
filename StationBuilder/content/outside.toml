@@ -67,6 +67,7 @@ thermal = { mass = 8000 }
 # ships dock at its far end (the lower right face of its last tile, unturned); cargo comes and goes through the item
 # port at its hull end, and fuel and other liquids through the liquid port beside it (on a frame with a pipe)
 dock = { tile = [3, 0], face = "LR" }
+passable = true               # a walkway: the player walks along it to a ship docked at its end
 ports = [
     { tile = [0, 0], side = "UL", carries = "items" },
     { tile = [0, 0], side = "UR", carries = "liquid" },

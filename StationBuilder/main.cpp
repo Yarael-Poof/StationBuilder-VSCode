@@ -34,6 +34,8 @@
 #include "world.h"
 #include "navView.h"
 #include "lighting.h"
+#include "player.h"
+#include "inventoryView.h"
 #include "fps.h"
 #include <iostream>
 #include <cstdio>
@@ -41,6 +43,7 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <random>
 
 
 const float zoomAmount{ 1.1f };
@@ -233,7 +236,7 @@ namespace gui
         return text;
     }
 
-    // top right: pause/play, the speed buttons, and the simulation clock. Space and 1/2/3 do the same.
+    // top right: pause/play, the speed buttons, and the simulation clock. Space and F1/F2/F3 do the same.
     // drawn at the panel scale with the panel font. returns the screen y of its bottom edge
     float timeControls(simulationManager& sim, bool showDebug, std::uint64_t stationRevision, float scale, ImFont* font)
     {
@@ -335,12 +338,14 @@ int main()
     const sf::Texture decksIcon = gui::loadIcon("gui/decks.png");
     const sf::Texture exteriorIcon = gui::loadIcon("gui/exterior.png");
     const sf::Texture navIcon = gui::loadIcon("gui/nav.png");
+    const sf::Texture repairIcon = gui::loadIcon("gui/repair.png");
+    const sf::Texture subfloorIcon = gui::loadIcon("gui/subfloor.png");
 
     simulationManager simulation;   // fixed 10 Hz tick for the electrical (later thermal, liquid) simulations
     buildMenu buildBar;             // the panel along the bottom: tabs, item icons and a preview
     // copy and paste, and blueprints: C selects tiles to copy, B opens the Blueprints menu (blueprints/ folder)
     blueprintTool blueprintMaker;
-    // the decks: each one's area (any shape) and adding or taking them away (D); the station seen from outside (O)
+    // the decks: each one's area (any shape) and adding or taking them away (Shift+D); the station seen from outside (O)
     deckPanel deckTools;
     bool showExterior = false;
     // the nav map (N): the station and the ships from above, where ships are flown (navView.h)
@@ -362,6 +367,11 @@ int main()
     tilePanel selection;            // the selected tile's panel: its objects, readings and settings (left click, Esc closes)
     double powerAnimationSeconds = 0.0;   // moves the power view's flow dots; runs with the simulation's speed, stops when paused
     bool deleteMode = false;        // left click removes the top object of a tile (Delete key or bulldozer button)
+    // the repair tool (F or the spanner button): a click, or a drag over an area, marks what is damaged there for repair
+    // (repair.h); with Shift it calls the repairs off
+    bool repairMode = false;
+    bool repairDragging = false;
+    sf::Vector2i repairFrom;
 
 
 
@@ -398,10 +408,38 @@ int main()
     // simulations (power, liquids, heat, item tubes, machines, flight), all on the one clock. the screen shows one of
     // them at a time; the nav map (N) shows them all
     world universe(textureMaster, simulation);
-    // a new game: the station (save and load use its name) with a small walled room on its lowest deck and an
-    // octagonal deck above it to build on (decks.h)
+    // a new game: the station (save and load use its name), derelict: a damaged room on its lowest deck with a broken
+    // generator and a crate of salvaged iron, a breached annex, and a wreck on the octagonal deck above (decks.h)
     vessel& homeStation = universe.add("Haxel_Port", false);
-    decks::startingStation(homeStation.layout);
+    decks::derelictStation(homeStation.layout);
+    // the player (player.h): a cylinder on the lowest deck, next to the crate of salvaged iron. WASD moves it, H its torch,
+    // 1-5 the hotbar slot in hand, Tab its inventory. the camera follows it while it walks
+    player& you = universe.character;
+    you.placeAtStart(0, 0, *homeStation.layout.getIsoLevel(0.f));
+    // the regions beyond home (world.h): Rock field, a few test asteroids, until regions are made from the content files
+    universe.startingRegions(std::uint32_t(std::random_device{}()));
+    playerArt youArt;
+    if (!youArt.make())
+        std::cout << "[PLAYER] its pictures couldn't be made: it isn't drawn" << std::endl;
+    bool showInventory = false;
+    bool cameraFollows = false;   // gliding to the player while it walks; a drag of the view stops it
+    // the screen going to another body on the region grid (world.h) without moving: the view shifted by where that body's
+    // grid sits on this one's, at the same height. _offset: its tile + _offset is this one's tile; _deckOffset the same
+    // for decks. it happens at the start of the next frame (a tile clicked there is selected then)
+    bool selectAfterSwitch = false;
+    int selectLevel = 0;
+    sf::Vector2i selectTile;
+    auto goSeamlessly = [&](vessel& _from, vessel& _to, sf::Vector2i _offset, int _deckOffset) {
+        isometricLevel& mine = *_from.layout.getCurrentIsoLevel();
+        isometricLevel& theirs = *_to.layout.getIsoLevel(0.f);
+        const sf::Vector2f shift = mine.tileCentreWorld(sf::Vector2f(float(1 + _offset.x), float(1 + _offset.y))) - theirs.tileCentreWorld(sf::Vector2f(1.f, 1.f));
+        sf::View same = window.getView();
+        same.move(-shift);
+        _to.camera = same;
+        _to.cameraSet = true;
+        _to.layout.setCurrentLevel(std::clamp(_from.layout.getCurrentLevel() - _deckOffset, 0, _to.layout.getLayerListSize() - 1));
+        universe.requestView(universe.numberOf(_to));
+    };
     // a content change saved from the editor reaches the station and every ship
     editor.allStations = [&]() { return universe.stations(); };
 
@@ -416,6 +454,8 @@ int main()
     // build and delete are mutually exclusive: turning delete on switches build off
     auto setDeleteMode = [&](bool _on) {
         deleteMode = _on;
+        if (_on)
+            repairMode = false;
         if (_on && universe.viewed().layout.getBuildMode())
             universe.viewed().layout.toggleBuildMode();
         if (_on)
@@ -429,7 +469,21 @@ int main()
         if (universe.viewed().layout.getBuildMode())
             universe.viewed().layout.toggleBuildMode();
         deleteMode = false;
+        repairMode = false;
+        repairDragging = false;
         deckTools.stopTool();
+    };
+    // the repair tool: every other tool off
+    auto setRepairMode = [&](bool _on) {
+        if (_on)
+        {
+            leaveBuildModes();
+            blueprintMaker.stop();
+            showExterior = false;
+            showNav = false;
+        }
+        repairMode = _on;
+        repairDragging = false;
     };
     // the outside view: every tool off, and no tile selected
     auto setExterior = [&](bool _on) {
@@ -469,6 +523,8 @@ int main()
             blueprintMaker.stop();
             selection.clear();
             worldFiles::load(universe, gameMaster, textureMaster);
+            for (int v = 0; v < universe.count(); v++)
+                universe.at(v).repairs.cancelAll();   // what was marked is gone with the old station
         }
         if (const int next = universe.takeViewChange(); next >= 0 && next != universe.viewedNumber())
         {
@@ -490,7 +546,10 @@ int main()
                 first.setCenter(to.layout.getCurrentIsoLevel()->tileCentreWorld(sf::Vector2f(float(middle.x), float(middle.y))));
                 window.setView(first);
             }
+            if (selectAfterSwitch)
+                selection.select(selectLevel, selectTile);
         }
+        selectAfterSwitch = false;
         // the vessel on screen this frame: building, the tile panel and the views below all work on it
         vessel& here = universe.viewed();
         station& HaxelPort = here.layout;
@@ -538,6 +597,7 @@ int main()
                 }
                 else if (event.mouseButton.button == sf::Mouse::Right && !guiWantsMouse) {
                     moving = true;        // right button drags the view
+                    cameraFollows = false;
                     oldPos = window.mapPixelToCoords(sf::Vector2i(event.mouseButton.x, event.mouseButton.y));
                 }
             }
@@ -582,6 +642,8 @@ int main()
                     // panel closes
                     if (deckTools.escape() || blueprintMaker.escape())
                         ;
+                    else if (showInventory)
+                        showInventory = false;
                     else if (showNav)
                         setNav(false);
                     else if (showExterior)
@@ -590,8 +652,15 @@ int main()
                         HaxelPort.toggleBuildMode();
                     else if (deleteMode)
                         setDeleteMode(false);
+                    else if (repairMode)
+                        setRepairMode(false);
                     else
                         selection.clear();
+                }
+                else if (event.key.code == sf::Keyboard::F1 || event.key.code == sf::Keyboard::F2 || event.key.code == sf::Keyboard::F3)
+                {
+                    // the speeds (1-5 are the hotbar's)
+                    simulation.setSpeed(event.key.code == sf::Keyboard::F1 ? 1 : event.key.code == sf::Keyboard::F2 ? 2 : 4);
                 }
                 else if (event.key.code == sf::Keyboard::F5)
                 {
@@ -650,6 +719,10 @@ int main()
                         panelScaleChanged = panelScaleChanged || newScale != panelScale;
                         panelScale = newScale;
                     }
+                    else if (event.key.code == sf::Keyboard::F)
+                        setRepairMode(!repairMode);
+                    else if (event.key.code == sf::Keyboard::U)
+                        subfloor::shown = !subfloor::shown;   // the subfloor view: what runs under the floor
                     else if (event.key.code == sf::Keyboard::Delete)
                         setDeleteMode(!deleteMode);
                     else if (event.key.code == sf::Keyboard::PageUp)
@@ -681,8 +754,22 @@ int main()
                         setExterior(!showExterior);
                     else if (event.key.code == sf::Keyboard::N)
                         setNav(!showNav);
+                    else if (event.key.code == sf::Keyboard::M)
+                    {
+                        // the sector map: the regions, and travel between them (the nav map's other side)
+                        if (!showNav)
+                        {
+                            setNav(true);
+                            nav.sector = true;
+                        }
+                        else
+                            nav.sector = !nav.sector;
+                    }
                     else if (event.key.code == sf::Keyboard::D)
-                        deckTools.toggle();
+                    {
+                        if (event.key.shift)
+                            deckTools.toggle();   // Shift+D: plain D moves the player
+                    }
                     else if (event.key.code == sf::Keyboard::B)
                         blueprintMaker.togglePanel();
                     else if (event.key.code == sf::Keyboard::R && blueprintMaker.current() == blueprintTool::mode::placing)
@@ -701,12 +788,15 @@ int main()
                         setItemsView(!showItemsView);
                     else if (event.key.code == sf::Keyboard::Space)
                         simulation.togglePaused();
-                    else if (event.key.code == sf::Keyboard::Num1)
-                        simulation.setSpeed(1);
-                    else if (event.key.code == sf::Keyboard::Num2)
-                        simulation.setSpeed(2);
-                    else if (event.key.code == sf::Keyboard::Num3)
-                        simulation.setSpeed(4);
+                    else if (event.key.code >= sf::Keyboard::Num1 && event.key.code <= sf::Keyboard::Num5)
+                        you.inHand = int(event.key.code - sf::Keyboard::Num1);   // the hotbar slot in hand
+                    else if (event.key.code == sf::Keyboard::H)
+                    {
+                        you.torch = !you.torch;
+                        contentWindow.notice(you.torch ? "torch on (H)" : "torch off (H)", false);
+                    }
+                    else if (event.key.code == sf::Keyboard::Tab)
+                        showInventory = !showInventory;
                 }
             }
 
@@ -728,6 +818,72 @@ int main()
         if (!simulation.isPaused())
             powerAnimationSeconds += frameTime.asSeconds() * simulation.getSpeed();
 
+        // the player walks with WASD (screen directions), on its own clock (not the simulation's: it moves while paused),
+        // while the deck view is shown and nothing is being typed. (Shift and Ctrl leave the keys to Shift+D and the like.)
+        // a walk on another deck or vessel than the one shown brings the screen to it first
+        // (its vessel or deck gone, taken away in the Decks panel: back to its start)
+        if (you.placed && (you.vessel < 0 || you.vessel >= universe.count() || you.deck < 0 || you.deck >= universe.at(you.vessel).layout.getLayerListSize()))
+            you.placed = false;
+        if (!you.placed)
+            you.placeAtStart(0, 0, *universe.home().layout.getIsoLevel(0.f));   // a game loaded from before there was a player
+        const bool modifier = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift) ||
+            sf::Keyboard::isKeyPressed(sf::Keyboard::LControl) || sf::Keyboard::isKeyPressed(sf::Keyboard::RControl);
+        if (you.placed && !showNav && !showExterior && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier &&
+            you.vessel >= 0 && you.vessel < universe.count())
+        {
+            sf::Vector2f way;
+            if (sf::Keyboard::isKeyPressed(sf::Keyboard::W)) way.y -= 1.f;
+            if (sf::Keyboard::isKeyPressed(sf::Keyboard::S)) way.y += 1.f;
+            if (sf::Keyboard::isKeyPressed(sf::Keyboard::A)) way.x -= 1.f;
+            if (sf::Keyboard::isKeyPressed(sf::Keyboard::D)) way.x += 1.f;
+            if (way != sf::Vector2f())
+            {
+                way /= std::sqrt(way.x * way.x + way.y * way.y);
+                if (you.vessel != universe.viewedNumber())
+                    universe.requestView(you.vessel);
+                else if (HaxelPort.getCurrentLevel() != you.deck)
+                    HaxelPort.setCurrentLevel(you.deck);
+                else
+                {
+                    // what it walks on: its deck, and the decks of the bodies beside it on the region grid at its height
+                    walking::ground under(*HaxelPort.getIsoLevel(float(you.deck)));
+                    std::vector<besideVessel> nextTo;
+                    for (const besideVessel& b : universe.beside(here))
+                    {
+                        const int theirDeck = you.deck - b.deckOffset;
+                        if (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
+                            continue;
+                        under.beside.push_back({ b.other->layout.getIsoLevel(float(theirDeck)), b.offset });
+                        nextTo.push_back(b);
+                    }
+                    you.walk(under, way, frameTime.asSeconds());
+                    cameraFollows = true;
+                    // stepped onto a body beside it: it is on that one now, and the screen goes with it
+                    const int onto = walking::deckUnder(under, you.position);
+                    if (onto >= 0)
+                    {
+                        const besideVessel& b = nextTo[size_t(onto)];
+                        you.position -= sf::Vector2f(b.offset);
+                        you.deck -= b.deckOffset;
+                        you.vessel = universe.numberOf(*b.other);
+                        universe.updateActive();
+                        goSeamlessly(here, *b.other, b.offset, b.deckOffset);
+                    }
+                }
+            }
+        }
+        // the camera glides after it (until it is there, or the view is dragged)
+        if (cameraFollows && !moving && you.vessel == universe.viewedNumber() && HaxelPort.getCurrentLevel() == you.deck)
+        {
+            sf::View followed = window.getView();
+            const sf::Vector2f target = HaxelPort.getIsoLevel(float(you.deck))->tileCentreWorld(you.position) - sf::Vector2f(0.f, playerArt::bodyHeight * 0.5f);
+            const sf::Vector2f off = target - followed.getCenter();
+            if (off.x * off.x + off.y * off.y < 0.25f)
+                cameraFollows = false;
+            followed.move(off * std::min(1.f, frameTime.asSeconds() * 6.f));
+            window.setView(followed);
+        }
+
         // ---- GUI: build the widgets for this frame (positions from the old stationGUI.txt) ----
         if (gui::iconButton("upLayer", upIcon, ImVec2(4, 20)))
             HaxelPort.incCurrentLevel();
@@ -739,12 +895,15 @@ int main()
             if (HaxelPort.getBuildMode())
             {
                 deleteMode = false;
+                repairMode = false;
                 blueprintMaker.stop();
                 deckTools.stopTool();
             }
         }
         if (gui::iconToggle("delete", bulldozerIcon, ImVec2(56, 160), deleteMode))
             setDeleteMode(!deleteMode);
+        if (gui::iconToggle("repair", repairIcon, ImVec2(108, 160), repairMode))
+            setRepairMode(!repairMode);
         if (gui::iconToggle("powerView", powerIcon, ImVec2(4, 300), showPowerView))
             setPowerView(!showPowerView);
         if (gui::iconToggle("heatView", heatIcon, ImVec2(56, 300), showHeatView))
@@ -771,6 +930,8 @@ int main()
             setExterior(!showExterior);
         if (gui::iconToggle("navMap", navIcon, ImVec2(108, 352), showNav))
             setNav(!showNav);
+        if (gui::iconToggle("subfloor", subfloorIcon, ImVec2(160, 352), subfloor::shown))
+            subfloor::shown = !subfloor::shown;
         if (gui::iconButton("bug", bugIcon, ImVec2(4, 230)))
             HaxelPort.toggleDebugMode();
         if (gui::iconButton("save", saveIcon, ImVec2(4, 480)))
@@ -794,7 +955,12 @@ int main()
             rightColumnBottom = fluidView::drawLegend(liquid, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
         else if (showItemsView)
             rightColumnBottom = logisticsView::drawLegend(items, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel, &machines);
-        selection.draw(HaxelPort, power, &heat, &liquid, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel, &items, &machines);
+        selection.draw(HaxelPort, power, &heat, &liquid, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel, &items, &machines, &here.repairs,
+            &you, universe.viewedNumber());
+        // the hotbar in the bottom right, and the inventory (Tab)
+        if (!showNav && !showExterior)
+            inventoryView::drawHotbar(you, panelScale, fonts.panel);
+        inventoryView::drawInventory(you, showInventory, panelScale, fonts.panel);
         // the nav map behind the GUI. "Go inside" closes it (the screen switches vessel at the start of the next frame);
         // while it is open the flying keys steer the picked ship
         if (showNav)
@@ -803,24 +969,29 @@ int main()
             setNav(false);
         nav.readControls(universe, showNav && window.hasFocus() && !ImGui::GetIO().WantTextInput);
         // which vessel is on screen
-        gui::label(ImVec2(60, 26), ImVec2(150, 18), here.name);
+        gui::label(ImVec2(60, 26), ImVec2(260, 18), here.name + (here.region >= 0 ? "  (" + universe.regionAt(here.region).name + ")" :
+            "  (in transit to " + universe.regionAt(std::max(here.travel.to, 0)).name + ")"));
+        // the subfloor view: cables, pipes and tubes under the floor shown, and built and bulldozed there
+        if (subfloor::shown && !showExterior && !showNav)
+            gui::label(ImVec2(60, 46), ImVec2(150, 18), "UNDER THE FLOOR (U)");
         // the Blueprints menu, and what the copy tool or placing is doing
         blueprintMaker.drawPanels(HaxelPort, textureMaster, panelScale, fonts.panel);
-        if (blueprintMaker.current() == blueprintTool::mode::placing && (HaxelPort.getBuildMode() || deleteMode))
+        if (blueprintMaker.current() == blueprintTool::mode::placing && (HaxelPort.getBuildMode() || deleteMode || repairMode))
             leaveBuildModes();   // a blueprint picked from the menu while building: placing it wins
         // the Decks panel; a deck added or taken away renumbers them, so the selected tile goes
         if (deckTools.draw(HaxelPort, panelScale, fonts.panel))
             selection.clear();
-        if (deckTools.active() && (HaxelPort.getBuildMode() || deleteMode || blueprintMaker.active()))
+        if (deckTools.active() && (HaxelPort.getBuildMode() || deleteMode || repairMode || blueprintMaker.active()))
         {
-            // an area tool just picked: it wins over building, bulldozing and copying
+            // an area tool just picked: it wins over building, bulldozing, repairing and copying
             if (HaxelPort.getBuildMode())
                 HaxelPort.toggleBuildMode();
             deleteMode = false;
+            repairMode = false;
             blueprintMaker.stop();
         }
         // any tool picked while outside goes back inside to use it
-        if (showExterior && (HaxelPort.getBuildMode() || deleteMode || blueprintMaker.active() || deckTools.active()))
+        if (showExterior && (HaxelPort.getBuildMode() || deleteMode || repairMode || blueprintMaker.active() || deckTools.active()))
             showExterior = false;
 
         // confirmation before loading, since loading replaces everything on screen
@@ -853,6 +1024,41 @@ int main()
         const sf::Vector2i mousePixel = sf::Mouse::getPosition(window);
         const sf::Vector2i hoveredTile = HaxelPort.getCurrentIsoLevel()->tileAtWorld(window.mapPixelToCoords(mousePixel, window.getView()));
         const bool hoveredInLevel = !showNav && HaxelPort.getCurrentIsoLevel()->isInLevel(hoveredTile);
+        // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
+        // to it. drawn with it, moved onto its grid
+        const std::vector<besideVessel> alongside = universe.beside(here);
+        // a tile of one of them under the mouse, where this one has nothing: a click goes to it (and selects the tile)
+        if (!showNav && !showExterior && !guiWantsMouse)
+        {
+            isometricLevel& shownLevel = *HaxelPort.getCurrentIsoLevel();
+            const bool mine = shownLevel.isInLevel(hoveredTile) && shownLevel.inArea(hoveredTile) &&
+                shownLevel.levelTiles[size_t(shownLevel.coords2TileIndex(hoveredTile.x, hoveredTile.y))].hasAnything();
+            for (const besideVessel& b : alongside)
+            {
+                const int theirDeck = HaxelPort.getCurrentLevel() - b.deckOffset;
+                if (mine || theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
+                    continue;
+                isometricLevel& theirs = *b.other->layout.getIsoLevel(float(theirDeck));
+                const sf::Vector2i at = hoveredTile - b.offset;
+                if (!theirs.isInLevel(at) || !theirs.inArea(at) || !theirs.levelTiles[size_t(theirs.coords2TileIndex(at.x, at.y))].hasAnything())
+                    continue;
+                ImGui::PushFont(fonts.panel);
+                ImGui::BeginTooltip();
+                ImGui::Text("%s", b.other->name.c_str());
+                ImGui::TextDisabled("click to go to it");
+                ImGui::EndTooltip();
+                ImGui::PopFont();
+                if (leftClicked)
+                {
+                    goSeamlessly(here, *b.other, b.offset, b.deckOffset);
+                    selectAfterSwitch = !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !blueprintMaker.active() && !deckTools.active();
+                    selectLevel = theirDeck;
+                    selectTile = at;
+                    leftClicked = false;   // (used: nothing is built or selected here)
+                }
+                break;
+            }
+        }
         // the copy tool's drag, or a click placing a copy or blueprint; the tiles it has selected tinted
         blueprintMaker.update(HaxelPort, hoveredTile, hoveredInLevel, leftClicked, sf::Mouse::isButtonPressed(sf::Mouse::Left), guiWantsMouse);
         blueprintMaker.highlight(HaxelPort, hoveredTile, hoveredInLevel);
@@ -867,8 +1073,8 @@ int main()
             {
                 buildBar.draw(&textureMaster);
                 std::string screenPos = std::to_string(mousePixel.x) + ","+ std::to_string(mousePixel.y);
-                gui::label(ImVec2(108, 164), ImVec2(67.2f, 18), screenPos);
-                gui::label(ImVec2(108, 184), ImVec2(67.2f, 18), hoveredInLevel ? std::to_string(hoveredTile.x) + "," + std::to_string(hoveredTile.y) : "-");
+                gui::label(ImVec2(160, 164), ImVec2(67.2f, 18), screenPos);
+                gui::label(ImVec2(160, 184), ImVec2(67.2f, 18), hoveredInLevel ? std::to_string(hoveredTile.x) + "," + std::to_string(hoveredTile.y) : "-");
             }
             if (hoveredInLevel)
                 HaxelPort.highlightTile(tileCoords, deleteMode ? sf::Color::Yellow : sf::Color::Red);
@@ -876,15 +1082,83 @@ int main()
             {
                 if (deleteMode)
                 {
-                    HaxelPort.getCurrentIsoLevel()->removeTopObjectFromTile(tileCoords);
+                    HaxelPort.getCurrentIsoLevel()->removeTopObjectFromTile(tileCoords, subfloor::shown);   // the subfloor view: what runs under the floor
                 }
                 else
                 {
                     //HaxelPort.getCurrentIsoLevel()->printTileInfo(tileCoords);
                     // the selected item as turned by R, with its shape if it is a cable or pipe
+                    // (in the subfloor view, under the floor: only cables, pipes and item tubes go there)
                     const std::string key = buildBar.placementKey();
-                    if (!key.empty() && !HaxelPort.getCurrentIsoLevel()->addObjectToTile(tileCoords, key, buildBar.placementSettings()))
-                        buildBar.warnAt(tileCoords, blockedMessageFor(key));   // refused: say why next to the tile
+                    if (!key.empty() && !buildBar.placesHere())
+                        buildBar.warnAt(tileCoords, "only cables, pipes and item tubes go under the floor: U for the deck");
+                    else if (!key.empty() && !HaxelPort.getCurrentIsoLevel()->addObjectToTile(tileCoords, key, buildBar.placementSettings()))
+                        buildBar.warnAt(tileCoords, subfloor::shown ? "a cable, pipe or tube goes under a floor, one of each to a tile" :
+                            blockedMessageFor(key));   // refused: say why next to the tile
+                }
+            }
+        }
+        // the repair tool: the tile (or the area dragged over) tinted, what is damaged under the mouse, and on letting go
+        // everything damaged there marked for repair (with Shift: the repairs there called off)
+        if (repairMode && !showNav && !showExterior)
+        {
+            const int level = HaxelPort.getCurrentLevel();
+            const bool cancelling = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift);
+            if (!guiWantsMouse && leftClicked && hoveredInLevel)
+            {
+                repairDragging = true;
+                repairFrom = hoveredTile;
+            }
+            const sf::Vector2i to = hoveredInLevel ? hoveredTile : repairFrom;
+            const sf::Color tint = cancelling ? sf::Color(255, 140, 140) : sf::Color(120, 255, 150);
+            if (repairDragging)
+            {
+                for (int y = std::min(repairFrom.y, to.y); y <= std::max(repairFrom.y, to.y); y++)
+                    for (int x = std::min(repairFrom.x, to.x); x <= std::max(repairFrom.x, to.x); x++)
+                        HaxelPort.highlightTile(sf::Vector2f(float(x), float(y)), tint);
+                if (!sf::Mouse::isButtonPressed(sf::Mouse::Left))
+                {
+                    repairDragging = false;
+                    if (cancelling)
+                    {
+                        for (int y = std::min(repairFrom.y, to.y); y <= std::max(repairFrom.y, to.y); y++)
+                            for (int x = std::min(repairFrom.x, to.x); x <= std::max(repairFrom.x, to.x); x++)
+                                here.repairs.cancel(level, { x, y });
+                        contentWindow.notice("repairs called off there", false);
+                    }
+                    else
+                    {
+                        const int marked = here.repairs.markArea(level, repairFrom, to);
+                        contentWindow.notice(marked > 0 ? std::to_string(marked) + (marked == 1 ? " thing" : " things") + " marked for repair" :
+                            "nothing there needs repairing (or it is marked already)", false);
+                    }
+                }
+            }
+            else if (hoveredInLevel && !guiWantsMouse)
+            {
+                HaxelPort.highlightTile(sf::Vector2f(hoveredTile), tint);
+                // what is damaged on the tile, and what mending it takes
+                std::vector<std::string> lines;
+                isometricLevel& shown = *HaxelPort.getCurrentIsoLevel();
+                shown.levelTiles[size_t(shown.coords2TileIndex(hoveredTile.x, hoveredTile.y))].forEachObject([&](tileObject* _o) {
+                    const tileObject& thing = _o->machine();
+                    if (!thing.type || thing.damage() <= 0.0)
+                        return;
+                    char text[200];
+                    snprintf(text, sizeof(text), "%s: %s %.0f%%%s - %s", thing.type->name.c_str(), thing.broken() ? "broken" : "damaged",
+                        100.0 * thing.damage(), here.repairs.marked(&thing) ? " (being repaired)" : "", repairSystem::costText(thing, true).c_str());
+                    if (std::find(lines.begin(), lines.end(), std::string(text)) == lines.end())
+                        lines.push_back(text);
+                });
+                if (!lines.empty())
+                {
+                    ImGui::PushFont(fonts.panel);
+                    ImGui::BeginTooltip();
+                    for (const std::string& line : lines)
+                        ImGui::TextUnformatted(line.c_str());
+                    ImGui::TextDisabled("click or drag to repair; Shift to call repairs off");
+                    ImGui::EndTooltip();
+                    ImGui::PopFont();
                 }
             }
         }
@@ -892,6 +1166,8 @@ int main()
         // F6: the content files' items, materials and problems; and the notice after an F5 reload
         contentWindow.draw(&textureMaster, panelScale, fonts.panel);
         editor.draw(HaxelPort, textureMaster, contentWindow, panelScale, fonts.panel);
+        // the sun of the region on screen (the panel can change it)
+        lighting.sun = universe.viewed().region >= 0 ? &universe.regionAt(universe.viewed().region).sun : nullptr;
         lighting.drawPanel(showLightingPanel, panelScale, fonts.panel);
 
         // the electrical network: catch up straight away if anything was built, bulldozed or set this frame (the
@@ -908,7 +1184,7 @@ int main()
             HaxelPort.setCurrentLevel(exteriorHover);
             showExterior = false;
         }
-        else if (leftClicked && !guiWantsMouse && !HaxelPort.getBuildMode() && !deleteMode && !blueprintMaker.active() && !deckTools.active() && !showExterior && !showNav)
+        else if (leftClicked && !guiWantsMouse && !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !blueprintMaker.active() && !deckTools.active() && !showExterior && !showNav)
         {
             if (hoveredInLevel)
                 selection.select(HaxelPort.getCurrentLevel(), hoveredTile);
@@ -970,6 +1246,34 @@ int main()
         else if (showItemsView && !guiWantsMouse && hoveredInLevel)
             logisticsView::drawInspector(items, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel);
         gui::label(ImVec2(13, 70), ImVec2(30, 18), std::to_string(HaxelPort.getCurrentLevel()), true);
+        // what is being repaired on the deck shown: a bar for how far each has mended (amber, and what it waits for, when
+        // it is short of something)
+        if (!showExterior && !showNav && !here.repairs.jobs().empty())
+        {
+            ImDrawList* draw = ImGui::GetBackgroundDrawList();
+            isometricLevel& shown = *HaxelPort.getCurrentIsoLevel();
+            const float zoom = float(window.getSize().x) / window.getView().getSize().x;
+            ImGui::PushFont(fonts.panel);
+            for (const repairJob& job : here.repairs.jobs())
+            {
+                if (job.level != HaxelPort.getCurrentLevel())
+                    continue;
+                const sf::Vector2i at = window.mapCoordsToPixel(shown.tileCentreWorld(sf::Vector2f(job.tile)), window.getView());
+                const float w = 30.f * zoom, h = std::max(3.f, 4.f * zoom);
+                const ImVec2 lo(float(at.x) - w * 0.5f, float(at.y) - h * 0.5f), hi(float(at.x) + w * 0.5f, float(at.y) + h * 0.5f);
+                const bool waiting = !job.waitingFor.empty();
+                draw->AddRectFilled(lo, hi, IM_COL32(20, 20, 20, 200));
+                draw->AddRectFilled(lo, ImVec2(lo.x + w * float(1.0 - job.object->damage()), hi.y), waiting ? IM_COL32(255, 190, 50, 255) : IM_COL32(110, 235, 130, 255));
+                draw->AddRect(lo, hi, IM_COL32(0, 0, 0, 255));
+                if (waiting && zoom > 0.6f)
+                {
+                    const materialInfo* m = findMaterial(job.waitingFor);
+                    const std::string text = "needs " + (m ? m->name : job.waitingFor);
+                    draw->AddText(ImVec2(lo.x, hi.y + 2.f), IM_COL32(255, 190, 50, 255), text.c_str());
+                }
+            }
+            ImGui::PopFont();
+        }
 
         // cables and pipes show arms only towards what they link to: redo their art whenever the station changes
         if (HaxelPort.getRevision() != here.lineArtRevision)
@@ -977,9 +1281,7 @@ int main()
             lineArt::update(HaxelPort, textureMaster);
             here.lineArtRevision = HaxelPort.getRevision();
         }
-        // vessels docked beside the one on screen (its docked ships, or the station it is docked to): drawn moved onto its
-        // grid, their line pieces kept up to date as its own are
-        const std::vector<besideVessel> alongside = universe.beside(here);
+        // the bodies beside the one on screen: their line pieces kept up to date as its own are
         for (const besideVessel& b : alongside)
         {
             if (b.other->layout.getRevision() != b.other->lineArtRevision)
@@ -1002,48 +1304,89 @@ int main()
             // the deck, and the deck level with it on each vessel beside it (moved onto its grid): those behind the dock
             // first, those in front after. lit (F9), or as the art is drawn
             const int deck = HaxelPort.getCurrentLevel();
+            // the deck, and each body beside it at this height, on one grid (drawn row by row of it together)
             std::vector<lighting::deck> shown;
-            auto addBeside = [&](bool _behind) {
-                for (const besideVessel& b : alongside)
-                {
-                    const int theirDeck = deck - b.deckOffset;
-                    if (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
-                        continue;
-                    const sf::Vector2<double> middle = b.other->flight.centreOnGrid();
-                    const bool behind = middle.x + b.offset.x + middle.y + b.offset.y < double(b.dockTile.x + b.dockTile.y);
-                    if (behind != _behind)
-                        continue;
-                    isometricLevel* theirs = b.other->layout.getIsoLevel(float(theirDeck));
-                    lighting::deck d;
-                    d.level = theirs;
-                    d.levelIndex = theirDeck;
-                    d.moved.translate(HaxelPort.getCurrentIsoLevel()->tileCentreWorld(sf::Vector2f(float(1 + b.offset.x), float(1 + b.offset.y))) -
-                        theirs->tileCentreWorld(sf::Vector2f(1.f, 1.f)));
-                    d.builtOnly = true;
-                    d.power = &b.other->power;
-                    d.machines = &b.other->machines;
-                    b.other->layout.highlightAllTiles(sf::Color::White);
-                    shown.push_back(d);
-                }
-            };
-            addBeside(true);
+            std::vector<vessel*> shownBodies;
             lighting::deck own;
             own.level = HaxelPort.getCurrentIsoLevel();
             own.levelIndex = deck;
             own.power = &power;
             own.machines = &machines;
+            // a body with terrain: its ground drawn from this deck's floor, and only what is built on the deck (no blank
+            // tiles over the ground)
+            if (here.ground)
+            {
+                here.groundMesh.update(*here.ground, *own.level, deck);
+                own.ground = &here.groundMesh;
+                own.builtOnly = true;
+            }
             shown.push_back(own);
-            addBeside(false);
+            shownBodies.push_back(&here);
+            for (const besideVessel& b : alongside)
+            {
+                const int theirDeck = deck - b.deckOffset;
+                if (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
+                    continue;
+                isometricLevel* theirs = b.other->layout.getIsoLevel(float(theirDeck));
+                lighting::deck d;
+                d.level = theirs;
+                d.levelIndex = theirDeck;
+                d.offset = b.offset;
+                d.moved.translate(HaxelPort.getCurrentIsoLevel()->tileCentreWorld(sf::Vector2f(float(1 + b.offset.x), float(1 + b.offset.y))) -
+                    theirs->tileCentreWorld(sf::Vector2f(1.f, 1.f)));
+                d.builtOnly = true;
+                d.power = &b.other->power;
+                d.machines = &b.other->machines;
+                if (b.other->ground)
+                {
+                    b.other->groundMesh.update(*b.other->ground, *theirs, theirDeck);
+                    d.ground = &b.other->groundMesh;
+                }
+                b.other->layout.highlightAllTiles(sf::Color::White);
+                shown.push_back(d);
+                shownBodies.push_back(b.other);
+            }
+            // the player, on whichever of them it stands on: drawn among its tiles (after the last tile it is over, the
+            // front walls of those tiles over it), its lens on the side it faces; lit by its own maps, its torch shining ahead
+            int yourShown = -1;
+            for (size_t k = 0; k < shown.size(); k++)
+                if (you.placed && youArt.ready() && universe.numberOf(*shownBodies[k]) == you.vessel && shown[k].levelIndex == you.deck)
+                    yourShown = int(k);
+            const bool youHere = yourShown >= 0;
+            isometricLevel& yourDeck = *shown[size_t(std::max(yourShown, 0))].level;
+            sf::Sprite youSprite;
+            deckFigure youFigure;
+            lighting::figure youLit;
+            if (youHere)
+            {
+                youSprite.setTexture(youArt.colours);
+                youSprite.setTextureRect(playerArt::frameRect(playerArt::frameFor(you.facing)));
+                youSprite.setOrigin(playerArt::baseX, playerArt::baseY);
+                youSprite.setPosition(yourDeck.tileCentreWorld(you.position));
+                youFigure.drawable = &youSprite;
+                youFigure.over = walking::tilesUnder(yourDeck, you.position, player::radius);
+                youFigure.after = youFigure.over.empty() ? you.tile() : youFigure.over.back();
+                youLit.sprite = &youSprite;
+                youLit.normals = &youArt.normals;
+                youLit.glow = you.torch ? &youArt.glowLit : &youArt.glowDark;
+                youLit.tile = you.tile();
+                youLit.after = youFigure.after;
+                youLit.over = youFigure.over;
+                youLit.torchFloor = yourDeck.tileCentreWorld(you.position + you.facing * player::radius);
+                youLit.torchHeight = playerArt::lensHeight;
+                youLit.torchWay = sf::Vector2f(you.facing.x - you.facing.y, (you.facing.x + you.facing.y) * 0.5f);
+                youLit.torchReach = you.torch ? player::torchReach : 0.f;
+                youLit.torchHalfAngle = player::torchHalfAngle;
+            }
+            if (youHere)
+                shown[size_t(yourShown)].figures.push_back(&youLit);
             const bool viewOn = showPowerView || showHeatView || showLiquidView || showItemsView;
             if (!lighting.draw(window, shown, frameTime.asSeconds(), simulation.isPaused(), viewOn))
             {
-                for (const lighting::deck& d : shown)
-                {
-                    if (d.builtOnly)
-                        d.level->drawBuilt(window, sf::RenderStates(d.moved));
-                    else
-                        HaxelPort.drawLayer(window, deck);
-                }
+                std::vector<gridDeck> together;
+                for (size_t k = 0; k < shown.size(); k++)
+                    together.push_back({ shown[k].level, shown[k].offset, shown[k].moved, shown[k].builtOnly, int(k) == yourShown ? &youFigure : nullptr, shown[k].ground });
+                drawDecksTogether(window, together);
             }
         }
         // in build mode, a see-through copy of what a click would place, turned as R has set it

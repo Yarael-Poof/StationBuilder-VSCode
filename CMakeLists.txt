@@ -97,9 +97,15 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/textDecode.cpp
     ${SRC_DIR}/flight.cpp
     ${SRC_DIR}/world.cpp
+    ${SRC_DIR}/terrain.cpp
+    ${SRC_DIR}/terrainView.cpp
     ${SRC_DIR}/navView.cpp
     ${SRC_DIR}/docking.cpp
     ${SRC_DIR}/lighting.cpp
+    ${SRC_DIR}/damageLook.cpp
+    ${SRC_DIR}/repair.cpp
+    ${SRC_DIR}/player.cpp
+    ${SRC_DIR}/inventoryView.cpp
 )
 
 # PUBLIC: what the game and its tools compile and link with too

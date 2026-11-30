@@ -1,4 +1,5 @@
 #include "tilePanel.h"
+#include "player.h"
 #include "station.h"
 #include "tileCatalogue.h"
 #include "electricalNetwork.h"
@@ -9,6 +10,7 @@
 #include "machineView.h"
 #include "logistics.h"
 #include "processing.h"
+#include "repair.h"
 #include <imgui.h>
 #include "uiTheme.h"
 #include <algorithm>
@@ -304,7 +306,8 @@ void tilePanel::clear()
 }
 
 void tilePanel::draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, float _top,
-	float _scale, ImFont* _font, const logisticsNetwork* _items, const processingSystem* _machines)
+	float _scale, ImFont* _font, const logisticsNetwork* _items, const processingSystem* _machines, repairSystem* _repairs,
+	player* _player, int _vessel)
 {
 	if (!selected)
 		return;
@@ -364,6 +367,11 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 		const tileTypeInfo& type = *object->type;
 		ImGui::PushID(i);
 		ImGui::TextUnformatted(type.name.c_str());
+		if (subfloor::under(*object))
+		{
+			ImGui::SameLine();
+			ImGui::TextDisabled("(under the floor)");
+		}
 		if (onEditDefinition)
 		{
 			ImGui::SameLine();
@@ -379,6 +387,34 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 			object = &object->machine();
 			const sf::Vector2i size = footprint::turnedSize(type, object->turns());
 			ImGui::TextDisabled("%d x %d tiles, turned %d", size.x, size.y, object->turns());
+		}
+		//its damage, and mending it
+		if (object->damage() > 0.0)
+		{
+			const double damage = object->damage();
+			if (damage >= 1.0)
+				ImGui::TextColored(uiTheme::danger, "Broken: it does nothing until it is repaired");
+			else
+				ImGui::TextColored(uiTheme::warning, "Damaged %.0f%%: it works at %.0f%%", 100.0 * damage, 100.0 * (1.0 - damage));
+			if (_repairs)
+			{
+				const auto job = std::find_if(_repairs->jobs().begin(), _repairs->jobs().end(), [&](const repairJob& _j) { return _j.object == object; });
+				if (job == _repairs->jobs().end())
+				{
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Repair"))
+						_repairs->mark(selectedLevel, selectedTile);
+				}
+				else if (!job->waitingFor.empty())
+				{
+					const materialInfo* m = findMaterial(job->waitingFor);
+					ImGui::TextColored(uiTheme::warning, "  repairing: waiting for %s (in storage: %.1f kg)", m ? m->name.c_str() : job->waitingFor.c_str(),
+						_repairs->inStore(job->waitingFor));
+				}
+				else
+					ImGui::TextColored(uiTheme::good, "  repairing");
+			}
+			ImGui::TextDisabled("  %s", repairSystem::costText(*object, true).c_str());
 		}
 		auto tileOf = [&](portInfo::kind _kind) {
 			return bigMachine ? object->origin + footprint::mainCell(type, object->turns(), _kind) : selectedTile;
@@ -420,7 +456,7 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 			tankControls(object, level, s);
 		}
 		if (type.storage.isStore())
-			storageControls(object, s, _items);
+			storageControls(object, s, _items, _player, _player && _player->reaches(_vessel, selectedLevel, level->machineTiles(*object)));
 		if (recipes::isProcessor(type))
 			processorControls(&object->machine(), level, s, _machines, _items);
 		//an item tube: its network's rate and what it is moving
@@ -616,7 +652,7 @@ void tilePanel::tankControls(tileObject* _tank, isometricLevel* _level, float _s
 		ImGui::TextColored(amber, "%s", tankMessage.c_str());
 }
 
-void tilePanel::storageControls(tileObject* _store, float _scale, const logisticsNetwork* _items)
+void tilePanel::storageControls(tileObject* _store, float _scale, const logisticsNetwork* _items, player* _player, bool _reaches)
 {
 	const storageProperties& capacity = _store->type->storage;
 	const double litres = storage::usedLitres(*_store), kg = storage::usedKg(*_store);
@@ -631,7 +667,10 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 		ImGui::TextDisabled("%.0f kg", kg);
 	if (_store->contents().empty())
 		ImGui::TextDisabled("empty");
-	for (const tileObject::heldMaterial& held : _store->contents())
+	//by hand, standing next to it: take some of each solid, or put back what is carried
+	const bool byHand = _player && _reaches;
+	std::string moved;
+	for (const tileObject::heldMaterial& held : std::vector<tileObject::heldMaterial>(_store->contents()))
 	{
 		const materialInfo* material = findMaterial(held.material);
 		if (!material)
@@ -639,7 +678,52 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 		char line[128];
 		snprintf(line, sizeof(line), "%s: %.0f kg (%.0f L)", material->name.c_str(), held.amount, held.amount / material->kilogramsPerLitre());
 		swatchText(material->colour, line);
+		if (byHand)
+		{
+			ImGui::PushID(held.material.c_str());
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Take 10"))
+				moved = "took " + std::to_string(int(std::round(carrying::take(*_store, _player->carried, held.material, inventory::slotKg)))) + " kg";
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Take all"))
+				moved = "took " + std::to_string(int(std::round(carrying::take(*_store, _player->carried, held.material, held.amount)))) + " kg";
+			ImGui::PopID();
+		}
 	}
+	if (byHand)
+	{
+		//what the player carries, to put in
+		std::vector<std::string> carried;
+		for (int i = 0; i < inventory::slotCount; i++)
+		{
+			const inventorySlot& slot = _player->carried.slot(i);
+			if (!slot.empty() && std::find(carried.begin(), carried.end(), slot.material) == carried.end())
+				carried.push_back(slot.material);
+		}
+		if (carried.empty())
+			ImGui::TextDisabled("you carry nothing to put in");
+		for (const std::string& key : carried)
+		{
+			const materialInfo* material = findMaterial(key);
+			if (!material)
+				continue;
+			char line[128];
+			snprintf(line, sizeof(line), "you carry %s: %.1f kg", material->name.c_str(), _player->carried.amountOf(key));
+			swatchText(material->colour, line);
+			ImGui::PushID(key.c_str());
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Put 10"))
+				moved = "put in " + std::to_string(int(std::round(carrying::put(*_store, _player->carried, key, inventory::slotKg)))) + " kg";
+			ImGui::SameLine();
+			if (ImGui::SmallButton("Put all"))
+				moved = "put in " + std::to_string(int(std::round(carrying::put(*_store, _player->carried, key, _player->carried.amountOf(key))))) + " kg";
+			ImGui::PopID();
+		}
+		if (!moved.empty())
+			storeMessage = moved == "took 0 kg" ? "no room in your inventory" : moved == "put in 0 kg" ? "no room in it" : moved;
+	}
+	else if (_player)
+		ImGui::TextDisabled("stand next to it to take and put by hand");
 
 	//the tubes: what is going in or out, and its filter (the one solid it takes from them)
 	if (_items)

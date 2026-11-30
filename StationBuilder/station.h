@@ -17,7 +17,7 @@ public:
 	bool deleteIsoLevel(float _atWhichStackLayer);
 	void deleteAllLevels();
 	void addIsoLevel(isometricLevel _LevelToAdd, float _atWhichStackLayer);
-	void drawLayer(sf::RenderWindow& _win, float _whichStackLayer);
+	void drawLayer(sf::RenderWindow& _win, float _whichStackLayer, const deckFigure* _figure = nullptr);
 	isometricLevel* getIsoLevel(float _atWhichStackLayer);
 	isometricLevel* getCurrentIsoLevel(); //returns an isometricalLevel pointer to the current level's data
 	void highlightTile(sf::Vector2f _tileCoords, sf::Color _colour);

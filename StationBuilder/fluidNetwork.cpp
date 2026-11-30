@@ -155,8 +155,10 @@ void fluidNetwork::rebuild()
 				return;
 			const tileTypeInfo& type = *_object->type;
 			const fluidProperties& f = type.fluid;
-			//a machine's liquid port lets liquid through even if the machine has no fluid behaviour of its own
-			const double g = f.conductance > 0.0 ? f.conductance : fluidTuning::portConductance;
+			//a machine's liquid port lets liquid through even if the machine has no fluid behaviour of its own. damage
+			//narrows a pipe, and cuts what a pump, an exchanger or a radiator can do
+			const double condition = _object->condition();
+			const double g = (f.conductance > 0.0 ? f.conductance : fluidTuning::portConductance) * std::max(condition, 0.1);
 			tileConductance[n] += g;
 			if (f.vertical)
 				riserConductance[n] += g;
@@ -184,15 +186,16 @@ void fluidNetwork::rebuild()
 				fluidRadiator radiator;
 				radiator.node = n;
 				radiator.properties = f;
+				radiator.properties.radiatingArea *= condition;
 				radiatorList.push_back(radiator);
 			}
 			if (f.exchange > 0.0)
 			{
 				fluidExchanger exchanger;
 				exchanger.node = n;
-				exchanger.exchange = f.exchange;
+				exchanger.exchange = f.exchange * condition;
 				exchangerList.push_back(exchanger);
-				nodeExchange[n] += f.exchange;
+				nodeExchange[n] += exchanger.exchange;
 			}
 			if (f.pump)
 			{
@@ -224,8 +227,8 @@ void fluidNetwork::rebuild()
 					pump.powerTile = machine.origin + footprint::mainCell(type, machine.turns(), portInfo::kind::power);
 					pump.pumpOnTile = 0;
 				}
-				pump.ratedHead = f.pumpHead;
-				pump.ratedFlow = f.pumpFlow;
+				pump.ratedHead = f.pumpHead * condition;
+				pump.ratedFlow = f.pumpFlow * condition;
 				pump.switchedOn = !findSetting(type, "on") || machine.getSetting("on") != 0.0;
 				pump.speed = findSetting(type, "s") ? machine.getSetting("s") / 100.0 : 1.0;
 				pumpList.push_back(pump);

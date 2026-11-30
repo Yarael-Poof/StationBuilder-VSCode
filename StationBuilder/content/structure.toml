@@ -14,6 +14,7 @@ layer = "floor"
 art = "tiles/floor64.png"
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }     # J/K: the deck and the air above it
+repair = { iron = 4 }       # kg for a full repair, from storage (a part-damaged one takes its share)
 
 # A frame: open structure outside the hull (no air in it). Cables, pipes, tubes and pumps run along frames, and tanks,
 # containers, radiators and engines mount on them.
@@ -25,6 +26,7 @@ art = "tiles/frame.png"
 frame = true
 kg = 150
 blocked = "cannot place a frame here: the tile already has a floor or frame"
+repair = { iron = 3 }
 
 # Walls: one per edge. Only wallUL is in the menu; R turns it through the others (see [turns.Wall]).
 [item.wallUL]
@@ -35,6 +37,7 @@ edge = "UL"
 art = "tiles/wallUL.png"
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }      # W/K through the wall
+repair = { iron = 6 }
 
 [item.wallUR]
 name = "Wall UR"
@@ -43,6 +46,7 @@ edge = "UR"
 art = "tiles/wallUR.png"
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
+repair = { iron = 6 }
 
 [item.wallLL]
 name = "Wall LL"
@@ -51,6 +55,7 @@ edge = "LL"
 art = "tiles/wallLL.png"
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
+repair = { iron = 6 }
 
 [item.wallLR]
 name = "Wall LR"
@@ -59,6 +64,53 @@ edge = "LR"
 art = "tiles/wallLR.png"
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
+repair = { iron = 6 }
 
 [turns.Wall]
 items = ["wallUL", "wallUR", "wallLR", "wallLL"]   # clockwise from the upper left
+
+# Doors: walls the player can go through. For heat and light a door is a wall (it keeps the room's warmth and its light
+# in). Only doorUL is in the menu; R turns it through the others.
+[item.doorUL]
+name = "Door UL"
+tab = "Walls"
+layer = "wall"
+edge = "UL"
+art = "tiles/doorUL.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true               # the player goes through it
+thermal = { wall = 0.8 }      # W/K: a little leakier than a wall
+repair = { iron = 8 }
+
+[item.doorUR]
+name = "Door UR"
+layer = "wall"
+edge = "UR"
+art = "tiles/doorUR.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true
+thermal = { wall = 0.8 }
+repair = { iron = 8 }
+
+[item.doorLL]
+name = "Door LL"
+layer = "wall"
+edge = "LL"
+art = "tiles/doorLL.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true
+thermal = { wall = 0.8 }
+repair = { iron = 8 }
+
+[item.doorLR]
+name = "Door LR"
+layer = "wall"
+edge = "LR"
+art = "tiles/doorLR.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true
+thermal = { wall = 0.8 }
+repair = { iron = 8 }
+
+[turns.Door]
+items = ["doorUL", "doorUR", "doorLR", "doorLL"]

@@ -27,10 +27,12 @@ public:
 	bool canPlace(tileLayer _layer, int _wallEdge) const;
 	//would an object of this type be accepted right now: its slot is free, and it isn't a second cable (or cable
 	//riser), a second pipe (or pipe riser) or a second air duct riser on the tile (one of each: the networks have one
-	//node per tile, so two couldn't stay apart)
-	bool canPlace(const tileTypeInfo& _type) const;
+	//node per tile, so two couldn't stay apart). _underFloor: placed under the floor (subfloor.h in tileCatalogue.h):
+	//it needs a floor, and takes no room on it (a big machine can stand over it), but still counts as the tile's cable,
+	//pipe or tube
+	bool canPlace(const tileTypeInfo& _type, bool _underFloor = false) const;
 	//the same, as if _replacing (a fixture on this tile) were gone: could it be swapped for one of this type
-	bool canPlaceInstead(const tileTypeInfo& _type, const tileObject* _replacing) const;
+	bool canPlaceInstead(const tileTypeInfo& _type, const tileObject* _replacing, bool _underFloor = false) const;
 	//puts the object in its slot if the placement rules allow it. returns false otherwise,
 	//and the caller keeps ownership of the object
 	bool placeObject(tileObject* _object);
@@ -38,11 +40,19 @@ public:
 	//changed, the caller keeps _replacement) if _old isn't a fixture on this tile or the rules refuse _replacement
 	bool replaceFixture(tileObject* _old, tileObject* _replacement);
 	void removeTileObject(tileObject* _object);
-	bool removeTopObject();//deletes the topmost object (fixtures, then walls, then the floor). false if the tile is empty
+	//deletes the topmost object: fixtures, then walls, then the floor (taking what runs under it with it). _underFloor:
+	//only what runs under the floor (the last placed first). false if there is nothing to take
+	bool removeTopObject(bool _underFloor = false);
 	void clearTile();
-	void drawAllObjects(sf::RenderWindow& _window);
+	//(the subfloor view, subfloor::shown: what runs under the floor drawn, everything else faint; else what runs under
+	//the floor isn't drawn)
+	void drawAllObjects(sf::RenderWindow& _window, const sf::RenderStates& _states = sf::RenderStates::Default);
 	//what is built on it (not its blank background), drawn moved by _states' transform (a docked ship beside a station)
 	void drawBuiltObjects(sf::RenderWindow& _window, const sf::RenderStates& _states) const;
+	//its front walls (LL and LR) again: drawn over something standing on the tile (the player), which they are in front of
+	void drawFrontWalls(sf::RenderWindow& _window, const sf::RenderStates& _states) const;
+	//the wall on an edge (0 UL, 1 UR, 2 LL, 3 LR), or nullptr
+	const tileObject* wallAt(int _edge) const { return _edge >= 0 && _edge < 4 ? wallSlots[_edge] : nullptr; }
 	void printAllObjectsInTile();
 	void setTileObjectColour(sf::Color _colour);
 	sf::Vector2f getRootObjectCoords();//the world position of the background sprite
@@ -52,6 +62,8 @@ public:
 	bool hasFloor() const;
 	//a frame on it: open structure outside the hull, which holds cables, pipes, tubes and outside items
 	bool hasFrame() const;
+	//a solid floor on it: a block of rock (an asteroid's), with nothing on it
+	bool hasSolid() const;
 	//anything on it but its blank background
 	bool hasAnything() const { return floorSlot || hasAnyWall() || !fixtureSlots.empty(); }
 	//calls _visit(tileObject*) for every object, in the same order as allObjects(), without building a list

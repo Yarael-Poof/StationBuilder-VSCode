@@ -5,6 +5,8 @@
 #include "tileNetwork.h"
 #include "processing.h"
 #include "uiTheme.h"
+#include "damageLook.h"
+#include "terrainView.h"
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
@@ -20,6 +22,9 @@ namespace
 	const float heightScale = 1.7f;
 	const float tallest = 160.f;         //px: how far above its floor point a lit pixel can be (a light's quad reaches this high)
 	const int highlightRow = 255;        //the glow row for tool highlights (shown bright, not blurred)
+	const int figureRow = 254;           //the glow row for the player (its status light, and its lens while its torch is on)
+	const unsigned keptMargin = 320;     //px: the kept normals, rooms and glow reach this far past each edge of the screen, so
+	                                     //the view can move (following the player, dragged) without drawing them again
 	std::uint64_t mapsWritten = 0;       //normal maps written (by the editor): the made maps are read again
 
 	//a normal in the picture's own frame (x right, y up the picture, z out of it towards you), as a colour
@@ -110,12 +115,14 @@ namespace
 
 	//---- shaders (SFML: GLSL with the fixed-function vertex stage) ----
 	//rooms: each sprite's solid pixels in its room's colour
+	//(the passes that draw sprites take damageLook's functions in front: its holes are holes in every picture, and its
+	//dents bend the normals)
 	const char* roomShader = R"(
 uniform sampler2D texture;
 uniform vec4 id;
 void main()
 {
-    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5) discard;
+    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5 || damageHole()) discard;
     gl_FragColor = id;
 })";
 	//normals: each sprite's normals and heights from its map (a sprite drawn mirrored: x turned round)
@@ -126,10 +133,10 @@ uniform float mirrored;
 void main()
 {
     vec2 uv = gl_TexCoord[0].xy;
-    if (texture2D(texture, uv).a < 0.5) discard;
+    if (texture2D(texture, uv).a < 0.5 || damageHole()) discard;
     vec4 n = texture2D(normals, uv);
     if (mirrored > 0.5) n.r = 1.0 - n.r;
-    gl_FragColor = n;
+    gl_FragColor = vec4(dentNormal(n.rgb * 2.0 - 1.0) * 0.5 + 0.5, n.a);
 })";
 	//glow: a sprite's glowing pixels with its row of glow levels in alpha (a tool highlight: all of it, tinted); else black
 	const char* glowShader = R"(
@@ -141,7 +148,7 @@ void main()
 {
     vec2 uv = gl_TexCoord[0].xy;
     vec4 c = texture2D(texture, uv);
-    if (c.a < 0.5) discard;
+    if (c.a < 0.5 || damageHole()) discard;
     if (highlight > 0.5) { gl_FragColor = vec4(c.rgb * gl_Color.rgb, 1.0); return; }
     vec4 g = texture2D(glowMap, uv);
     if (row > 0.0 && g.a >= 0.5) gl_FragColor = vec4(g.rgb, row);
@@ -152,7 +159,7 @@ void main()
 uniform sampler2D texture;
 void main()
 {
-    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5) discard;
+    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5 || damageHole()) discard;
     gl_FragColor = vec4(0.0);
 })";
 	//a light: its quad lights the pixels of its room by their normals and heights. a pixel is put back to the floor
@@ -170,6 +177,9 @@ uniform float useRooms;
 uniform float useNormals;
 uniform float scale;         // screen px per world px
 uniform float heightScale;
+uniform vec3 spot;           // a torch: the way it shines along the floor (x, y doubled; unit) and the cosine of its half
+                             // angle; z below -1.5: a lamp, all round
+uniform float directional;   // the sun: lightPos is the way to it (unit, the same frame), no falloff
 void main()
 {
     vec2 uv = gl_FragCoord.xy / resolution;
@@ -182,9 +192,27 @@ void main()
     vec3 P = vec3(p.x, (p.y + h) * 2.0, h * heightScale);
     vec3 L = vec3(lightPos.x, lightPos.y * 2.0, lightPos.z) - P;
     float d = length(L);
-    if (d >= radius) discard;
-    float fall = 1.0 - d / radius;
-    fall *= fall;
+    float fall = 1.0;
+    if (directional > 0.5)
+    {
+        L = lightPos;
+        d = 1.0;
+    }
+    else
+    {
+        if (d >= radius) discard;
+        fall = 1.0 - d / radius;
+        fall *= fall;
+    }
+    if (directional < 0.5 && spot.z > -1.5)
+    {
+        // only ahead of it, within its cone, the edge softened (measured along the floor, under the pixel)
+        vec2 along = P.xy - vec2(lightPos.x, lightPos.y * 2.0);
+        float far = length(along);
+        float c = far > 0.5 ? dot(along / far, spot.xy) : 1.0;
+        fall *= smoothstep(spot.z, spot.z + 0.12, c);
+        if (fall <= 0.0) discard;
+    }
     float ndl = 1.0;
     if (useNormals > 0.5)
     {
@@ -241,6 +269,13 @@ uniform float strength;
 void main()
 {
     gl_FragColor = vec4(texture2D(texture, gl_TexCoord[0].xy).rgb * strength, 1.0);
+})";
+	//one colour wherever it draws (the terrain's room, its black in the glow)
+	const char* flatShader = R"(
+uniform vec4 id;
+void main()
+{
+    gl_FragColor = id;
 })";
 
 	//how things look over time (the same as the 3D prototype's)
@@ -314,9 +349,17 @@ namespace lighting
 			std::cout << "[LIGHTING] shaders aren't available here: the decks are drawn unlit" << std::endl;
 			return false;
 		}
-		const std::pair<sf::Shader*, const char*> shaders[] = { { &roomPass, roomShader }, { &normalPass, normalShader },
-			{ &glowPass, glowShader }, { &blackPass, blackShader }, { &lightPass, lightShader }, { &composite, compositeShader }, { &glowSource, glowSourceShader },
-			{ &blur, blurShader }, { &adder, addShader } };
+		for (const auto& [shader, source] : { std::make_pair(&roomPass, roomShader), std::make_pair(&normalPass, normalShader),
+			std::make_pair(&glowPass, glowShader), std::make_pair(&blackPass, blackShader) })
+		{
+			if (!shader->loadFromMemory(damageLook::vertexShader, std::string(damageLook::fragmentFunctions) + source))
+			{
+				std::cout << "[LIGHTING] a shader didn't compile: the decks are drawn unlit" << std::endl;
+				return false;
+			}
+		}
+		const std::pair<sf::Shader*, const char*> shaders[] = { { &lightPass, lightShader }, { &composite, compositeShader }, { &glowSource, glowSourceShader },
+			{ &blur, blurShader }, { &adder, addShader }, { &flatPass, flatShader } };
 		for (const auto& [shader, source] : shaders)
 		{
 			if (!shader->loadFromMemory(source, sf::Shader::Fragment))
@@ -420,14 +463,15 @@ namespace lighting
 		return _scan.rooms[size_t(_level.coords2TileIndex(at.x, at.y))];
 	}
 
-	renderer::deckScan& renderer::scanOf(isometricLevel& _level)
+	renderer::deckScan& renderer::scanOf(isometricLevel& _level, bool _joinFloors)
 	{
 		deckScan& s = scans[&_level];
-		if (s.revision == _level.getRevision() && s.generation == catalogueGeneration() && !s.rooms.empty())
+		if (s.revision == _level.getRevision() && s.generation == catalogueGeneration() && !s.rooms.empty() && s.joinsFloors == _joinFloors)
 			return s;
 		s = deckScan();
 		s.revision = _level.getRevision();
 		s.generation = catalogueGeneration();
+		s.joinsFloors = _joinFloors;
 		const int w = int(_level.getSizeW()), h = int(_level.getSizeH());
 		auto wallOn = [&](int _x, int _y, int _edge) {
 			if (!_level.isInLevel(sf::Vector2i(_x, _y)))
@@ -463,7 +507,7 @@ namespace lighting
 						if (!_level.isInLevel(n) || !_level.inArea(n))
 							continue;
 						const int i = _level.coords2TileIndex(n.x, n.y);
-						if (s.rooms[size_t(i)] != 0 || _level.hasFloor(n) != floored)
+						if (s.rooms[size_t(i)] != 0 || (!_joinFloors && _level.hasFloor(n) != floored))
 							continue;
 						if (wallOn(t.x, t.y, way.mine) || wallOn(n.x, n.y, way.theirs))
 							continue;
@@ -471,6 +515,15 @@ namespace lighting
 						todo.push_back(n);
 					}
 				}
+			}
+		//the rooms out in the open: those with open tiles (no floor) in them
+		s.outdoor.assign(size_t(s.roomCount + 1), 0);
+		for (int y = 1; y <= h; y++)
+			for (int x = 1; x <= w; x++)
+			{
+				const int room = s.rooms[size_t(_level.coords2TileIndex(x, y))];
+				if (room != 0 && !_level.hasFloor(sf::Vector2i(x, y)))
+					s.outdoor[size_t(room)] = 1;
 			}
 		//what lights, gives off steam or smoke, and where sparks can fly
 		std::uniform_real_distribution<float> phase(0.f, 6.283f);
@@ -486,6 +539,8 @@ namespace lighting
 					const tileTypeInfo& type = *_o->type;
 					if (type.electrical.conductor)
 						s.cables.push_back({ x, y });
+					if (type.electrical.source)
+						s.generator = true;
 					if (type.emits.emits())
 						s.vents.push_back({ _o, sf::Vector2f(), 0.f });
 					if (!type.light.gives)
@@ -574,7 +629,8 @@ namespace lighting
 
 	bool renderer::draw(sf::RenderWindow& _window, const std::vector<deck>& _decks, float _dt, bool _paused, bool _viewOn)
 	{
-		if (!options.enabled || _decks.empty() || !available())
+		//(the subfloor view is a builder's view: drawn as the art is, see-through, not lit)
+		if (!options.enabled || subfloor::shown || _decks.empty() || !available())
 			return false;
 		const float dt = _paused ? 0.f : std::min(_dt, 0.1f);
 		clock += dt;
@@ -586,6 +642,8 @@ namespace lighting
 			size = _window.getSize();
 			for (sf::RenderTexture* t : { &normals, &rooms, &colours, &glows, &lightMap, &scene })
 				t->create(size.x, size.y);
+			for (sf::RenderTexture* t : { &normalsKept, &roomsKept, &glowsKept })
+				t->create(size.x + 2 * keptMargin, size.y + 2 * keptMargin);
 			for (sf::RenderTexture* t : { &glowA, &glowB })
 			{
 				t->create(std::max(size.x / 2, 1u), std::max(size.y / 2, 1u));
@@ -615,124 +673,344 @@ namespace lighting
 		int roomTotal = 0;
 		for (const deck& d : _decks)
 		{
-			deckScans.push_back(&scanOf(*d.level));
+			deckScans.push_back(&scanOf(*d.level, d.ground != nullptr));
 			roomBase.push_back(roomTotal);
 			roomTotal += deckScans.back()->roomCount;
 		}
 
-		//every sprite drawn, in the game's order, as it lands on the screen's grid
-		auto eachSprite = [&](auto&& _visit) {
-			for (size_t k = 0; k < _decks.size(); k++)
+		//every sprite drawn, in the game's order, as it lands on the screen's grid, that meets _within (the screen, or a patch
+		//of it). with _withFigures, who is on a deck (the player) too: after the last tile it is over, then the front walls
+		//of the tiles it is over again (in front of it)
+		//(the decks share one grid, each moved onto it by its offset: they are drawn row by row of it together, so a body
+		//beside the deck on screen overlaps it as its own sprites do)
+		int gridLeft = 1, gridTop = 1, gridRight = 0, gridBottom = 0;
+		for (size_t k = 0; k < _decks.size(); k++)
+		{
+			const deck& d = _decks[k];
+			const int left = 1 + d.offset.x, top = 1 + d.offset.y, right = int(d.level->getSizeW()) + d.offset.x, bottom = int(d.level->getSizeH()) + d.offset.y;
+			if (k == 0 || left < gridLeft) gridLeft = left;
+			if (k == 0 || top < gridTop) gridTop = top;
+			if (k == 0 || right > gridRight) gridRight = right;
+			if (k == 0 || bottom > gridBottom) gridBottom = bottom;
+		}
+		//(the terrain: a row's in runs, each tile's before anything on that tile of the row; _visitGround(deck, row, from x,
+		//to x) in the deck's own tiles)
+		auto eachThing = [&](auto&& _visit, auto&& _visitFigure, auto&& _visitGround, const sf::FloatRect& _within, bool _withFigures) {
+			std::vector<int> groundDone(_decks.size(), 0);
+			for (int gy = gridTop; gy <= gridBottom; gy++)
 			{
-				const deck& d = _decks[k];
-				isometricLevel& level = *d.level;
-				const int w = int(level.getSizeW()), h = int(level.getSizeH());
-				for (int y = 1; y <= h; y++)
-					for (int x = 1; x <= w; x++)
+				std::fill(groundDone.begin(), groundDone.end(), 0);
+				auto groundUpTo = [&](int _gx) {
+					for (size_t k = 0; k < _decks.size(); k++)
 					{
-						if (!level.inArea(sf::Vector2i(x, y)))
+						const deck& d = _decks[k];
+						if (!d.ground)
+							continue;
+						const int y = gy - d.offset.y, x1 = std::min(_gx - d.offset.x, d.ground->width());
+						if (y < 1 || y > d.ground->depth() || x1 <= groundDone[k])
+							continue;
+						if (d.ground->anything(y, groundDone[k] + 1, x1) && d.moved.transformRect(d.ground->rowBounds(y)).intersects(_within))
+							_visitGround(k, y, groundDone[k] + 1, x1);
+						groundDone[k] = x1;
+					}
+				};
+				for (int gx = gridLeft; gx <= gridRight; gx++)
+					for (size_t k = 0; k < _decks.size(); k++)
+					{
+						const deck& d = _decks[k];
+						isometricLevel& level = *d.level;
+						const int x = gx - d.offset.x, y = gy - d.offset.y;
+						if (!level.isInLevel(sf::Vector2i(x, y)) || !level.inArea(sf::Vector2i(x, y)))
 							continue;
 						tile& t = level.levelTiles[size_t(level.coords2TileIndex(x, y))];
 						if (d.builtOnly && !t.hasAnything())
 							continue;
 						t.forEachObject([&](tileObject* _o) {
-							if (!_o->getTexture() || _o->isPart() || (d.builtOnly && _o->layer == tileLayer::background))
+							//(what runs under the floor is hidden by it)
+							if (!_o->getTexture() || _o->isPart() || (d.builtOnly && _o->layer == tileLayer::background) || subfloor::under(*_o))
 								return;
-							if (!d.moved.transformRect(_o->getGlobalBounds()).intersects(seen))
+							if (!d.moved.transformRect(_o->getGlobalBounds()).intersects(_within))
 								return;
+							groundUpTo(gx);
 							_visit(k, *_o, sf::Vector2i(x, y));
 						});
+						if (!_withFigures)
+							continue;
+						for (const figure* f : d.figures)
+						{
+							if (!f->sprite || f->after != sf::Vector2i(x, y) || !d.moved.transformRect(f->sprite->getGlobalBounds()).intersects(_within))
+								continue;
+							groundUpTo(gx);
+							_visitFigure(k, *f);
+							for (const sf::Vector2i& o : f->over)
+							{
+								if (!level.isInLevel(o) || !level.inArea(o))
+									continue;
+								const tile& under = level.levelTiles[size_t(level.coords2TileIndex(o.x, o.y))];
+								for (int edge : { 2, 3 })
+									if (tileObject* wall = const_cast<tileObject*>(under.wallAt(edge)); wall && wall->getTexture() &&
+										d.moved.transformRect(wall->getGlobalBounds()).intersects(_within))
+										_visit(k, *wall, o);
+							}
+						}
 					}
+				groundUpTo(gridRight);
+			}
+		};
+		auto noGround = [](size_t, int, int, int) {};
+		auto eachSprite = [&](auto&& _visit, auto&& _visitFigure, const sf::FloatRect& _within, bool _withFigures) {
+			eachThing(_visit, _visitFigure, noGround, _within, _withFigures);
+		};
+		auto noFigure = [](size_t, const figure&) {};
+		auto roomOfFigure = [&](size_t _k, const figure& _f) {
+			isometricLevel& level = *_decks[_k].level;
+			if (!level.isInLevel(_f.tile))
+				return 0;
+			return roomBase[_k] + deckScans[_k]->rooms[size_t(level.coords2TileIndex(_f.tile.x, _f.tile.y))];
+		};
+		const sf::Glsl::Vec4 unworn(0.f, 0.f, 0.f, 0.f);
+
+		//who moves about (the player) is drawn into the normals, rooms and glow each frame without drawing them all again:
+		//they are kept without it, copied, and a patch round each one drawn again in order, it among them. a patch: the
+		//screen's pixels round its sprite, and a view that draws only into them
+		struct patch { sf::FloatRect world; sf::View view; };
+		std::vector<patch> patches;
+		{
+			const sf::Vector2f topLeft = view.getCenter() - view.getSize() * 0.5f;
+			const float perPixelX = view.getSize().x / float(size.x), perPixelY = view.getSize().y / float(size.y);
+			for (const deck& d : _decks)
+				for (const figure* f : d.figures)
+				{
+					if (!f->sprite)
+						continue;
+					const sf::FloatRect bounds = d.moved.transformRect(f->sprite->getGlobalBounds());
+					if (!bounds.intersects(seen))
+						continue;
+					const int left = std::max(int(std::floor((bounds.left - topLeft.x) / perPixelX)) - 2, 0);
+					const int top = std::max(int(std::floor((bounds.top - topLeft.y) / perPixelY)) - 2, 0);
+					const int right = std::min(int(std::ceil((bounds.left + bounds.width - topLeft.x) / perPixelX)) + 2, int(size.x));
+					const int bottom = std::min(int(std::ceil((bounds.top + bounds.height - topLeft.y) / perPixelY)) + 2, int(size.y));
+					if (right <= left || bottom <= top)
+						continue;
+					patch p;
+					p.world = sf::FloatRect(topLeft.x + left * perPixelX, topLeft.y + top * perPixelY, (right - left) * perPixelX, (bottom - top) * perPixelY);
+					p.view = sf::View(p.world);
+					p.view.setViewport(sf::FloatRect(float(left) / size.x, float(top) / size.y, float(right - left) / size.x, float(bottom - top) / size.y));
+					patches.push_back(p);
+				}
+		}
+		//the kept pictures' area: the screen and a margin round it. they are drawn again when the view leaves it (or zooms,
+		//or the decks change); until then each frame copies them in, moved as the view has moved (to the nearest pixel)
+		const sf::Vector2f screenTopLeft = view.getCenter() - view.getSize() * 0.5f;
+		const sf::Vector2f perPixel(view.getSize().x / float(size.x), view.getSize().y / float(size.y));
+		const bool keptStillCovers = keptArea.width > 0.f && seen.left >= keptArea.left && seen.top >= keptArea.top &&
+			seen.left + seen.width <= keptArea.left + keptArea.width && seen.top + seen.height <= keptArea.top + keptArea.height;
+		const sf::FloatRect newKeptArea(screenTopLeft - perPixel * float(keptMargin),
+			sf::Vector2f(perPixel.x * float(size.x + 2 * keptMargin), perPixel.y * float(size.y + 2 * keptMargin)));
+		//a kept picture copied into the one drawn with, and each patch in it cleared to _clear (then drawn again by the caller)
+		auto copyAndClear = [&](sf::RenderTexture& _kept, sf::RenderTexture& _into, sf::Color _clear) {
+			_into.setView(_into.getDefaultView());
+			sf::Sprite kept(_kept.getTexture());
+			kept.setPosition(std::round((keptArea.left - screenTopLeft.x) / perPixel.x), std::round((keptArea.top - screenTopLeft.y) / perPixel.y));
+			_into.draw(kept, sf::RenderStates(sf::BlendNone));
+			for (const patch& p : patches)
+			{
+				_into.setView(p.view);
+				sf::RectangleShape blank(sf::Vector2f(p.world.width, p.world.height));
+				blank.setPosition(p.world.left, p.world.top);
+				blank.setFillColor(_clear);
+				_into.draw(blank, sf::RenderStates(sf::BlendNone));
 			}
 		};
 
-		//---- the normals and the rooms: drawn again only when the view, the decks or the content change ----
-		std::vector<float> key = { view.getCenter().x, view.getCenter().y, view.getSize().x, view.getSize().y, float(mapsGeneration), float(mapsSeen) };
+		//---- the normals and the rooms: kept, drawn again only when the view, the decks or the content change; and who
+		//moves about drawn in each frame ----
+		sf::RenderTexture* roomTarget = &roomsKept;
+		sf::RenderTexture* normalTarget = &normalsKept;
+		auto roomAndNormal = [&](size_t _k, tileObject& _o, sf::Vector2i _tile) {
+			const deck& d = _decks[_k];
+			const int room = roomBase[_k] + roomOf(*d.level, *deckScans[_k], _o, _tile);
+			const sf::Glsl::Vec4 wear = damageLook::wearOf(_o);
+			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+			roomPass.setUniform("wear", wear);
+			sf::RenderStates r(sf::BlendNone, d.moved, nullptr, &roomPass);
+			roomTarget->draw(_o, r);
+			normalPass.setUniform("normals", mapsFor(_o).normals);
+			normalPass.setUniform("mirrored", _o.getScale().x < 0.f ? 1.f : 0.f);
+			normalPass.setUniform("wear", wear);
+			r.shader = &normalPass;
+			normalTarget->draw(_o, r);
+		};
+		//the terrain's rooms (runs of tiles in one room: open ground is its deck's open room there) and its normals
+		auto roomAndNormalOfGround = [&](size_t _k, int _y, int _x0, int _x1) {
+			const deck& d = _decks[_k];
+			isometricLevel& level = *d.level;
+			auto roomAt = [&](int _x) {
+				if (!level.isInLevel(sf::Vector2i(_x, _y)))
+					return 0;
+				const int r = deckScans[_k]->rooms[size_t(level.coords2TileIndex(_x, _y))];
+				return r == 0 ? 0 : roomBase[_k] + r;
+			};
+			for (int from = _x0; from <= _x1;)
+			{
+				const int room = roomAt(from);
+				int to = from;
+				while (to < _x1 && roomAt(to + 1) == room)
+					to++;
+				flatPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+				d.ground->draw(*roomTarget, sf::RenderStates(sf::BlendNone, d.moved, nullptr, &flatPass), terrainMesh::set::colours, _y, from, to);
+				from = to + 1;
+			}
+			d.ground->draw(*normalTarget, sf::RenderStates(sf::BlendNone, d.moved, nullptr, nullptr), terrainMesh::set::normals, _y, _x0, _x1);
+		};
+		auto roomAndNormalOfFigure = [&](size_t _k, const figure& _f) {
+			const int room = roomOfFigure(_k, _f);
+			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+			roomPass.setUniform("wear", unworn);
+			sf::RenderStates r(sf::BlendNone, _decks[_k].moved, nullptr, &roomPass);
+			roomTarget->draw(*_f.sprite, r);
+			if (_f.normals)
+			{
+				normalPass.setUniform("normals", *_f.normals);
+				normalPass.setUniform("mirrored", 0.f);
+				normalPass.setUniform("wear", unworn);
+				r.shader = &normalPass;
+				normalTarget->draw(*_f.sprite, r);
+			}
+		};
+		std::vector<float> key = { view.getSize().x, view.getSize().y, float(mapsGeneration), float(mapsSeen) };
 		for (const deck& d : _decks)
 		{
 			key.push_back(float(reinterpret_cast<std::uintptr_t>(d.level) & 0xffffff));
 			key.push_back(float(d.level->getRevision() & 0xffffff));
+			key.push_back(d.ground ? float(d.ground->revision() & 0xffffff) : -1.f);
 			const float* m = d.moved.getMatrix();
 			key.insert(key.end(), m, m + 16);
 		}
-		if (key != drawnFor)
+		if (key != drawnFor || !keptStillCovers)
 		{
 			drawnFor = key;
-			normals.setView(view);
-			rooms.setView(view);
-			normals.clear(sf::Color(128, 238, 191, 0));
-			rooms.clear(sf::Color::Transparent);
-			eachSprite([&](size_t _k, tileObject& _o, sf::Vector2i _tile) {
-				const deck& d = _decks[_k];
-				const int room = roomBase[_k] + roomOf(*d.level, *deckScans[_k], _o, _tile);
-				roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
-				sf::RenderStates r(sf::BlendNone, d.moved, nullptr, &roomPass);
-				rooms.draw(_o, r);
-				normalPass.setUniform("normals", mapsFor(_o).normals);
-				normalPass.setUniform("mirrored", _o.getScale().x < 0.f ? 1.f : 0.f);
-				r.shader = &normalPass;
-				normals.draw(_o, r);
-			});
-			normals.display();
-			rooms.display();
+			keptArea = newKeptArea;
+			keptGeneration++;
+			const sf::View keptView(keptArea);
+			normalsKept.setView(keptView);
+			roomsKept.setView(keptView);
+			normalsKept.clear(sf::Color(128, 238, 191, 0));
+			roomsKept.clear(sf::Color::Transparent);
+			eachThing(roomAndNormal, noFigure, roomAndNormalOfGround, keptArea, false);
+			normalsKept.display();
+			roomsKept.display();
 		}
+		copyAndClear(normalsKept, normals, sf::Color(128, 238, 191, 0));
+		copyAndClear(roomsKept, rooms, sf::Color::Transparent);
+		roomTarget = &rooms;
+		normalTarget = &normals;
+		for (const patch& p : patches)
+		{
+			normals.setView(p.view);
+			rooms.setView(p.view);
+			eachThing(roomAndNormal, roomAndNormalOfFigure, roomAndNormalOfGround, p.world, true);
+		}
+		normals.display();
+		rooms.display();
 
-		//---- the colours each frame (tool highlights and the power view's shading change them); the glow when the view,
-		//the decks or the tool highlights change ----
+		//---- the colours each frame (tool highlights and the power view's shading change them); the glow kept, drawn
+		//again when the view, the decks or the tool highlights change, and who moves about drawn in each frame ----
 		//the glow levels' rows: the things that light on screen this frame, and the highlights (row 255)
 		std::map<const tileObject*, int> rows;
 		std::vector<std::pair<size_t, const lightThing*>> onScreenLights;
 		for (size_t k = 0; k < _decks.size(); k++)
 			for (const lightThing& l : deckScans[k]->lights)
-				if (int(rows.size()) < highlightRow - 1 && _decks[k].moved.transformRect(l.object->getGlobalBounds()).intersects(seen))
+				if (int(rows.size()) < figureRow - 1 && _decks[k].moved.transformRect(l.object->getGlobalBounds()).intersects(keptArea))
 				{
 					rows[l.object] = int(rows.size()) + 1;
 					onScreenLights.push_back({ k, &l });
 				}
 		colours.setView(view);
 		colours.clear(sf::Color::Black);
-		std::uint64_t highlights = 1469598103934665603ull;   //which sprites carry a tool's highlight, and its colour
-		eachSprite([&](size_t _k, tileObject& _o, sf::Vector2i) {
-			colours.draw(_o, sf::RenderStates(_decks[_k].moved));
+		eachThing([&](size_t _k, tileObject& _o, sf::Vector2i) {
+			colours.draw(_o, damageLook::statesFor(_o, sf::RenderStates(_decks[_k].moved)));
+		}, [&](size_t _k, const figure& _f) {
+			colours.draw(*_f.sprite, sf::RenderStates(_decks[_k].moved));
+		}, [&](size_t _k, int _y, int _x0, int _x1) {
+			_decks[_k].ground->draw(colours, sf::RenderStates(_decks[_k].moved), terrainMesh::set::colours, _y, _x0, _x1);
+		}, seen, true);
+		colours.display();
+		//which sprites in the kept area carry a tool's highlight, and its colour (the kept glow shows them)
+		std::uint64_t highlights = 1469598103934665603ull;
+		eachSprite([&](size_t, tileObject& _o, sf::Vector2i) {
 			if (highlighted(_o.getColor()))
 			{
 				highlights = (highlights ^ std::uint64_t(reinterpret_cast<std::uintptr_t>(&_o))) * 1099511628211ull;
 				highlights = (highlights ^ std::uint64_t(_o.getColor().toInteger())) * 1099511628211ull;
 			}
-		});
-		colours.display();
+		}, noFigure, keptArea, false);
+		sf::RenderTexture* glowTarget = &glowsKept;
+		auto glowOf = [&](size_t _k, tileObject& _o, sf::Vector2i) {
+			const sf::RenderStates states(sf::BlendNone, _decks[_k].moved, nullptr, nullptr);
+			const bool lit = highlighted(_o.getColor());
+			const auto row = rows.find(&_o);
+			const artMaps* m = row != rows.end() || lit ? &mapsFor(_o) : nullptr;
+			if (!lit && (!m || !m->glows))
+			{
+				//nothing on it glows: black
+				sf::RenderStates black = states;
+				blackPass.setUniform("wear", damageLook::wearOf(_o));
+				black.shader = &blackPass;
+				glowTarget->draw(_o, black);
+				return;
+			}
+			glowPass.setUniform("glowMap", m->glow);
+			glowPass.setUniform("row", !lit ? float(row->second) / 255.f : 0.f);
+			glowPass.setUniform("highlight", lit ? 1.f : 0.f);
+			glowPass.setUniform("wear", damageLook::wearOf(_o));
+			sf::RenderStates glowing = states;
+			glowing.shader = &glowPass;
+			glowTarget->draw(_o, glowing);
+		};
+		auto glowOfGround = [&](size_t _k, int _y, int _x0, int _x1) {
+			flatPass.setUniform("id", sf::Glsl::Vec4(0.f, 0.f, 0.f, 0.f));
+			_decks[_k].ground->draw(*glowTarget, sf::RenderStates(sf::BlendNone, _decks[_k].moved, nullptr, &flatPass), terrainMesh::set::colours, _y, _x0, _x1);
+		};
+		auto glowOfFigure = [&](size_t _k, const figure& _f) {
+			sf::RenderStates states(sf::BlendNone, _decks[_k].moved, nullptr, nullptr);
+			if (_f.glow)
+			{
+				glowPass.setUniform("glowMap", *_f.glow);
+				glowPass.setUniform("row", float(figureRow) / 255.f);
+				glowPass.setUniform("highlight", 0.f);
+				glowPass.setUniform("wear", unworn);
+				states.shader = &glowPass;
+			}
+			else
+			{
+				blackPass.setUniform("wear", unworn);
+				states.shader = &blackPass;
+			}
+			glowTarget->draw(*_f.sprite, states);
+		};
 		std::vector<float> glowKey = drawnFor;
-		glowKey.insert(glowKey.end(), { float(highlights & 0xffffff), float((highlights >> 24) & 0xffffff), float(highlights >> 48) });
+		glowKey.insert(glowKey.end(), { float(keptGeneration & 0xffffff), float(highlights & 0xffffff), float((highlights >> 24) & 0xffffff),
+			float(highlights >> 48), float(rows.size()) });
 		if (glowKey != glowDrawnFor)
 		{
 			glowDrawnFor = glowKey;
-			glows.setView(view);
-			glows.clear(sf::Color::Transparent);
-			eachSprite([&](size_t _k, tileObject& _o, sf::Vector2i) {
-				const sf::RenderStates states(sf::BlendNone, _decks[_k].moved, nullptr, nullptr);
-				const bool lit = highlighted(_o.getColor());
-				const auto row = rows.find(&_o);
-				const artMaps* m = row != rows.end() || lit ? &mapsFor(_o) : nullptr;
-				if (!lit && (!m || !m->glows))
-				{
-					//nothing on it glows: black
-					sf::RenderStates black = states;
-					black.shader = &blackPass;
-					glows.draw(_o, black);
-					return;
-				}
-				glowPass.setUniform("glowMap", m->glow);
-				glowPass.setUniform("row", !lit ? float(row->second) / 255.f : 0.f);
-				glowPass.setUniform("highlight", lit ? 1.f : 0.f);
-				sf::RenderStates glowing = states;
-				glowing.shader = &glowPass;
-				glows.draw(_o, glowing);
-			});
-			glows.display();
+			glowsKept.setView(sf::View(keptArea));
+			glowsKept.clear(sf::Color::Transparent);
+			eachThing(glowOf, noFigure, glowOfGround, keptArea, false);
+			glowsKept.display();
 		}
+		copyAndClear(glowsKept, glows, sf::Color::Transparent);
+		glowTarget = &glows;
+		for (const patch& p : patches)
+		{
+			glows.setView(p.view);
+			eachThing(glowOf, glowOfFigure, glowOfGround, p.world, true);
+		}
+		glows.display();
 
 		//---- this frame's lights, from the simulation ----
-		struct onLight { sf::Vector2f floor; float lift; sf::Vector3f colour; float reach; int room; };
+		struct onLight { sf::Vector2f floor; float lift; sf::Vector3f colour; float reach; int room; sf::Vector2f way; float spotCos = -2.f; };
 		std::vector<onLight> lights;
 		std::fill(levelPixels.begin(), levelPixels.end(), sf::Uint8(0));
 		auto setLevel = [&](int _row, sf::Vector3f _level) {
@@ -743,6 +1021,7 @@ namespace lighting
 			levelPixels[size_t(_row) * 4 + 3] = 255;
 		};
 		setLevel(highlightRow, sf::Vector3f(0.85f, 0.85f, 0.85f));
+		setLevel(figureRow, sf::Vector3f(1.3f, 1.3f, 1.3f));
 		//per deck: each electrical device's share of its rated power (by its machine), whether each generator runs,
 		//and the networks that have a generator (a lamp on one of those with no power has had its power fail)
 		struct deviceState { float share = 0.f; bool running = false; bool failed = false; };
@@ -798,7 +1077,8 @@ namespace lighting
 				}
 				const double rated = electrical::ratedLoadWatts(device.type->electrical);
 				s.share = std::max(s.share, float(rated > 0.0 ? std::clamp(device.power.real() / rated, 0.0, 1.2) : 0.0));
-				s.failed = withSource.count(device.island) > 0;
+				//its power has failed: its network has a generator, or there is one on the deck that has stopped or broken
+				s.failed = withSource.count(device.island) > 0 || deckScans[k]->generator;
 			}
 			//cables past their insulation's rating spark now and then, more often the hotter they are
 			for (const networkNode& node : power.network().nodes())
@@ -855,6 +1135,14 @@ namespace lighting
 			}
 			if (p.flicker > 0.0)
 				on *= float(1.0 - p.flicker) + float(p.flicker) * fire(clock + l->phase);
+			//a damaged light stutters: now and then it drops out for a moment, more often the worse it is
+			const float damage = float(machine->damage());
+			if (damage > 0.2f)
+			{
+				const float h = std::fmod(std::abs(std::sin((std::floor(clock * 14.f) + l->phase * 13.f) * 12.9898f) * 43758.5453f), 1.f);
+				if (h < damage * 0.45f)
+					on *= 0.15f;
+			}
 			sf::Vector3f glow(1.3f * on, 1.3f * on, 1.3f * on);
 			const sf::Vector3f own(p.colour.r / 255.f, p.colour.g / 255.f, p.colour.b / 255.f);
 			sf::Vector3f colour = own * float(p.brightness) * on;
@@ -871,6 +1159,23 @@ namespace lighting
 			if (colour.x + colour.y + colour.z > 0.003f && p.brightness > 0.0)
 				lights.push_back({ d.moved.transformPoint(l->floor), float(p.height), colour, reach, roomBase[k] + l->room });
 		}
+
+		//torches: a cone of light along the floor ahead of whoever carries one, in the room of the tile it shines from
+		for (size_t k = 0; k < _decks.size(); k++)
+			for (const figure* f : _decks[k].figures)
+			{
+				if (f->torchReach <= 0.f)
+					continue;
+				isometricLevel& level = *_decks[k].level;
+				const sf::Vector2i from = level.tileAtWorld(f->torchFloor);
+				const bool inside = level.isInLevel(from) && level.inArea(from) && level.hasFloor(from) == level.hasFloor(f->tile);
+				const int room = inside ? roomBase[k] + deckScans[k]->rooms[size_t(level.coords2TileIndex(from.x, from.y))] : roomOfFigure(k, *f);
+				sf::Vector2f way(f->torchWay.x, f->torchWay.y * 2.f);
+				const float length = std::sqrt(way.x * way.x + way.y * way.y);
+				way = length > 0.f ? way / length : sf::Vector2f(0.f, 1.f);
+				lights.push_back({ _decks[k].moved.transformPoint(f->torchFloor), f->torchHeight, f->torchColour * 1.7f, f->torchReach, room, way,
+					std::cos(f->torchHalfAngle) });
+			}
 
 		//sparks asked for (by the panel, a hot cable, a tripped generator), with a flash that lights their room
 		if (randomSparksWanted)
@@ -927,12 +1232,43 @@ namespace lighting
 			lightPass.setUniform("colour", sf::Glsl::Vec3(l.colour.x * 0.5f, l.colour.y * 0.5f, l.colour.z * 0.5f));
 			lightPass.setUniform("radius", r * scale);
 			lightPass.setUniform("room", sf::Glsl::Vec2(float(l.room % 256), float(l.room / 256)));
+			lightPass.setUniform("spot", sf::Glsl::Vec3(l.way.x, l.way.y, l.spotCos));
 			sf::VertexArray quad(sf::TriangleStrip, 4);
 			quad[0].position = sf::Vector2f(area.left, area.top);
 			quad[1].position = sf::Vector2f(area.left + area.width, area.top);
 			quad[2].position = sf::Vector2f(area.left, area.top + area.height);
 			quad[3].position = sf::Vector2f(area.left + area.width, area.top + area.height);
 			lightMap.draw(quad, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &lightPass));
+		}
+		//the sun: over the whole screen, a pass for each room out in the open
+		if (sun && sun->on())
+		{
+			const float az = sun->azimuth * 3.14159265f / 180.f, el = sun->elevation * 3.14159265f / 180.f;
+			//the way to it along the floor on the screen, in the floor's frame (y doubled), then up
+			sf::Vector2f way(std::sin(az), -std::cos(az) * 2.f);
+			way /= std::sqrt(way.x * way.x + way.y * way.y);
+			const sf::Vector3f toSun(way.x * std::cos(el), way.y * std::cos(el), std::sin(el));
+			lightPass.setUniform("directional", 1.f);
+			lightPass.setUniform("lightPos", sf::Glsl::Vec3(toSun.x, toSun.y, toSun.z));
+			lightPass.setUniform("colour", sf::Glsl::Vec3(sun->colour.x * sun->strength * 0.5f, sun->colour.y * sun->strength * 0.5f, sun->colour.z * sun->strength * 0.5f));
+			lightPass.setUniform("spot", sf::Glsl::Vec3(0.f, 0.f, -2.f));
+			lightPass.setUniform("useRooms", 1.f);
+			sf::VertexArray quad(sf::TriangleStrip, 4);
+			quad[0].position = sf::Vector2f(seen.left, seen.top);
+			quad[1].position = sf::Vector2f(seen.left + seen.width, seen.top);
+			quad[2].position = sf::Vector2f(seen.left, seen.top + seen.height);
+			quad[3].position = sf::Vector2f(seen.left + seen.width, seen.top + seen.height);
+			//(on decks with terrain: in space a deck's open tiles are only blank grid)
+			for (size_t k = 0; k < _decks.size(); k++)
+				for (int r = 1; r <= deckScans[k]->roomCount && _decks[k].ground; r++)
+				{
+					if (size_t(r) >= deckScans[k]->outdoor.size() || !deckScans[k]->outdoor[size_t(r)])
+						continue;
+					const int room = roomBase[k] + r;
+					lightPass.setUniform("room", sf::Glsl::Vec2(float(room % 256), float(room / 256)));
+					lightMap.draw(quad, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &lightPass));
+				}
+			lightPass.setUniform("directional", 0.f);
 		}
 		lightMap.display();
 
@@ -1123,6 +1459,16 @@ namespace lighting
 			ImGui::SliderFloat("##glowStrength", &options.glowStrength, 0.f, 2.f, "strength %.2f");
 			ImGui::Checkbox("steam, smoke and sparks", &options.particles);
 			ImGui::Checkbox("emergency lights (lamps pulse red when their power fails)", &options.emergency);
+			if (sun)
+			{
+				ImGui::Separator();
+				ImGui::TextColored(uiTheme::bright(), "Sun (this region)");
+				ImGui::SliderFloat("strength", &sun->strength, 0.f, 2.f, "%.2f");
+				ImGui::SliderFloat("way to it", &sun->azimuth, 0.f, 360.f, "%.0f deg clockwise from up");
+				ImGui::SliderFloat("height", &sun->elevation, 5.f, 85.f, "%.0f deg");
+				ImGui::ColorEdit3("colour", &sun->colour.x, ImGuiColorEditFlags_NoInputs);
+				ImGui::TextDisabled("lights what is out in the open: terrain, and floors on it with no walls round them");
+			}
 			if (ImGui::Button("Sparks (a test)"))
 				sparksSomewhere();
 			ImGui::SameLine();

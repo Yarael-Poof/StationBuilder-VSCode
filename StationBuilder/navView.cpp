@@ -64,28 +64,465 @@ vec2 navMap::toArea(ImVec2 _screen) const
 	return vec2(centre.x + (_screen.x - display.x * 0.5) / pixelsPerMetre, centre.y + (_screen.y - display.y * 0.5) / pixelsPerMetre);
 }
 
+int navMap::shownRegion(world& _world)
+{
+	const int region = _world.viewed().region;
+	picked = std::clamp(picked, 0, _world.count() - 1);
+	if (_world.at(picked).region != region)
+		picked = _world.viewedNumber();
+	return region;
+}
+
 void navMap::fitTo(world& _world)
 {
-	//the station and every ship on screen, with room round them
+	//the region's bodies on screen, with room round them
+	const int region = shownRegion(_world);
+	const vec2 middle = _world.regionAt(region).middle;
 	double reach = 50.0;
-	for (int i = 0; i < _world.count(); i++)
+	for (int i : _world.bodiesIn(region))
 	{
 		const flightSystem& f = _world.at(i).flight;
-		reach = std::max(reach, length(f.position) + f.radius());
+		reach = std::max(reach, length(f.position - middle) + f.radius());
 	}
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
 	pixelsPerMetre = std::clamp(std::min(display.x, display.y) * 0.4 / reach, minPixelsPerMetre, maxPixelsPerMetre);
-	centre = vec2(0.0, 0.0);
+	centre = middle;
 	fitted = true;
 }
 
+//---------------------------------------------------------------- the sector map ----------------------------------------------------------------
+
+namespace
+{
+	//what a region is, for the sector map: its kind's name ("Asteroid field"), then how many bodies, or "unexplored"
+	//(charted, not visited: nothing in it is made yet)
+	std::string regionText(world& _world, int _region)
+	{
+		const region& r = _world.regionAt(_region);
+		const regionKindInfo* kind = findRegionKind(r.kind);
+		std::string text = kind ? kind->name : r.kind == "home" ? "the station's" : r.kind;
+		if (!r.generated)
+			return text + ", unexplored";
+		const size_t bodies = _world.bodiesIn(_region).size();
+		return text + ", " + std::to_string(bodies) + (bodies == 1 ? " body" : " bodies");
+	}
+
+	//labels kept off each other: each tries under its mark, then over it, to its right and to its left, and takes the
+	//first place clear of the labels already put down (put the one that matters most down first); with none clear, under
+	struct labelPlacer
+	{
+		std::vector<ImVec4> taken;   //x0, y0, x1, y1
+		bool clear(ImVec2 _at, ImVec2 _size) const
+		{
+			for (const ImVec4& t : taken)
+				if (_at.x < t.z && _at.x + _size.x > t.x && _at.y < t.w && _at.y + _size.y > t.y)
+					return false;
+			return true;
+		}
+		void take(ImVec2 _at, ImVec2 _size) { taken.push_back(ImVec4(_at.x, _at.y, _at.x + _size.x, _at.y + _size.y)); }
+		//the top left of a label _size big, for a mark at _mark reaching _gap from its middle. *_centred: whether it went
+		//under or over (centred on the mark) rather than to a side
+		ImVec2 place(ImVec2 _mark, ImVec2 _size, float _gap, bool* _centred = nullptr)
+		{
+			const ImVec2 tries[4] = { ImVec2(_mark.x - _size.x * 0.5f, _mark.y + _gap), ImVec2(_mark.x - _size.x * 0.5f, _mark.y - _gap - _size.y),
+				ImVec2(_mark.x + _gap, _mark.y - _size.y * 0.5f), ImVec2(_mark.x - _gap - _size.x, _mark.y - _size.y * 0.5f) };
+			int pick = 0;
+			for (int i = 0; i < 4; i++)
+				if (clear(tries[i], _size))
+				{
+					pick = i;
+					break;
+				}
+			take(tries[pick], _size);
+			if (_centred)
+				*_centred = pick < 2;
+			return tries[pick];
+		}
+	};
+
+	//"4:05", "1:02:30": game time
+	std::string clockText(double _seconds)
+	{
+		const long long s = (long long)std::ceil(std::max(_seconds, 0.0));
+		char text[32];
+		if (s >= 3600)
+			std::snprintf(text, sizeof(text), "%lld:%02lld:%02lld", s / 3600, (s / 60) % 60, s % 60);
+		else
+			std::snprintf(text, sizeof(text), "%lld:%02lld", s / 60, s % 60);
+		return text;
+	}
+	//a round step at least _minimum megametres
+	double sectorStep(double _minimum)
+	{
+		for (double step : { 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0 })
+			if (step >= _minimum)
+				return step;
+		return 2000.0;
+	}
+	//the region a ship is in, or travelling from (in transit)
+	int regionOfShip(world& _world, int _ship)
+	{
+		vessel& v = _world.at(_ship);
+		return v.region >= 0 ? v.region : v.travel.from;
+	}
+}
+
+bool navMap::showingSector(world& _world)
+{
+	return sector || _world.viewed().region < 0;
+}
+
+ImVec2 navMap::toSectorScreen(vec2 _mm) const
+{
+	const ImVec2 display = ImGui::GetIO().DisplaySize;
+	return ImVec2(float(display.x * 0.5 + (_mm.x - sectorCentre.x) * pixelsPerMm), float(display.y * 0.5 + (_mm.y - sectorCentre.y) * pixelsPerMm));
+}
+
+void navMap::fitSector(world& _world)
+{
+	vec2 low(0.0, 0.0), high(0.0, 0.0);
+	for (int r = 0; r < _world.regionCount(); r++)
+	{
+		const vec2 at = _world.regionAt(r).sector;
+		low.x = std::min(low.x, at.x); low.y = std::min(low.y, at.y);
+		high.x = std::max(high.x, at.x); high.y = std::max(high.y, at.y);
+	}
+	sectorCentre = (low + high) * 0.5;
+	const ImVec2 display = ImGui::GetIO().DisplaySize;
+	const double span = std::max({ high.x - low.x, high.y - low.y, 10.0 });
+	pixelsPerMm = std::clamp(std::min(display.x, display.y) * 0.6 / span, 0.5, 200.0);
+	sectorFitted = true;
+}
+
+void navMap::drawSector(world& _world, float _scale, ImFont* _font)
+{
+	if (!sectorFitted)
+		fitSector(_world);
+	ImDrawList* dl = ImGui::GetBackgroundDrawList();
+	const ImVec2 display = ImGui::GetIO().DisplaySize;
+	if (_font)
+		dl->PushTextureID(_font->ContainerAtlas->TexID);
+	ImFont* font = _font ? _font : ImGui::GetFont();
+	const float fontSize = font->FontSize;
+	dl->AddRectFilled(ImVec2(0.f, 0.f), display, IM_COL32(4, 4, 6, 255));
+	//a grid in round megametres, and the scale
+	const double step = sectorStep(90.0 / pixelsPerMm);
+	const vec2 corner(sectorCentre.x - display.x * 0.5 / pixelsPerMm, sectorCentre.y - display.y * 0.5 / pixelsPerMm);
+	for (double x = std::floor(corner.x / step) * step; toSectorScreen(vec2(x, 0.0)).x <= display.x; x += step)
+		dl->AddLine(ImVec2(toSectorScreen(vec2(x, 0.0)).x, 0.f), ImVec2(toSectorScreen(vec2(x, 0.0)).x, display.y), colour(uiTheme::faint(), 0.16f));
+	for (double y = std::floor(corner.y / step) * step; toSectorScreen(vec2(0.0, y)).y <= display.y; y += step)
+		dl->AddLine(ImVec2(0.f, toSectorScreen(vec2(0.0, y)).y), ImVec2(display.x, toSectorScreen(vec2(0.0, y)).y), colour(uiTheme::faint(), 0.16f));
+	{
+		const float bar = float(step * pixelsPerMm);
+		const ImVec2 at(24.f * _scale, display.y - 30.f * _scale);
+		dl->AddLine(at, ImVec2(at.x + bar, at.y), colour(uiTheme::text()), 2.f);
+		char text[32];
+		std::snprintf(text, sizeof(text), "%.0f Mm", step);
+		dl->AddText(font, fontSize, ImVec2(at.x, at.y - fontSize - 6.f), colour(uiTheme::text()), text);
+	}
+	//where the player is
+	int youIn = -1;
+	if (_world.character.placed && _world.character.vessel >= 0 && _world.character.vessel < _world.count())
+		youIn = _world.at(_world.character.vessel).region;
+	//ships on their way: a dashed line from where they were to where they go, and a mark for how far they have come
+	for (int i = 0; i < _world.count(); i++)
+	{
+		vessel& v = _world.at(i);
+		if (v.travel.phase == 0 || v.travel.from < 0 || v.travel.to < 0)
+			continue;
+		const vec2 a = _world.regionAt(v.travel.from).sector, b = _world.regionAt(v.travel.to).sector;
+		const ImVec2 sa = toSectorScreen(a), sb = toSectorScreen(b);
+		const float d = std::sqrt((sb.x - sa.x) * (sb.x - sa.x) + (sb.y - sa.y) * (sb.y - sa.y));
+		const ImU32 c = colour(uiTheme::info, 0.8f);
+		for (float s = 0.f; s < d; s += 12.f)
+		{
+			const float e = std::min(s + 6.f, d);
+			dl->AddLine(ImVec2(sa.x + (sb.x - sa.x) * s / d, sa.y + (sb.y - sa.y) * s / d), ImVec2(sa.x + (sb.x - sa.x) * e / d, sa.y + (sb.y - sa.y) * e / d), c, 1.5f);
+		}
+		const double done = v.travel.phase == 2 && v.travel.seconds > 0.0 ? 1.0 - v.travel.secondsLeft / v.travel.seconds : 0.0;
+		const ImVec2 at = toSectorScreen(a + (b - a) * done);
+		const float r = 6.f * _scale;
+		dl->AddTriangleFilled(ImVec2(at.x, at.y - r), ImVec2(at.x + r, at.y + r), ImVec2(at.x - r, at.y + r), c);
+		std::string label = v.name + (v.travel.phase == 2 ? "  " + clockText(v.travel.secondsLeft) : "  to the edge");
+		if (i == _world.character.vessel)
+			label += "  (you)";
+		dl->AddText(font, fontSize, ImVec2(at.x + r + 4.f, at.y - fontSize * 0.5f), c, label.c_str());
+	}
+	//the regions: a ring each, filled where something of the player's is (it ticks), the picked one bracketed; then their
+	//names and what they are, kept off each other (the picked one's first)
+	labelPlacer labels;
+	for (int r = 0; r < _world.regionCount(); r++)
+		labels.take(ImVec2(toSectorScreen(_world.regionAt(r).sector).x - 9.f * _scale, toSectorScreen(_world.regionAt(r).sector).y - 9.f * _scale),
+			ImVec2(18.f * _scale, 18.f * _scale));
+	std::vector<int> order;
+	order.push_back(regionPick);
+	for (int r = 0; r < _world.regionCount(); r++)
+		if (r != regionPick)
+			order.push_back(r);
+	for (int r : order)
+	{
+		if (r < 0 || r >= _world.regionCount())
+			continue;
+		const region& here = _world.regionAt(r);
+		const ImVec2 at = toSectorScreen(here.sector);
+		const float size = 9.f * _scale;
+		const bool isPicked = r == regionPick;
+		const ImVec4 tint = here.active ? uiTheme::bright() : here.generated ? uiTheme::mid() : uiTheme::dim();
+		if (here.active)
+			dl->AddCircleFilled(at, size * 0.55f, colour(tint, 0.8f), 24);
+		dl->AddCircle(at, size, colour(tint), 24, 1.5f);
+		if (isPicked)
+		{
+			const float k = size + 6.f, a = k * 0.45f;
+			for (const ImVec2 sgn : { ImVec2(-1.f, -1.f), ImVec2(1.f, -1.f), ImVec2(1.f, 1.f), ImVec2(-1.f, 1.f) })
+			{
+				const ImVec2 c(at.x + sgn.x * k, at.y + sgn.y * k);
+				dl->AddLine(c, ImVec2(c.x - sgn.x * a, c.y), colour(uiTheme::bright()), 1.5f);
+				dl->AddLine(c, ImVec2(c.x, c.y - sgn.y * a), colour(uiTheme::bright()), 1.5f);
+			}
+		}
+		std::string label = here.name;
+		if (r == youIn)
+			label += "  (you)";
+		const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, label.c_str());
+		const std::string kind = regionText(_world, r);
+		const ImVec2 kindSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, kind.c_str());
+		const ImVec2 block(std::max(textSize.x, kindSize.x), fontSize * 2.f);
+		bool centred = true;
+		const ImVec2 top = labels.place(at, block, size + 6.f, &centred);
+		//centred on the mark above or below it; to a side, lined up on the side nearer the mark
+		auto lineAt = [&](float _width, float _y) {
+			const float x = centred ? top.x + (block.x - _width) * 0.5f : top.x < at.x ? top.x + block.x - _width : top.x;
+			return ImVec2(x, top.y + _y);
+		};
+		dl->AddText(font, fontSize, lineAt(textSize.x, 0.f), colour(tint), label.c_str());
+		dl->AddText(font, fontSize, lineAt(kindSize.x, fontSize), colour(uiTheme::dim(), 0.8f), kind.c_str());
+	}
+	if (_font)
+		dl->PopTextureID();
+}
+
+float navMap::drawSectorPanel(world& _world, float _top, float _scale, ImFont* _font)
+{
+	const float s = _scale;
+	const ImVec2 display = ImGui::GetIO().DisplaySize;
+	regionPick = std::clamp(regionPick, 0, _world.regionCount() - 1);
+	//the ship it sends: one of the player's (the one picked on the nav map, if it is one)
+	std::vector<int> ships;
+	for (int i = 0; i < _world.count(); i++)
+		if (_world.at(i).ship && _world.at(i).owned)
+			ships.push_back(i);
+	if (std::find(ships.begin(), ships.end(), travelShip) == ships.end())
+	{
+		const bool pickedShip = picked >= 0 && picked < _world.count() && _world.at(picked).ship && _world.at(picked).owned;
+		travelShip = pickedShip ? picked : ships.empty() ? -1 : ships.front();
+	}
+	if (_font)
+		ImGui::PushFont(_font);
+	ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
+	ImGui::SetNextWindowSizeConstraints(ImVec2(360.f * s, 0.f), ImVec2(FLT_MAX, FLT_MAX));
+	ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
+	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f * s, 4.f * s));
+	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 2.f * s));
+	ImGui::Begin("sectorPanel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+	ImGui::TextColored(uiTheme::bright(), "SECTOR MAP");
+	ImGui::SameLine();
+	if (_world.viewed().region >= 0 && ImGui::SmallButton("the region (M)"))
+		sector = false;
+	ImGui::TextDisabled("wheel zooms, right drag moves; click a region");
+	ImGui::Separator();
+
+	//the ship
+	if (ships.empty())
+		ImGui::TextDisabled("no ships: make one on the nav map");
+	else
+	{
+		ImGui::SetNextItemWidth(220.f * s);
+		if (ImGui::BeginCombo("ship", _world.at(travelShip).name.c_str()))
+		{
+			for (int i : ships)
+				if (ImGui::Selectable(_world.at(i).name.c_str(), i == travelShip))
+					travelShip = i;
+			ImGui::EndCombo();
+		}
+		vessel& ship = _world.at(travelShip);
+		const travelPlan& t = ship.travel;
+		if (t.phase == 2)
+			ImGui::TextColored(uiTheme::info, "in transit to %s: %s left", _world.regionAt(t.to).name.c_str(), clockText(t.secondsLeft).c_str());
+		else if (t.phase == 1)
+		{
+			ImGui::TextColored(uiTheme::info, "to %s: flying to the edge of %s", _world.regionAt(t.to).name.c_str(), _world.regionAt(t.from).name.c_str());
+			if (ImGui::Button("Call it off"))
+				_world.cancelTravel(ship);
+		}
+		else
+		{
+			ImGui::Text("in %s", _world.regionAt(ship.region).name.c_str());
+			if (!t.note.empty())
+				ImGui::TextColored(uiTheme::warning, "travel %s", t.note.c_str());
+		}
+	}
+	ImGui::Separator();
+
+	//the regions, and how far each is from the ship's
+	const int from = travelShip >= 0 ? regionOfShip(_world, travelShip) : 0;
+	for (int r = 0; r < _world.regionCount(); r++)
+	{
+		ImGui::PushID(r);
+		char row[128];
+		std::snprintf(row, sizeof(row), "%s %s  %.0f Mm%s", _world.regionAt(r).active ? "*" : " ", _world.regionAt(r).name.c_str(), _world.distanceBetween(from, r),
+			_world.regionAt(r).generated ? "" : "  (unexplored)");
+		if (ImGui::Selectable(row, r == regionPick))
+			regionPick = r;
+		ImGui::PopID();
+	}
+	if (ImGui::Button("New region (test)"))
+		regionPick = _world.addTestRegion(std::uint32_t(_world.regionCount() * 7907 + 31));
+	ImGui::TextDisabled("* something of yours is there: it ticks");
+	ImGui::Separator();
+
+	//the picked region, and going there
+	const region& to = _world.regionAt(regionPick);
+	ImGui::TextColored(uiTheme::bright(), "%s", to.name.c_str());
+	ImGui::TextDisabled("%s", regionText(_world, regionPick).c_str());
+	if (travelShip >= 0)
+	{
+		vessel& ship = _world.at(travelShip);
+		const world::travelQuote q = _world.quoteTravel(ship, regionPick);
+		if (q.distance > 0.0)
+		{
+			ImGui::Text("%.1f Mm: %s in transit", q.distance, clockText(q.seconds).c_str());
+			if (q.fuelKg > 0.0)
+				ImGui::Text("fuel %.0f kg (it has %.0f kg)", q.fuelKg, ship.flight.status().fuelKg);
+			else
+				ImGui::Text("no fuel: its engines are electric");
+		}
+		ImGui::BeginDisabled(!q.possible || ship.travel.phase != 0);
+		if (ImGui::Button("Travel here"))
+		{
+			std::string why;
+			travelMessage = _world.travelTo(ship, regionPick, &why) ? "" : why;
+		}
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(regionPick == ship.region);
+		if (ImGui::Button("Jump here (debug, free)"))
+		{
+			_world.jumpTo(ship, regionPick);
+			travelMessage.clear();
+		}
+		ImGui::EndDisabled();
+		if (!q.possible && ship.travel.phase == 0 && regionPick != ship.region)
+			ImGui::TextColored(uiTheme::warning, "%s", q.whyNot.c_str());
+		if (!travelMessage.empty())
+			ImGui::TextColored(uiTheme::warning, "%s", travelMessage.c_str());
+		ImGui::TextDisabled("it flies to the edge, pays its fuel, then goes");
+		ImGui::Separator();
+		if (ImGui::Button("Go inside the ship"))
+		{
+			_world.requestView(travelShip);
+			goInside = true;
+		}
+	}
+	//a region with something in it: its map
+	const std::vector<int> there = _world.bodiesIn(regionPick);
+	ImGui::SameLine();
+	ImGui::BeginDisabled(there.empty());
+	if (ImGui::Button("Its map"))
+	{
+		_world.requestView(there.front());
+		picked = there.front();
+		sector = false;
+		fitted = false;
+	}
+	ImGui::EndDisabled();
+
+	const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+	ImGui::End();
+	ImGui::PopStyleVar(3);
+	ImGui::PopStyleColor();
+	if (_font)
+		ImGui::PopFont();
+	return bottom;
+}
+
+bool navMap::handleSectorEvent(const sf::Event& _event, world& _world, bool _guiWantsMouse)
+{
+	switch (_event.type)
+	{
+	case sf::Event::MouseWheelScrolled:
+	{
+		if (_guiWantsMouse)
+			return false;
+		const ImVec2 display = ImGui::GetIO().DisplaySize;
+		const ImVec2 mouse(float(_event.mouseWheelScroll.x), float(_event.mouseWheelScroll.y));
+		const vec2 before(sectorCentre.x + (mouse.x - display.x * 0.5) / pixelsPerMm, sectorCentre.y + (mouse.y - display.y * 0.5) / pixelsPerMm);
+		pixelsPerMm = std::clamp(pixelsPerMm * std::pow(1.15, double(_event.mouseWheelScroll.delta)), 0.5, 200.0);
+		const vec2 after(sectorCentre.x + (mouse.x - display.x * 0.5) / pixelsPerMm, sectorCentre.y + (mouse.y - display.y * 0.5) / pixelsPerMm);
+		sectorCentre += before - after;
+		return true;
+	}
+	case sf::Event::MouseButtonPressed:
+		if (_guiWantsMouse)
+			return false;
+		if (_event.mouseButton.button == sf::Mouse::Right)
+		{
+			dragging = true;
+			dragLast = sf::Vector2i(_event.mouseButton.x, _event.mouseButton.y);
+			return true;
+		}
+		if (_event.mouseButton.button == sf::Mouse::Left)
+		{
+			//the region under the mouse (or nearest it, within a little)
+			const ImVec2 mouse(float(_event.mouseButton.x), float(_event.mouseButton.y));
+			float best = 24.f;
+			for (int r = 0; r < _world.regionCount(); r++)
+			{
+				const ImVec2 at = toSectorScreen(_world.regionAt(r).sector);
+				const float d = std::sqrt((at.x - mouse.x) * (at.x - mouse.x) + (at.y - mouse.y) * (at.y - mouse.y));
+				if (d < best)
+				{
+					best = d;
+					regionPick = r;
+				}
+			}
+			return true;
+		}
+		return false;
+	case sf::Event::MouseMoved:
+		if (!dragging)
+			return false;
+		sectorCentre.x -= (_event.mouseMove.x - dragLast.x) / pixelsPerMm;
+		sectorCentre.y -= (_event.mouseMove.y - dragLast.y) / pixelsPerMm;
+		dragLast = sf::Vector2i(_event.mouseMove.x, _event.mouseMove.y);
+		return true;
+	case sf::Event::MouseButtonReleased:
+		if (_event.mouseButton.button != sf::Mouse::Right || !dragging)
+			return false;
+		dragging = false;
+		return true;
+	default:
+		return false;
+	}
+}
+
+//---------------------------------------------------------------- the region's map ----------------------------------------------------------------
+
 void navMap::draw(world& _world, float _scale, ImFont* _font)
 {
-	for (int i = 0; i < _world.count(); i++)
+	if (showingSector(_world))
+	{
+		drawSector(_world, _scale, _font);
+		return;
+	}
+	const int region = shownRegion(_world);
+	const std::vector<int> here = _world.bodiesIn(region);
+	for (int i : here)
 		_world.at(i).flight.update();
 	if (!fitted)
 		fitTo(_world);
-	picked = std::clamp(picked, 0, _world.count() - 1);
 	ImDrawList* dl = ImGui::GetBackgroundDrawList();
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
 	if (_font)
@@ -107,10 +544,18 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 		const float sy = toScreen(vec2(0.0, y)).y;
 		dl->AddLine(ImVec2(0.f, sy), ImVec2(display.x, sy), colour(uiTheme::faint(), std::abs(y) < 1e-6 ? 0.45f : 0.18f));
 	}
-	//range rings round the station
-	const ImVec2 home = toScreen(_world.home().flight.position);
+	//range rings round the region's middle, and its edge (where travel leaves from)
+	const struct region& shown = _world.regionAt(region);
+	const ImVec2 home = toScreen(shown.middle);
 	for (int ring = 1; ring <= 4; ring++)
 		dl->AddCircle(home, float(step * 2.0 * ring * pixelsPerMetre), colour(uiTheme::dim(), 0.25f), 96, 1.f);
+	{
+		const float edge = float(shown.radius * pixelsPerMetre);
+		dl->AddCircle(home, edge, colour(uiTheme::warning, 0.35f), 192, 1.5f);
+		const std::string label = "edge of " + shown.name;
+		dl->AddText(font, fontSize, ImVec2(home.x - font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, label.c_str()).x * 0.5f, home.y - edge - fontSize - 4.f),
+			colour(uiTheme::warning, 0.6f), label.c_str());
+	}
 	{
 		const float barPixels = float(step * pixelsPerMetre);
 		const ImVec2 at(24.f * _scale, display.y - 30.f * _scale);
@@ -122,7 +567,7 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 
 	const double T = shipTuning::tileMetres;
 	//every docking point: a small open diamond on the face a ship docks against
-	for (int i = 0; i < _world.count(); i++)
+	for (int i : here)
 	{
 		vessel& v = _world.at(i);
 		for (const dockPoint& d : _world.docksOf(v))
@@ -133,7 +578,18 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 			dl->AddQuad(ImVec2(at.x, at.y - r), ImVec2(at.x + r, at.y), ImVec2(at.x, at.y + r), ImVec2(at.x - r, at.y), uiTheme::u32(uiTheme::info), 1.5f);
 		}
 	}
-	for (int i = 0; i < _world.count(); i++)
+	//the bodies' names, put down once every body is drawn, kept off each other
+	struct pendingLabel
+	{
+		std::string text;
+		ImVec2 middle;
+		float gap = 0.f;
+		ImVec4 tint;
+		bool big = false;      //drawn big: over its middle
+	};
+	std::vector<pendingLabel> pending;
+	labelPlacer labels;
+	for (int i : here)
 	{
 		vessel& v = _world.at(i);
 		const flightSystem& f = v.flight;
@@ -186,10 +642,20 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 			const vec2 side(-fwd.y, fwd.x);
 			const float r = 7.f * _scale;
 			auto at = [&](double _along, double _across) { return ImVec2(middle.x + float((fwd.x * _along + side.x * _across) * r), middle.y + float((fwd.y * _along + side.y * _across) * r)); };
+			//(as the list marks them: a ship an arrow, an asteroid a ring, a derelict a crossed box, the station a box)
 			if (v.ship)
 				dl->AddTriangle(at(1.2, 0.0), at(-0.8, 0.7), at(-0.8, -0.7), colour(tint), 1.5f);
+			else if (v.kind == bodyKind::asteroid)
+				dl->AddCircle(middle, r * 0.8f, colour(tint), 12, 1.5f);
 			else
+			{
 				dl->AddRect(ImVec2(middle.x - r, middle.y - r), ImVec2(middle.x + r, middle.y + r), colour(tint), 0.f, 0, 1.5f);
+				if (v.kind == bodyKind::derelict)
+				{
+					dl->AddLine(ImVec2(middle.x - r, middle.y - r), ImVec2(middle.x + r, middle.y + r), colour(tint), 1.f);
+					dl->AddLine(ImVec2(middle.x - r, middle.y + r), ImVec2(middle.x + r, middle.y - r), colour(tint), 1.f);
+				}
+			}
 		}
 		else
 		{
@@ -208,6 +674,9 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 					break;
 				case outlineCell::kind::frame:
 					dl->AddQuad(a, b, cc, d, colour(tint, 0.35f), 1.f);
+					break;
+				case outlineCell::kind::rock:
+					dl->AddQuadFilled(a, b, cc, d, colour(tint, 0.42f));
 					break;
 				}
 			}
@@ -240,9 +709,26 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 			std::snprintf(label, sizeof(label), "%s  %.1f m/s", v.name.c_str(), length(f.velocity));
 		else
 			std::snprintf(label, sizeof(label), "%s", v.name.c_str());
-		const float below = std::max(size, pickRadius * _scale) + 6.f;
-		const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, label);
-		dl->AddText(font, fontSize, ImVec2(middle.x - textSize.x * 0.5f, middle.y + below), colour(tint), label);
+		//under it (or beside it, clear of the others); over its middle when it is drawn big (bodies side by side on the
+		//region grid would muddle them). the picked one's first
+		const float reach = std::max(size, pickRadius * _scale);
+		if (size < 50.f)
+			labels.take(ImVec2(middle.x - reach, middle.y - reach), ImVec2(reach * 2.f, reach * 2.f));
+		pendingLabel l{ label, middle, reach + 6.f, tint, size > 50.f };
+		if (isPicked)
+			pending.insert(pending.begin(), l);
+		else
+			pending.push_back(l);
+	}
+	for (const pendingLabel& l : pending)
+	{
+		const ImVec2 textSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.f, l.text.c_str());
+		ImVec2 at(l.middle.x - textSize.x * 0.5f, l.middle.y - textSize.y * 0.5f);
+		if (l.big)
+			labels.take(at, textSize);
+		else
+			at = labels.place(l.middle, textSize, l.gap);
+		dl->AddText(font, fontSize, at, colour(l.tint), l.text.c_str());
 	}
 	if (_font)
 		dl->PopTextureID();
@@ -250,9 +736,11 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 
 float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 {
+	if (showingSector(_world))
+		return drawSectorPanel(_world, _top, _scale, _font);
 	const float s = _scale;
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
-	picked = std::clamp(picked, 0, _world.count() - 1);
+	const int region = shownRegion(_world);
 	if (_font)
 		ImGui::PushFont(_font);
 	ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
@@ -264,26 +752,45 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 	ImGui::Begin("navPanel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 
-	ImGui::TextColored(uiTheme::bright(), "NAV MAP");
+	ImGui::TextColored(uiTheme::bright(), "NAV MAP: %s", _world.regionAt(region).name.c_str());
 	ImGui::SameLine();
 	ImGui::TextDisabled("(N to close)");
+	ImGui::SameLine();
+	if (ImGui::SmallButton("Sector map (M)"))
+		sector = true;
 	ImGui::TextDisabled("wheel zooms, right drag moves the map");
 	ImGui::Separator();
 
-	//the vessels
-	for (int i = 0; i < _world.count(); i++)
+	//the region's bodies: # the station, > ships, * asteroids, x derelicts
+	for (int i : _world.bodiesIn(region))
 	{
 		vessel& v = _world.at(i);
 		ImGui::PushID(i);
+		const char* mark = v.kind == bodyKind::ship ? ">" : v.kind == bodyKind::asteroid ? "*" : v.kind == bodyKind::derelict ? "x" :
+			v.kind == bodyKind::surface ? "^" : "#";
 		char row[96];
-		std::snprintf(row, sizeof(row), "%s %s", v.ship ? ">" : "#", v.name.c_str());
+		std::snprintf(row, sizeof(row), "%s %s%s", mark, v.name.c_str(), v.onGrid && v.ship ? "  (parked)" : "");
 		if (ImGui::Selectable(row, i == picked))
 			picked = i;
 		ImGui::PopID();
 	}
 	if (ImGui::Button("New ship"))
 	{
-		_world.newShip();
+		vessel& made = _world.newShip();
+		made.region = region;
+		_world.updateActive();
+		picked = _world.count() - 1;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Add asteroid (test)"))
+	{
+		_world.addAsteroid(region, std::uint32_t(_world.count() * 7919 + 13));
+		picked = _world.count() - 1;
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Add terrain (test)"))
+	{
+		_world.addTerrainPatch(region, std::uint32_t(_world.count() * 7919 + 29));
 		picked = _world.count() - 1;
 	}
 	ImGui::Separator();
@@ -294,14 +801,27 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 	ImGui::TextColored(uiTheme::bright(), "%s", v.name.c_str());
 	if (!v.ship)
 	{
-		ImGui::TextDisabled("the station: it keeps still");
+		if (v.kind == bodyKind::asteroid)
+			ImGui::TextDisabled("an asteroid: a lump of rock");
+		else if (v.kind == bodyKind::derelict)
+			ImGui::TextDisabled("a derelict");
+		else if (v.kind == bodyKind::surface)
+			ImGui::TextDisabled("terrain: hills, a cliff, a cave");
+		else
+			ImGui::TextDisabled("the station: it keeps still");
 		ImGui::Text("mass %s", tonnes(st.mass).c_str());
+		sf::Vector2i place;
+		int decks = 0;
+		if (_world.gridPlace(v, place, decks))
+			ImGui::TextDisabled("on the region grid at %d,%d", place.x, place.y);
 	}
 	else
 	{
 		const double speed = length(f.velocity);
-		const double toStation = length(f.position - _world.home().flight.position);
-		ImGui::Text("%.1f m/s   %s from the station", speed, metres(toStation).c_str());
+		//how far out: from the station at home, else from the region's middle (and its edge, where travel leaves from)
+		const bool home = region == 0;
+		const double out = length(f.position - (home ? _world.home().flight.position : _world.regionAt(region).middle));
+		ImGui::Text("%.1f m/s   %s from %s", speed, metres(out).c_str(), home ? "the station" : "the middle");
 		//the way it faces, as a bearing: 0 up the map, clockwise
 		const vec2 facing = f.directionToArea(length(f.forwards()) > 0.0 ? f.forwards() : vec2(0.0, -1.0));
 		const double bearing = std::fmod(std::atan2(facing.x, -facing.y) * 180.0 / pi + 360.0, 360.0);
@@ -337,7 +857,41 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		ImGui::Text("now: %s", st.state.c_str());
 		if (st.throttle > 0.0 || st.thrusterUse > 0.0 || st.turning != 0.0)
 			ImGui::TextDisabled("engines %.0f%%  thrusters %.0f%%  gyros %.0f%%", st.throttle * 100.0, st.thrusterUse * 100.0, std::abs(st.turning) * 100.0);
-		//(no flying while docked: Undock first)
+		//travelling to another region (the sector map sends it)
+		if (v.travel.phase == 1)
+		{
+			ImGui::TextColored(uiTheme::info, "travelling to %s: flying to the edge", _world.regionAt(v.travel.to).name.c_str());
+			if (ImGui::Button("Call it off"))
+				_world.cancelTravel(v);
+		}
+		else if (!v.travel.note.empty())
+			ImGui::TextColored(uiTheme::warning, "travel %s", v.travel.note.c_str());
+		//parked on the region grid: held there, square, beside what else is on it (drawn with it inside)
+		if (v.onGrid)
+		{
+			ImGui::TextColored(uiTheme::good, "parked on the region grid at %d,%d", v.gridOffset.x, v.gridOffset.y);
+			if (ImGui::Button("Leave the grid"))
+				_world.leaveGrid(v);
+		}
+		else if (v.parking)
+		{
+			ImGui::TextColored(uiTheme::info, "parking: squaring up at %d,%d", v.parkOffset.x, v.parkOffset.y);
+			if (ImGui::Button("Cancel parking"))
+				f.holdHere();
+		}
+		else if (!(_world.linkOf(v) && _world.linkOf(v)->docked))
+		{
+			if (ImGui::Button("Park here"))
+			{
+				std::string why;
+				parkMessage = _world.parkHere(v, &why) ? "" : why;
+			}
+			ImGui::SameLine();
+			ImGui::TextDisabled("on the region grid, beside what is there");
+			if (!parkMessage.empty())
+				ImGui::TextColored(uiTheme::warning, "%s", parkMessage.c_str());
+		}
+		//(no flying while docked or parked: Undock or Leave first)
 		ImGui::BeginDisabled(f.docked);
 		bool manual = f.manual;
 		if (ImGui::RadioButton("Autopilot", !manual))
@@ -371,7 +925,9 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		//docking
 		ImGui::Separator();
 		dockLink* link = _world.linkOf(v);
-		if (link && link->docked)
+		if (v.onGrid)
+			;   //(parked: it leaves the grid before it docks)
+		else if (link && link->docked)
 		{
 			ImGui::TextColored(uiTheme::good, "docked at %s", link->host->name.c_str());
 			//a transfer through the dock: which way, and how it goes
@@ -450,7 +1006,7 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		}
 	}
 	ImGui::Separator();
-	if (ImGui::Button(v.ship ? "Go inside the ship" : "Go inside the station"))
+	if (ImGui::Button(v.ship ? "Go inside the ship" : v.kind == bodyKind::asteroid ? "Go to the asteroid" : v.kind == bodyKind::derelict ? "Go to the derelict" : v.kind == bodyKind::surface ? "Go to the terrain" : "Go inside the station"))
 	{
 		_world.requestView(picked);
 		goInside = true;
@@ -472,6 +1028,8 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 
 bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsMouse)
 {
+	if (showingSector(_world))
+		return handleSectorEvent(_event, _world, _guiWantsMouse);
 	switch (_event.type)
 	{
 	case sf::Event::MouseWheelScrolled:
@@ -502,7 +1060,7 @@ bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsM
 			const ImVec2 mouse(float(_event.mouseButton.x), float(_event.mouseButton.y));
 			int best = -1;
 			float bestDistance = 1e9f;
-			for (int i = 0; i < _world.count(); i++)
+			for (int i : _world.bodiesIn(shownRegion(_world)))
 			{
 				const flightSystem& f = _world.at(i).flight;
 				const ImVec2 at = toScreen(f.position);

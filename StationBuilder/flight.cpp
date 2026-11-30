@@ -1,4 +1,5 @@
 #include "flight.h"
+#include "terrain.h"
 #include "station.h"
 #include "electricalNetwork.h"
 #include "fluidNetwork.h"
@@ -55,7 +56,7 @@ flightSystem::flightSystem(station& _station, electricalNetwork* _power, fluidNe
 
 void flightSystem::update()
 {
-	if (!built || stationRef->getRevision() != seenRevision)
+	if (!built || stationRef->getRevision() != seenRevision || (ground && ground->revision() != seenGroundRevision))
 		rebuild();
 }
 
@@ -145,6 +146,8 @@ void flightSystem::rebuild()
 					continue;
 				if (t.hasFloor())
 					mark(x, y, outlineCell::kind::floor);
+				else if (t.hasSolid())
+					mark(x, y, outlineCell::kind::rock);
 				else if (t.hasFrame())
 					mark(x, y, outlineCell::kind::frame);
 				t.forEachObject([&](tileObject* _o) {
@@ -167,6 +170,10 @@ void flightSystem::rebuild()
 								mark(origin.x + cx, origin.y + cy, outlineCell::kind::equipment);
 					}
 
+					//a broken part still weighs, but does nothing; a damaged one gives less
+					if (_o->broken())
+						return;
+					const double condition = _o->condition();
 					part p;
 					p.object = _o;
 					p.level = lv;
@@ -186,7 +193,7 @@ void flightSystem::rebuild()
 					}
 					if (type.engine.isEngine())
 					{
-						p.newtons = type.engine.newtons;
+						p.newtons = type.engine.newtons * condition;
 						p.exhaustVelocity = type.engine.exhaustVelocity;
 						p.electric = type.engine.electric();
 						p.fuel = p.electric ? nullptr : findMaterial(type.engine.fuel);
@@ -197,7 +204,7 @@ void flightSystem::rebuild()
 					}
 					else if (type.thrusters.isThruster())
 					{
-						p.newtons = type.thrusters.newtons;
+						p.newtons = type.thrusters.newtons * condition;
 						p.exhaustVelocity = type.thrusters.exhaustVelocity;
 						p.electric = type.thrusters.electric();
 						p.fuel = p.electric ? nullptr : findMaterial(type.thrusters.fuel);
@@ -206,7 +213,7 @@ void flightSystem::rebuild()
 					}
 					if (type.gyroTorque > 0.0)
 					{
-						p.torque = type.gyroTorque;
+						p.torque = type.gyroTorque * condition;
 						p.device = findDevice(*_o, lv, sf::Vector2i(x, y));
 						gyros.push_back(p);
 					}
@@ -218,6 +225,28 @@ void flightSystem::rebuild()
 				});
 			}
 		}
+	}
+
+	//its terrain: each column's mass at its tile, and rock on the nav map
+	if (ground)
+	{
+		seenGroundRevision = ground->revision();
+		std::vector<double> kgOf(ground->palette().size(), 0.0);
+		for (size_t i = 1; i < kgOf.size(); i++)
+			if (const groundInfo* g = findGround(ground->palette()[i]))
+				kgOf[i] = g->kg;
+		for (int y = 1; y <= ground->depth(); y++)
+			for (int x = 1; x <= ground->width(); x++)
+			{
+				const int top = ground->columnTop(x, y);
+				if (top == 0)
+					continue;
+				double kg = 0.0;
+				for (int z = 0; z < top; z++)
+					kg += kgOf[ground->cell(x, y, z)];
+				mark(x, y, outlineCell::kind::rock);
+				points.push_back({ vec2((x - 0.5) * T, (y - 0.5) * T), kg, nullptr });
+			}
 	}
 
 	//its centre of mass and its moment of inertia about it
@@ -370,6 +399,21 @@ bool flightSystem::readyToLatch() const
 {
 	return order == flightOrder::dock && dockPhase == 2 && length(position - berth) < shipTuning::latchDistance &&
 		length(velocity) < shipTuning::latchSpeed && std::abs(wrapAngle(berthHeading - heading)) < shipTuning::latchAngle && std::abs(spin) < 0.01;
+}
+
+double flightSystem::burnFuel(double _kg)
+{
+	double left = _kg;
+	for (std::vector<part>* list : { &engines, &thrusterParts })
+		for (const part& p : *list)
+		{
+			if (left <= 1e-9 || !p.fuel || p.fuelNode < 0 || !liquids)
+				continue;
+			const double kgPerLitre = std::max(p.fuel->kilogramsPerLitre(), 1e-9);
+			left -= liquids->takeLiquid(p.fuelNode, *p.fuel, left / kgPerLitre) * kgPerLitre;
+		}
+	weigh();
+	return _kg - std::max(left, 0.0);
 }
 
 vec2 flightSystem::localOfTile(sf::Vector2i _tile) const

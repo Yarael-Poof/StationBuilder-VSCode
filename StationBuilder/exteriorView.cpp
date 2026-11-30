@@ -1,4 +1,5 @@
 #include "exteriorView.h"
+#include "damageLook.h"
 #include "station.h"
 #include "tileCatalogue.h"
 #include <imgui.h>
@@ -47,8 +48,8 @@ namespace
 		look(_tile + footprint::step(_side), connections::opposite(_side));
 		return found;
 	}
-	//what is outside on a tile with no floor: a frame, then what is on it or mounted there (a big machine once: on its
-	//front tile, where the deck view draws it). cables, pipes and tubes on frames show too
+	//what is outside on a tile with no floor: a frame or a block of rock (an asteroid's), then what is on it or mounted
+	//there (a big machine once: on its front tile, where the deck view draws it). cables, pipes and tubes on frames show too
 	template <typename F>
 	void forEachOutside(isometricLevel& _level, sf::Vector2i _tile, F&& _visit)
 	{
@@ -56,7 +57,7 @@ namespace
 		if (t.hasFloor())
 			return;
 		t.forEachObject([&](tileObject* _o) {
-			if (_o->type && ((_o->type->layer == tileLayer::fixture && !_o->isPart()) || _o->type->frame))
+			if (_o->type && ((_o->type->layer == tileLayer::fixture && !_o->isPart()) || _o->type->frame || _o->type->solid))
 				_visit(_o);
 		});
 	}
@@ -189,7 +190,7 @@ namespace exteriorView
 				flush();
 				sf::Sprite picture = *d.object;
 				picture.move(d.shift.x, d.shift.y - d.lift);
-				_window.draw(picture);
+				_window.draw(picture, damageLook::statesFor(*d.object, sf::RenderStates::Default));   //damaged: with its damage look
 				continue;
 			}
 			for (int i = d.start; i < d.start + d.count; i++)

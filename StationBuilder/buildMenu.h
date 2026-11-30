@@ -27,6 +27,8 @@ public:
 	std::string placementKey() const;
 	//the settings it is placed with, as saved: a cable's or pipe's shape ("c=9"), "" for none or Auto
 	std::string placementSettings() const;
+	//what is picked can be placed in the view shown (in the subfloor view, only what runs under the floor)
+	bool placesHere() const;
 	//R: a quarter turn clockwise
 	void rotate();
 	//Shift+R: a cable's or pipe's next shape (Auto -> straight -> corner -> T -> Auto)

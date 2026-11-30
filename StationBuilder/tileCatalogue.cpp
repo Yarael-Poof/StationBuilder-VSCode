@@ -24,6 +24,18 @@ namespace catalogueStore
 		return list;
 	}
 
+	std::vector<regionKindInfo>& regionKinds()
+	{
+		static std::vector<regionKindInfo> list;
+		return list;
+	}
+
+	std::vector<groundInfo>& grounds()
+	{
+		static std::vector<groundInfo> list;
+		return list;
+	}
+
 	std::vector<kindFamily>& kinds()
 	{
 		static std::vector<kindFamily> list;
@@ -198,6 +210,32 @@ std::string blockedMessageFor(const std::string& _key)
 {
 	const tileTypeInfo* type = findTileType(_key);
 	return type ? type->blockedMessage : "cannot place that here";
+}
+
+const std::vector<regionKindInfo>& regionKindCatalogue()
+{
+	return catalogueStore::regionKinds();
+}
+
+const regionKindInfo* findRegionKind(const std::string& _key)
+{
+	for (const regionKindInfo& kind : catalogueStore::regionKinds())
+		if (kind.key == _key)
+			return &kind;
+	return nullptr;
+}
+
+const std::vector<groundInfo>& groundCatalogue()
+{
+	return catalogueStore::grounds();
+}
+
+const groundInfo* findGround(const std::string& _key)
+{
+	for (const groundInfo& ground : catalogueStore::grounds())
+		if (ground.key == _key)
+			return &ground;
+	return nullptr;
 }
 
 const std::deque<materialInfo>& materialCatalogue()
@@ -753,6 +791,56 @@ namespace electrical
 		if (!out.empty())
 			out.pop_back();   //no newline after the last line
 		return out;
+	}
+}
+
+namespace subfloor
+{
+	bool shown = false;
+
+	bool can(const tileTypeInfo& _type)
+	{
+		return findSetting(_type, settingKey) != nullptr;
+	}
+
+	bool under(const tileObject& _object)
+	{
+		return _object.type && can(*_object.type) && _object.getSetting(settingKey) != 0.0;
+	}
+
+	bool inSettings(const std::string& _settings)
+	{
+		size_t from = 0;
+		while (from <= _settings.size())
+		{
+			const size_t end = std::min(_settings.find(';', from), _settings.size());
+			const std::string entry = _settings.substr(from, end - from);
+			if (entry == std::string(settingKey) + "=1")
+				return true;
+			from = end + 1;
+		}
+		return false;
+	}
+}
+
+namespace passing
+{
+	bool byDefault(const tileTypeInfo& _type)
+	{
+		//a line piece lying along the deck: a cable, pipe or item tube (a riser stands up through it: in the way)
+		const bool linePiece = findSetting(_type, connections::settingKey) != nullptr;
+		const bool upright = _type.electrical.vertical || _type.fluid.vertical || _type.items.vertical || _type.thermal.ductConductance > 0.0;
+		return _type.layer == tileLayer::fixture && linePiece && !upright;
+	}
+
+	bool stops(const tileObject& _object)
+	{
+		const tileObject& thing = _object.machine();
+		if (!thing.type || subfloor::under(_object) || thing.broken())
+			return false;
+		if (thing.layer != tileLayer::wall && thing.layer != tileLayer::fixture)
+			return false;
+		return !thing.type->passable;
 	}
 }
 

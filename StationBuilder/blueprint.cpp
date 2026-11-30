@@ -254,7 +254,7 @@ namespace blueprints
 				{
 					const tile& t = *tileAt(_level, at);
 					if (hasLayer(t, tileLayer::floor) || hasLayer(t, tileLayer::wall))
-						c.fits = c.fits && t.canPlace(*type);
+						c.fits = c.fits && t.canPlace(*type, subfloor::inSettings(object.settings));
 					else
 						c.fits = c.fits && standing.count({ at.x - _origin.x, at.y - _origin.y }) > 0;
 				}

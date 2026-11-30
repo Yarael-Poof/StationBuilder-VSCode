@@ -97,11 +97,23 @@ int buildMenu::placementMask() const
 
 std::string buildMenu::placementSettings() const
 {
+	std::string text;
 	if (selectedIsMachine())
-		return rotation > 0 ? std::string(footprint::rotationKey) + "=" + std::to_string(rotation) : "";
-	if (!selectedIsLine() || placementMask() == connections::all)
-		return "";
-	return std::string(connections::settingKey) + "=" + std::to_string(placementMask());
+		text = rotation > 0 ? std::string(footprint::rotationKey) + "=" + std::to_string(rotation) : "";
+	else if (selectedIsLine() && placementMask() != connections::all)
+		text = std::string(connections::settingKey) + "=" + std::to_string(placementMask());
+	//in the subfloor view, a run goes under the floor
+	const tileTypeInfo* type = findTileType(placementKey());
+	if (subfloor::shown && type && subfloor::can(*type))
+		text += std::string(text.empty() ? "" : ";") + subfloor::settingKey + "=1";
+	return text;
+}
+
+bool buildMenu::placesHere() const
+{
+	//in the subfloor view only runs (cables, pipes, item tubes) can be placed: they go under the floor
+	const tileTypeInfo* type = findTileType(placementKey());
+	return !subfloor::shown || (type && subfloor::can(*type));
 }
 
 void buildMenu::rotate()
@@ -182,7 +194,7 @@ void buildMenu::drawGhost(sf::RenderWindow& _window, isometricLevel* _level, sf:
 	}
 	//see-through if a click would place it, a dark silhouette if the tile would refuse it (a red tint wouldn't show on
 	//the red walls, or on the hovered tile, which build mode already tints red)
-	const bool fits = _level->canAddToTile(tileCoords, key, placementSettings());
+	const bool fits = placesHere() && _level->canAddToTile(tileCoords, key, placementSettings());
 	ghost.setColor(fits ? sf::Color(255, 255, 255, 170) : sf::Color(25, 25, 25, 190));
 	_window.draw(ghost);
 	//a machine: its footprint outlined and its ports marked, so it can be turned to face the right way

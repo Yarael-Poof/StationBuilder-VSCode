@@ -10,6 +10,7 @@ class station;
 class electricalNetwork;
 class fluidNetwork;
 class tileObject;
+class terrain;
 struct materialInfo;
 
 using vec2 = sf::Vector2<double>;
@@ -61,7 +62,7 @@ struct manualControls
 struct outlineCell
 {
 	vec2 local;
-	enum class kind { floor, frame, equipment } what = kind::floor;
+	enum class kind { floor, rock, frame, equipment } what = kind::floor;
 };
 
 //what the flight panel shows
@@ -102,6 +103,8 @@ public:
 	void tick(double _dt) override;
 	//finds its parts again if the station changed (each tick does this itself)
 	void update();
+	//its terrain (terrain.h), if it has one: its mass, and its shape on the nav map
+	void setGround(const terrain* _ground) { ground = _ground; built = false; }
 
 	//where it is and how it moves
 	vec2 position;
@@ -143,10 +146,15 @@ public:
 	vec2 directionToArea(vec2 _local) const;
 	//where its centre of mass is on its grid (tile coordinates, 1-based like the grid's)
 	sf::Vector2<double> centreOnGrid() const;
+	//its centre of mass from its grid's corner, in metres (the region grid places a body by its corner)
+	vec2 gridCentreMetres() const { return gridCentre; }
 	//the way its main engines push, in its own frame (unit), (0,0) with none
 	vec2 forwards() const { return mainDirection; }
 	const std::deque<vec2>& trail() const { return trailPoints; }
 	void clearTrail() { trailPoints.clear(); }
+	//takes up to _kg of fuel from the tanks its engines (then its thrusters) burn from, at once (travel between regions
+	//pays this way). returns the kg taken
+	double burnFuel(double _kg);
 
 private:
 	struct part
@@ -185,9 +193,11 @@ private:
 	station* stationRef;
 	electricalNetwork* power;
 	fluidNetwork* liquids;
+	const terrain* ground = nullptr;
 	bool movable;
 	bool built = false;
 	std::uint64_t seenRevision = 0;
+	std::uint64_t seenGroundRevision = 0;
 
 	std::vector<part> engines, thrusterParts, gyros, helms;
 	std::vector<tileObject*> holders;   //everything that holds materials (its mass changes)

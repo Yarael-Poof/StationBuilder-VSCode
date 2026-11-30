@@ -2,17 +2,39 @@
 #include "simulation.h"
 #include "gameManager.h"
 #include "decks.h"
+#include "blueprint.h"
 #include <toml++/toml.hpp>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <set>
 #include <sstream>
 
+const char* bodyKindName(bodyKind _kind)
+{
+	switch (_kind)
+	{
+	case bodyKind::ship: return "ship";
+	case bodyKind::derelict: return "derelict";
+	case bodyKind::asteroid: return "asteroid";
+	case bodyKind::surface: return "surface";
+	default: return "station";
+	}
+}
+
+bodyKind bodyKindFrom(const std::string& _name, bodyKind _otherwise)
+{
+	for (bodyKind k : { bodyKind::station, bodyKind::ship, bodyKind::derelict, bodyKind::asteroid, bodyKind::surface })
+		if (_name == bodyKindName(k))
+			return k;
+	return _otherwise;
+}
+
 vessel::vessel(textureManager& _textures, const std::string& _name, bool _ship)
-	: name(_name), ship(_ship), layout(&_textures),
+	: name(_name), ship(_ship), kind(_ship ? bodyKind::ship : bodyKind::station), layout(&_textures),
 	power(layout), liquid(layout, &power), heat(layout, &power), items(layout),
-	machines(layout, &power, &liquid, &heat), flight(layout, &power, &liquid, _ship)
+	machines(layout, &power, &liquid, &heat), flight(layout, &power, &liquid, _ship), repairs(layout)
 {
 	//as main.cpp wired the station's: heat exchangers and machines warm the air; the liquid, the thermostats, hot
 	//generators and cables read the air's temperature
@@ -23,20 +45,46 @@ vessel::vessel(textureManager& _textures, const std::string& _name, bool _ship)
 	layout.setStationName(_name);
 }
 
+terrain* vessel::makeGround()
+{
+	ground = std::make_unique<terrain>();
+	flight.setGround(ground.get());
+	return ground.get();
+}
+
 world::world(textureManager& _textures, simulationManager& _simulation)
 	: textures(&_textures), sim(&_simulation)
 {
 	//docking goes first each tick: docked ships held in place before they (don't) fly
 	ticker.owner = this;
 	sim->addSystem(&ticker);
+	//home: the station's region
+	region home;
+	home.name = "Home";
+	home.kind = "home";
+	regions.push_back(home);
 }
 
 world::~world()
 {
 	sim->removeSystem(&ticker);
 	for (const std::unique_ptr<vessel>& v : vessels)
+		setTicking(*v, false);
+}
+
+void world::setTicking(vessel& _body, bool _on)
+{
+	if (_body.ticking == _on)
+		return;
+	_body.ticking = _on;
+	//each tick: its power, then liquids, heat, item tubes and machines (as before), then its flight, which uses that
+	//tick's power and fuel
+	for (simulationSystem* s : std::initializer_list<simulationSystem*>{ &_body.power, &_body.liquid, &_body.heat, &_body.items, &_body.machines,
+		&_body.flight, &_body.repairs })
 	{
-		for (simulationSystem* s : std::initializer_list<simulationSystem*>{ &v->power, &v->liquid, &v->heat, &v->items, &v->machines, &v->flight })
+		if (_on)
+			sim->addSystem(s);
+		else
 			sim->removeSystem(s);
 	}
 }
@@ -45,11 +93,814 @@ vessel& world::add(const std::string& _name, bool _ship)
 {
 	vessels.push_back(std::make_unique<vessel>(*textures, _name, _ship));
 	vessel& v = *vessels.back();
-	//each tick: its power, then liquids, heat, item tubes and machines (as before), then its flight, which uses that
-	//tick's power and fuel
-	for (simulationSystem* s : std::initializer_list<simulationSystem*>{ &v.power, &v.liquid, &v.heat, &v.items, &v.machines, &v.flight })
-		sim->addSystem(s);
+	//the first body is the station: on its region's grid, where the grid is set from
+	if (vessels.size() == 1 && !_ship)
+		v.onGrid = true;
+	updateActive();
 	return v;
+}
+
+//---- regions ----
+
+int world::addRegion(const std::string& _name, const std::string& _kind, std::uint32_t _seed)
+{
+	region r;
+	r.name = _name;
+	r.kind = _kind;
+	r.seed = _seed;
+	r.active = false;
+	regions.push_back(r);
+	updateActive();
+	return int(regions.size()) - 1;
+}
+
+int world::regionNamed(const std::string& _name) const
+{
+	for (int i = 0; i < regionCount(); i++)
+		if (regions[size_t(i)].name == _name)
+			return i;
+	return -1;
+}
+
+std::vector<int> world::bodiesIn(int _region) const
+{
+	std::vector<int> list;
+	for (int i = 0; i < count(); i++)
+		if (vessels[size_t(i)]->region == _region)
+			list.push_back(i);
+	return list;
+}
+
+void world::updateActive()
+{
+	for (region& r : regions)
+		r.active = false;
+	auto activate = [&](int _region) {
+		if (_region >= 0 && _region < regionCount())
+			regions[size_t(_region)].active = true;
+	};
+	for (const std::unique_ptr<vessel>& v : vessels)
+		if (v->owned)
+			activate(v->region);
+	if (character.placed && character.vessel >= 0 && character.vessel < count())
+		activate(vessels[size_t(character.vessel)]->region);
+	//(a ship in transit is in no region: it ticks if it is the player's)
+	for (const std::unique_ptr<vessel>& v : vessels)
+		setTicking(*v, v->region < 0 ? v->owned : v->region < regionCount() && regions[size_t(v->region)].active);
+}
+
+//---- the region grid ----
+
+bool world::gridPlace(const vessel& _body, sf::Vector2i& _offset, int& _deckOffset) const
+{
+	if (_body.onGrid)
+	{
+		_offset = _body.gridOffset;
+		_deckOffset = _body.deckOffset;
+		return true;
+	}
+	//docked to something on the grid: its tile + the link's offset is the host's tile
+	for (const dockLink& l : dockLinks)
+	{
+		sf::Vector2i hostOffset;
+		int hostDecks = 0;
+		if (l.docked && l.ship == &_body && l.host->onGrid && gridPlace(*l.host, hostOffset, hostDecks))
+		{
+			_offset = l.offset + hostOffset;
+			_deckOffset = l.deckOffset + hostDecks;
+			return true;
+		}
+	}
+	return false;
+}
+
+vec2 world::gridCorner(int _region)
+{
+	region& r = regions[size_t(_region)];
+	if (!r.gridSet)
+	{
+		//from the first body on it (the station): the grid is where that body's grid is now
+		r.gridCorner = r.middle;
+		for (const std::unique_ptr<vessel>& v : vessels)
+		{
+			if (v->region != _region || !v->onGrid)
+				continue;
+			v->flight.update();
+			r.gridCorner = v->flight.position - v->flight.gridCentreMetres() - vec2(v->gridOffset.x, v->gridOffset.y) * shipTuning::tileMetres;
+			break;
+		}
+		r.gridSet = true;
+	}
+	return r.gridCorner;
+}
+
+void world::placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset)
+{
+	const vec2 corner = gridCorner(_body.region);
+	_body.onGrid = true;
+	_body.gridOffset = _offset;
+	_body.deckOffset = _deckOffset;
+	_body.parking = false;
+	flightSystem& f = _body.flight;
+	f.update();
+	f.position = corner + vec2(_offset.x, _offset.y) * shipTuning::tileMetres + f.gridCentreMetres();
+	f.velocity = vec2(0.0, 0.0);
+	f.heading = 0.0;
+	f.spin = 0.0;
+	if (_body.ship)
+	{
+		f.docked = true;   //held by the world, as a docked ship is
+		f.order = flightOrder::none;
+		f.clearTrail();
+	}
+}
+
+void world::holdGrounded()
+{
+	for (const std::unique_ptr<vessel>& v : vessels)
+	{
+		if (!v->ticking)
+			continue;
+		flightSystem& f = v->flight;
+		if (v->onGrid)
+		{
+			//at its place on the grid: square, still (its centre of mass moves as it is built on; its grid doesn't)
+			const vec2 corner = gridCorner(v->region);
+			f.update();
+			f.position = corner + vec2(v->gridOffset.x, v->gridOffset.y) * shipTuning::tileMetres + f.gridCentreMetres();
+			f.velocity = vec2(0.0, 0.0);
+			f.heading = 0.0;
+			f.spin = 0.0;
+			if (v->ship)
+				f.docked = true;
+		}
+		else if (v->parking)
+		{
+			//flying in to park: given another order, it is off; there and still, it is on the grid
+			if (f.order != flightOrder::dock)
+			{
+				v->parking = false;
+				continue;
+			}
+			const vec2 corner = gridCorner(v->region);
+			f.berth = corner + vec2(v->parkOffset.x, v->parkOffset.y) * shipTuning::tileMetres + f.gridCentreMetres();
+			f.berthHeading = 0.0;
+			f.berthOutwards = vec2(0.0, 0.0);
+			if (f.readyToLatch())
+				placeOnGrid(*v, v->parkOffset, 0);
+		}
+	}
+}
+
+vessel* world::overlapping(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _gap, bool _wholeAreas) const
+{
+	station& mine = const_cast<station&>(_body.layout);
+	for (const std::unique_ptr<vessel>& other : vessels)
+	{
+		if (other.get() == &_body || other->region != _body.region)
+			continue;
+		sf::Vector2i theirOffset;
+		int theirDecks = 0;
+		if (!gridPlace(*other, theirOffset, theirDecks))
+			continue;
+		station& theirs = other->layout;
+		for (int deck = 0; deck < mine.getLayerListSize(); deck++)
+		{
+			const int theirDeck = deck + _deckOffset - theirDecks;
+			if (theirDeck < 0 || theirDeck >= theirs.getLayerListSize())
+				continue;
+			const isometricLevel& a = *mine.getIsoLevel(float(deck));
+			const isometricLevel& b = *theirs.getIsoLevel(float(theirDeck));
+			const int w = int(a.getSizeW()), h = int(a.getSizeH());
+			for (int y = 1; y <= h; y++)
+				for (int x = 1; x <= w; x++)
+				{
+					if (!a.inArea({ x, y }) || !takenAt(_body, deck, { x, y }))
+						continue;
+					//its tile on their grid, and round it by the gap
+					const sf::Vector2i at = sf::Vector2i(x, y) + _offset - theirOffset;
+					for (int dy = -_gap; dy <= _gap; dy++)
+						for (int dx = -_gap; dx <= _gap; dx++)
+						{
+							const sf::Vector2i t(at.x + dx, at.y + dy);
+							if (b.isInLevel(t) && b.inArea(t) && (_wholeAreas || takenAt(*other, theirDeck, t)))
+								return other.get();
+						}
+				}
+		}
+	}
+	return nullptr;
+}
+
+bool world::takenAt(const vessel& _body, int _deck, sf::Vector2i _tile)
+{
+	station& decks = const_cast<station&>(_body.layout);
+	if (_deck >= 0 && _deck < decks.getLayerListSize())
+	{
+		const isometricLevel& level = *decks.getIsoLevel(float(_deck));
+		if (level.isInLevel(_tile) && level.levelTiles[size_t(level.coords2TileIndex(_tile.x, _tile.y))].hasAnything())
+			return true;
+	}
+	return _body.ground && _body.ground->solidWithin(_tile.x, _tile.y, _deck * terrainTuning::stepsPerDeck, (_deck + 1) * terrainTuning::stepsPerDeck);
+}
+
+sf::Vector2i world::nearestGridOffset(const vessel& _body)
+{
+	const vec2 corner = gridCorner(_body.region);
+	const_cast<vessel&>(_body).flight.update();
+	const vec2 at = (_body.flight.position - _body.flight.gridCentreMetres() - corner) / shipTuning::tileMetres;
+	return sf::Vector2i(int(std::lround(at.x)), int(std::lround(at.y)));
+}
+
+bool world::parkHere(vessel& _ship, std::string* _whyNot)
+{
+	auto refuse = [&](const std::string& _why) {
+		if (_whyNot)
+			*_whyNot = _why;
+		return false;
+	};
+	if (!_ship.ship)
+		return refuse("only ships park");
+	if (_ship.region < 0 || _ship.travel.phase != 0)
+		return refuse("it is travelling: call that off first");
+	if (_ship.onGrid)
+		return refuse("it is parked already");
+	if (const dockLink* link = linkOf(_ship); link && link->docked)
+		return refuse("it is docked: undock first");
+	const sf::Vector2i offset = nearestGridOffset(_ship);
+	//(it may park flush against something, touching: the player can walk across where their floors meet)
+	if (const vessel* in = overlapping(_ship, offset, 0, 0))
+		return refuse("it would overlap " + in->name + ": fly it clear first");
+	if (const dockLink* link = linkOf(_ship))
+		dropLinks(_ship);   //(on its way to a dock: that is off)
+	_ship.parking = true;
+	_ship.parkOffset = offset;
+	_ship.flight.update();
+	_ship.flight.dockAt(gridCorner(_ship.region) + vec2(offset.x, offset.y) * shipTuning::tileMetres + _ship.flight.gridCentreMetres(), 0.0, vec2(0.0, 0.0));
+	return true;
+}
+
+void world::leaveGrid(vessel& _ship)
+{
+	if (!_ship.ship || !_ship.onGrid)
+		return;
+	_ship.onGrid = false;
+	_ship.flight.docked = false;
+	_ship.flight.holdHere();
+}
+
+namespace
+{
+	//0..1 from a seed and two numbers
+	double hashed(std::uint32_t _seed, int _a, int _b)
+	{
+		const double v = std::sin(_a * 127.1 + _b * 311.7 + double(_seed % 10007) * 74.7) * 43758.5453;
+		return v - std::floor(v);
+	}
+	double size(vec2 _v) { return std::sqrt(_v.x * _v.x + _v.y * _v.y); }
+
+	//generation: a well mixed whole number from a seed and two more
+	std::uint32_t mixed(std::uint32_t _seed, int _a, int _b = 0)
+	{
+		std::uint32_t h = _seed * 0x9E3779B9u ^ (std::uint32_t(_a) + 0x7F4A7C15u) * 0x85EBCA6Bu ^ (std::uint32_t(_b) + 0x165667B1u) * 0xC2B2AE35u;
+		h ^= h >> 16;
+		h *= 0x7FEB352Du;
+		h ^= h >> 15;
+		h *= 0x846CA68Bu;
+		h ^= h >> 16;
+		return h;
+	}
+	//0..1 (below 1)
+	double unit(std::uint32_t _seed, int _a, int _b = 0) { return (mixed(_seed, _a, _b) >> 8) * (1.0 / 16777216.0); }
+	//a whole number _low.._high
+	int between(std::uint32_t _seed, int _a, int _b, int _low, int _high)
+	{
+		return _high <= _low ? _low : _low + std::min(int(unit(_seed, _a, _b) * (_high - _low + 1)), _high - _low);
+	}
+	//smooth patches 0..1 over tiles, changing over about _scale of them
+	double patches(std::uint32_t _seed, double _x, double _y, double _scale)
+	{
+		const double gx = _x / _scale, gy = _y / _scale;
+		const int ix = int(std::floor(gx)), iy = int(std::floor(gy));
+		double fx = gx - ix, fy = gy - iy;
+		fx = fx * fx * (3.0 - 2.0 * fx);
+		fy = fy * fy * (3.0 - 2.0 * fy);
+		auto at = [&](int _i, int _j) { return unit(_seed, ix + _i, iy + _j); };
+		return (at(0, 0) * (1.0 - fx) + at(1, 0) * fx) * (1.0 - fy) + (at(0, 1) * (1.0 - fx) + at(1, 1) * fx) * fy;
+	}
+	//a point within _reach of the origin, evenly over the disc
+	vec2 scattered(std::uint32_t _seed, double _reach)
+	{
+		const double angle = 6.2831853 * unit(_seed, 1), distance = _reach * std::sqrt(unit(_seed, 2));
+		return vec2(std::cos(angle), std::sin(angle)) * distance;
+	}
+	//a kind of region picked by weight (_withAsteroids: only kinds with asteroids, if there are any). nullptr if none
+	const regionKindInfo* pickKind(std::uint32_t _seed, bool _withAsteroids = false)
+	{
+		const std::vector<regionKindInfo>& kinds = regionKindCatalogue();
+		auto counts = [&](const regionKindInfo& _k) {
+			return _k.weight > 0.0 && (!_withAsteroids || _k.asteroidsMax > 0);
+		};
+		double total = 0.0;
+		for (const regionKindInfo& k : kinds)
+			total += counts(k) ? k.weight : 0.0;
+		if (total <= 0.0)
+			return _withAsteroids ? pickKind(_seed, false) : nullptr;
+		double left = unit(_seed, 97) * total;
+		const regionKindInfo* last = nullptr;
+		for (const regionKindInfo& k : kinds)
+		{
+			if (!counts(k))
+				continue;
+			last = &k;
+			left -= k.weight;
+			if (left < 0.0)
+				return &k;
+		}
+		return last;
+	}
+}
+
+void world::startingRegions(std::uint32_t _seed)
+{
+	if (!pickKind(_seed))
+	{
+		//no kinds of region in the content files: Rock field, a few test asteroids out of sight of home
+		const int field = addRegion("Rock field", "test", 7);
+		regions[size_t(field)].sector = vec2(42.0, -18.0);
+		for (int i = 0; i < 4; i++)
+			addAsteroid(field, std::uint32_t(101 + i * 37));
+		return;
+	}
+	std::vector<vec2> placed;
+	for (int i = 0; i < regionTuning::startingCount; i++)
+	{
+		const std::uint32_t seed = mixed(_seed, 11, i);
+		//the first is the nearest, and has asteroids: the first trip out is a short one, to something to mine
+		const regionKindInfo* kind = pickKind(seed, i == 0);
+		vec2 at;
+		for (int tries = 0; tries < 60; tries++)
+		{
+			const double low = regionTuning::nearestMm, high = i == 0 ? low + 12.0 : regionTuning::farthestMm;
+			const double angle = 6.2831853 * unit(seed, 13, tries), distance = low + (high - low) * unit(seed, 17, tries);
+			at = vec2(std::cos(angle), std::sin(angle)) * distance;
+			if (std::none_of(placed.begin(), placed.end(), [&](vec2 _p) { return size(_p - at) < regionTuning::apartMm; }))
+				break;
+		}
+		placed.push_back(at);
+		addRegionOfKind(*kind, mixed(seed, 19), at);
+	}
+}
+
+int world::addTestRegion(std::uint32_t _seed)
+{
+	const double angle = 6.2831853 * hashed(_seed, 7, 9), distance = 20.0 + 40.0 * hashed(_seed, 11, 13);
+	const vec2 at = vec2(std::cos(angle), std::sin(angle)) * distance;
+	if (const regionKindInfo* kind = pickKind(_seed))
+		return addRegionOfKind(*kind, mixed(_seed, 23), at);
+	int n = 1;
+	while (regionNamed("Test region " + std::to_string(n)) >= 0)
+		n++;
+	const int index = addRegion("Test region " + std::to_string(n), "test", _seed);
+	regions[size_t(index)].sector = at;
+	return index;
+}
+
+int world::addRegionOfKind(const regionKindInfo& _kind, std::uint32_t _seed, vec2 _sector)
+{
+	//a name from its kind's list that isn't taken, starting from one the seed picks; or "<kind name> N"
+	std::string name;
+	const size_t names = _kind.names.size();
+	for (size_t k = 0; k < names && name.empty(); k++)
+	{
+		const std::string& candidate = _kind.names[(size_t(unit(_seed, 29) * names) + k) % names];
+		if (!candidate.empty() && regionNamed(candidate) < 0)
+			name = candidate;
+	}
+	for (int n = 1; name.empty(); n++)
+		if (regionNamed(_kind.name + " " + std::to_string(n)) < 0)
+			name = _kind.name + " " + std::to_string(n);
+	const int index = addRegion(name, _kind.key, _seed);
+	region& r = regions[size_t(index)];
+	r.radius = _kind.radius;
+	r.sector = _sector;
+	r.generated = false;
+	return index;
+}
+
+void world::generateRegion(int _region)
+{
+	if (_region < 0 || _region >= regionCount() || regions[size_t(_region)].generated)
+		return;
+	regions[size_t(_region)].generated = true;
+	const region r = regions[size_t(_region)];   //(a copy: adding bodies doesn't add regions, but keep it simple)
+	const regionKindInfo* kind = findRegionKind(r.kind);
+	if (!kind)
+	{
+		std::cout << "[INFO] " << r.name << ": its kind of region, \"" << r.kind << "\", isn't in the content files (left empty)" << std::endl;
+		return;
+	}
+	//derelicts first, near the middle (the asteroids keep clear of them), each rule with its chance
+	int derelicts = 0;
+	for (size_t i = 0; i < kind->derelicts.size(); i++)
+	{
+		const derelictRule& rule = kind->derelicts[i];
+		if (unit(r.seed, 31, int(i)) >= rule.chance)
+			continue;
+		const int count = between(r.seed, 37, int(i), rule.countMin, rule.countMax);
+		for (int n = 0; n < count; n++)
+		{
+			const std::uint32_t seed = mixed(r.seed, 41 + int(i), n);
+			const vec2 aim = r.middle + scattered(seed, r.radius * regionTuning::derelictSpread);
+			derelicts += addDerelict(_region, rule, seed, &aim) != nullptr;
+		}
+	}
+	//asteroids scattered round it
+	const int asteroids = between(r.seed, 43, 0, kind->asteroidsMin, kind->asteroidsMax);
+	for (int n = 0; n < asteroids; n++)
+	{
+		const std::uint32_t seed = mixed(r.seed, 47, n);
+		const vec2 aim = r.middle + scattered(seed, r.radius * regionTuning::asteroidSpread);
+		addAsteroid(_region, seed, between(seed, 53, 0, kind->acrossMin, kind->acrossMax), kind->rocks, &aim);
+	}
+	std::cout << "[INFO] made " << r.name << " (" << kind->name << "): " << asteroids << " asteroids, " << derelicts << " derelicts" << std::endl;
+	updateActive();
+}
+
+//---- travel between regions ----
+
+double world::distanceBetween(int _from, int _to) const
+{
+	return size(regions[size_t(_to)].sector - regions[size_t(_from)].sector);
+}
+
+vec2 world::edgeTowards(int _region, int _other) const
+{
+	const region& here = regions[size_t(_region)];
+	vec2 way = _other >= 0 && _other < regionCount() ? regions[size_t(_other)].sector - here.sector : vec2(1.0, 0.0);
+	const double length = size(way);
+	way = length > 1e-9 ? way / length : vec2(1.0, 0.0);
+	return here.middle + way * (here.radius - travelTuning::edgeMargin);
+}
+
+world::travelQuote world::quoteTravel(vessel& _ship, int _to)
+{
+	travelQuote q;
+	auto no = [&](const std::string& _why) {
+		q.possible = false;
+		q.whyNot = _why;
+		return q;
+	};
+	if (!_ship.ship)
+		return no("only ships travel");
+	if (_to < 0 || _to >= regionCount())
+		return no("there is no such region");
+	if (_ship.region < 0)
+		return no("it is in transit");
+	if (_to == _ship.region)
+		return no("it is there already");
+	q.distance = distanceBetween(_ship.region, _to);
+	q.seconds = q.distance * travelTuning::secondsPerMm;
+	_ship.flight.update();
+	const flightStatus& st = _ship.flight.status();
+	//(electric main engines: no fuel; a placeholder until the ships' own drives are designed)
+	const bool electric = st.mainThrust > 0.0 && st.electricThrust >= st.mainThrust;
+	q.fuelKg = electric ? 0.0 : st.mass / 1000.0 * q.distance * travelTuning::fuelPerTonneMm;
+	if (const dockLink* link = linkOf(_ship); link && link->docked)
+		return no("it is docked: undock first");
+	if (st.helms == 0)
+		return no("it has no flight console");
+	if (!st.helmPowered)
+		return no("its flight console has no power");
+	if (st.engines == 0)
+		return no("it has no main engine");
+	if (q.fuelKg > st.fuelKg + 1e-6)
+	{
+		char text[128];
+		std::snprintf(text, sizeof(text), "not enough fuel: it needs %.0f kg, it has %.0f kg", q.fuelKg, st.fuelKg);
+		return no(text);
+	}
+	q.possible = true;
+	return q;
+}
+
+bool world::travelTo(vessel& _ship, int _to, std::string* _whyNot)
+{
+	const travelQuote q = quoteTravel(_ship, _to);
+	if (!q.possible)
+	{
+		if (_whyNot)
+			*_whyNot = q.whyNot;
+		return false;
+	}
+	if (_ship.onGrid)
+		leaveGrid(_ship);
+	_ship.parking = false;
+	if (const dockLink* link = linkOf(_ship); link && !link->docked)
+		dropLinks(_ship);   //(on its way to a dock: that is off)
+	travelPlan& t = _ship.travel;
+	t = travelPlan();
+	t.from = _ship.region;
+	t.to = _to;
+	t.phase = 1;
+	t.seconds = t.secondsLeft = q.seconds;
+	t.fuelKg = q.fuelKg;
+	_ship.flight.goTo(edgeTowards(t.from, _to));
+	return true;
+}
+
+void world::cancelTravel(vessel& _ship)
+{
+	if (_ship.travel.phase != 1)
+		return;
+	_ship.travel.phase = 0;
+	_ship.travel.note = "called off";
+	_ship.flight.holdHere();
+}
+
+void world::jumpTo(vessel& _ship, int _to)
+{
+	if (!_ship.ship || _to < 0 || _to >= regionCount())
+		return;
+	const int from = _ship.region >= 0 ? _ship.region : _ship.travel.from;
+	if (from == _to && _ship.region >= 0)
+		return;
+	if (linkOf(_ship))
+	{
+		_ship.flight.docked = false;
+		dropLinks(_ship);
+	}
+	if (_ship.onGrid)
+		leaveGrid(_ship);
+	_ship.parking = false;
+	_ship.travel = travelPlan();
+	arrive(_ship, _to, from);
+}
+
+void world::arrive(vessel& _ship, int _to, int _from)
+{
+	generateRegion(_to);
+	flightSystem& f = _ship.flight;
+	_ship.region = _to;
+	_ship.travel.phase = 0;
+	f.docked = false;
+	f.update();
+	//on the edge facing the way it came, pointing in
+	f.position = edgeTowards(_to, _from >= 0 && _from != _to ? _from : -1);
+	f.velocity = vec2(0.0, 0.0);
+	f.spin = 0.0;
+	const vec2 in = regions[size_t(_to)].middle - f.position;
+	const vec2 forwards = f.forwards();
+	if ((forwards.x != 0.0 || forwards.y != 0.0) && size(in) > 1e-9)
+		f.heading = std::atan2(in.y, in.x) - std::atan2(forwards.y, forwards.x);
+	f.clearTrail();
+	f.holdHere();
+	updateActive();
+}
+
+void world::tickTravel(double _dt)
+{
+	//(by number: a ship arriving can make its region, adding bodies)
+	for (size_t i = 0; i < vessels.size(); i++)
+	{
+		vessel& v = *vessels[i];
+		travelPlan& t = v.travel;
+		if (t.phase == 0 || !v.ticking)
+			continue;
+		flightSystem& f = v.flight;
+		if (t.phase == 1)
+		{
+			//on its way to the edge: another order calls it off
+			const vec2 departure = edgeTowards(t.from, t.to);
+			if (v.region != t.from || f.manual || f.order != flightOrder::goTo || size(f.target - departure) > 1.0)
+			{
+				t.phase = 0;
+				t.note = "called off";
+				continue;
+			}
+			if (size(f.position - departure) > travelTuning::atEdge)
+				continue;
+			//at the edge: it pays its fuel, and goes
+			if (t.fuelKg > 0.0)
+			{
+				f.update();
+				if (f.status().fuelKg + 1e-6 < t.fuelKg)
+				{
+					t.phase = 0;
+					t.note = "not enough fuel left at the edge";
+					f.holdHere();
+					continue;
+				}
+				f.burnFuel(t.fuelKg);
+			}
+			t.phase = 2;
+			t.secondsLeft = t.seconds;
+			t.note.clear();
+			v.region = -1;
+			f.docked = true;   //(held: nothing fires in transit)
+			f.order = flightOrder::none;
+			f.velocity = vec2(0.0, 0.0);
+			f.spin = 0.0;
+			f.clearTrail();
+			updateActive();
+			continue;
+		}
+		//in transit
+		t.secondsLeft -= _dt;
+		if (t.secondsLeft <= 0.0)
+			arrive(v, t.to, t.from);
+	}
+}
+
+vessel& world::addAsteroid(int _region, std::uint32_t _seed, int _across, const std::vector<std::pair<std::string, double>>& _rocks,
+	const vec2* _aim)
+{
+	vessel& rock = add(nextName("Asteroid "), false);
+	rock.kind = bodyKind::asteroid;
+	rock.owned = false;
+	rock.region = _region;
+	rock.onGrid = false;
+	//a lump: tiles within a radius that wanders round it (its bumps reach about a third further out)
+	const double radius = _across > 0 ? std::max(1.0, _across * 0.5) : 4.0 + 3.0 * hashed(_seed, 1, 2);
+	const int size = _across > 0 ? int(std::ceil(radius * 1.4)) * 2 + 3 : regionTuning::asteroidGrid;
+	rock.layout.appendNewIsoLevel(float(size), float(size), 64.f);
+	isometricLevel& deck = *rock.layout.getIsoLevel(0.f);
+	const double middle = (size + 1) * 0.5;
+	std::vector<sf::Vector2i> lump;
+	for (int y = 1; y <= size; y++)
+		for (int x = 1; x <= size; x++)
+		{
+			const double dx = x - middle, dy = y - middle;
+			const double angle = std::atan2(dy, dx);
+			//the edge wanders: a few bumps round it
+			const double edge = radius * (1.0 + 0.22 * std::sin(3.0 * angle + 6.0 * hashed(_seed, 3, 4)) + 0.14 * std::sin(5.0 * angle + 6.0 * hashed(_seed, 5, 6)));
+			if (std::sqrt(dx * dx + dy * dy) <= edge)
+				lump.push_back({ x, y });
+		}
+	//what each tile is: the rock with the largest share is its body; each other one takes about its share of the tiles
+	//(more or less, asteroid to asteroid), where its own patches run highest, so it lies in clusters
+	std::vector<std::pair<std::string, double>> rocks;
+	for (const auto& [key, share] : _rocks)
+		if (const tileTypeInfo* type = findTileType(key); type && type->solid && !type->removed && share > 0.0)
+			rocks.push_back({ key, share });
+	if (rocks.empty())
+		rocks.push_back({ "rock", 1.0 });
+	std::stable_sort(rocks.begin(), rocks.end(), [](const auto& _a, const auto& _b) { return _a.second > _b.second; });
+	double total = 0.0;
+	for (const auto& r : rocks)
+		total += r.second;
+	std::vector<std::string> made(lump.size(), rocks[0].first);
+	std::vector<bool> taken(lump.size(), false);
+	for (size_t i = 1; i < rocks.size(); i++)
+	{
+		const double share = rocks[i].second / total * (0.4 + 1.2 * unit(_seed, 59, int(i)));
+		const size_t count = size_t(std::lround(share * double(lump.size())));
+		std::vector<std::pair<double, size_t>> order;
+		for (size_t t = 0; t < lump.size(); t++)
+			if (!taken[t])
+				order.push_back({ patches(mixed(_seed, 61, int(i)), lump[t].x, lump[t].y, 2.5), t });
+		std::sort(order.begin(), order.end(), [](const auto& _a, const auto& _b) { return _a.first > _b.first; });
+		for (size_t k = 0; k < count && k < order.size(); k++)
+		{
+			made[order[k].second] = rocks[i].first;
+			taken[order[k].second] = true;
+		}
+	}
+	decks::setArea(deck, lump);
+	for (size_t t = 0; t < lump.size(); t++)
+		deck.addObjectToTile(sf::Vector2f(lump[t]), made[t]);
+	settle(rock, _region, _aim ? *_aim : regions[size_t(_region)].middle, 2);
+	updateActive();
+	return rock;
+}
+
+vessel& world::addTerrainPatch(int _region, std::uint32_t _seed, int _size)
+{
+	vessel& patch = add(nextName("Terrain patch "), false);
+	patch.kind = bodyKind::surface;
+	patch.owned = false;
+	patch.region = _region;
+	patch.onGrid = false;
+	terrain& ground = *patch.makeGround();
+	terrainMaker::testPatch(ground, _size, _seed);
+	//its decks: one for each deck its ground reaches up through, all open (to build on, later)
+	const int size = ground.width();
+	const int deckCount = (ground.height() + terrainTuning::stepsPerDeck - 1) / terrainTuning::stepsPerDeck;
+	for (int k = 0; k < deckCount; k++)
+	{
+		patch.layout.appendNewIsoLevel(float(size), float(size), 64.f);
+		decks::addArea(*patch.layout.getIsoLevel(float(k)), sf::Vector2i(1, 1), sf::Vector2i(size, size));
+	}
+	settle(patch, _region, regions[size_t(_region)].middle, 2);
+	//(a test: the region's sun on, if it has none, so the ground can be seen lit)
+	if (!regions[size_t(_region)].sun.on())
+		regions[size_t(_region)].sun.strength = 1.f;
+	updateActive();
+	return patch;
+}
+
+vessel* world::addDerelict(int _region, const derelictRule& _rule, std::uint32_t _seed, const vec2* _aim)
+{
+	blueprint layout;
+	std::string error;
+	const std::string file = std::string(regionTuning::derelictFolder) + "/" + _rule.layout + ".toml";
+	if (!blueprints::load(file, layout, error))
+	{
+		std::cout << "[ERROR] the derelict " << file << " can't be read: " << error << " (left out)" << std::endl;
+		return nullptr;
+	}
+	vessel& wreck = add(nextName((layout.name.empty() ? _rule.layout : layout.name) + " "), false);
+	wreck.kind = bodyKind::derelict;
+	wreck.owned = false;
+	wreck.region = _region;
+	wreck.onGrid = false;
+	//one deck, the layout with two tiles round it; all of it area (its jetty, out in the open, is walked on)
+	const sf::Vector2i grid = layout.size + sf::Vector2i(4, 4);
+	wreck.layout.appendNewIsoLevel(float(grid.x), float(grid.y), 64.f);
+	isometricLevel& deck = *wreck.layout.getIsoLevel(0.f);
+	decks::addArea(deck, sf::Vector2i(1, 1), grid);
+	const blueprints::pasteResult pasted = blueprints::paste(deck, layout, sf::Vector2i(3, 3));
+	if (pasted.refused > 0)
+		std::cout << "[ERROR] the derelict " << file << ": " << pasted.refused << " things wouldn't go (the first: " << pasted.firstRefused << ")" << std::endl;
+	//years adrift: worn, with holes
+	decks::weather(deck, _rule.damageMin, _rule.damageMax, int(_seed % 100000u));
+	//what it held: its tanks mostly gone (up to a quarter left), its containers emptied and given the salvage, spread
+	//over them (inside ones: not its docks, nothing mounted outside)
+	std::vector<tileObject*> stores;
+	std::set<const tileObject*> seen;
+	for (tile& t : deck.levelTiles)
+		t.forEachObject([&](tileObject* _o) {
+			tileObject& thing = _o->machine();
+			if (!thing.type || !thing.holdsContents() || !seen.insert(&thing).second)
+				return;
+			if (storage::isStore(thing))
+			{
+				storage::empty(thing);
+				if (!thing.type->dock.isDock && !thing.type->outside)
+					stores.push_back(&thing);
+			}
+			else
+			{
+				const double keep = 0.25 * unit(_seed, 67, int(seen.size()));
+				for (tileObject::heldMaterial& held : thing.contentsToChange())
+					held.amount *= keep;
+			}
+		});
+	for (size_t i = 0; i < _rule.loot.size() && !stores.empty(); i++)
+	{
+		const materialInfo* material = findMaterial(_rule.loot[i].first);
+		if (!material)
+			continue;
+		const auto [low, high] = _rule.loot[i].second;
+		double kg = low + (high - low) * unit(_seed, 71, int(i));
+		const size_t start = size_t(unit(_seed, 73, int(i)) * double(stores.size())) % stores.size();
+		const double each = kg / double(stores.size());
+		for (size_t k = 0; k < stores.size() && kg > 1e-6; k++)
+			kg -= storage::put(*stores[(start + k) % stores.size()], *material, std::min(kg, each));
+		for (size_t k = 0; k < stores.size() && kg > 1e-6; k++)
+			kg -= storage::put(*stores[(start + k) % stores.size()], *material, kg);
+	}
+	settle(wreck, _region, _aim ? *_aim : regions[size_t(_region)].middle, 3);
+	updateActive();
+	return &wreck;
+}
+
+void world::settle(vessel& _body, int _region, vec2 _aim, int _gap)
+{
+	_body.layout.setCurrentLevel(0);
+	_body.flight.update();
+	const isometricLevel& deck = *_body.layout.getIsoLevel(0.f);
+	const vec2 middle((deck.getSizeW() + 1.0) * 0.5, (deck.getSizeH() + 1.0) * 0.5);
+	//the nearest place on the grid to _aim clear of everything, searching outwards
+	const vec2 corner = gridCorner(_region);
+	const vec2 want = (_aim - corner) / shipTuning::tileMetres - middle;
+	const sf::Vector2i from(int(std::lround(want.x)), int(std::lround(want.y)));
+	sf::Vector2i place = from;
+	bool found = false;
+	for (int ring = 0; ring < 200 && !found; ring++)
+		for (int dy = -ring; dy <= ring && !found; dy++)
+			for (int dx = -ring; dx <= ring && !found; dx++)
+			{
+				if (std::max(std::abs(dx), std::abs(dy)) != ring)
+					continue;
+				const sf::Vector2i at = from + sf::Vector2i(dx, dy);
+				if (!overlapping(_body, at, 0, _gap, true))
+				{
+					place = at;
+					found = true;
+				}
+			}
+	placeOnGrid(_body, place, 0);
+}
+
+std::string world::nextName(const std::string& _start) const
+{
+	for (int n = 1;; n++)
+	{
+		const std::string name = _start + std::to_string(n);
+		if (std::none_of(vessels.begin(), vessels.end(), [&](const std::unique_ptr<vessel>& _v) { return _v->name == name; }))
+			return name;
+	}
 }
 
 std::string world::nextShipName() const
@@ -94,12 +945,10 @@ void world::clearShips()
 {
 	dockLinks.clear();
 	for (size_t i = 1; i < vessels.size(); i++)
-	{
-		vessel& v = *vessels[i];
-		for (simulationSystem* s : std::initializer_list<simulationSystem*>{ &v.power, &v.liquid, &v.heat, &v.items, &v.machines, &v.flight })
-			sim->removeSystem(s);
-	}
+		setTicking(*vessels[i], false);
 	vessels.resize(1);
+	regions.resize(1);
+	regions[0].gridSet = false;   //found again from the station as loaded (or as saved)
 	viewedIndex = 0;
 	wantedView = -1;
 }
@@ -139,7 +988,7 @@ namespace shipLayout
 		}
 		for (int y = 9; y <= 13; y++)
 		{
-			put(8, y, "wallUL");
+			put(8, y, y == 11 ? "doorUL" : "wallUL");   //a door onto the docking collar on its nose
 			put(13, y, "wallLR");
 		}
 		//a cable down its middle: the flight console, the generator, the gyroscope and a light on it
@@ -177,9 +1026,9 @@ namespace shipLayout
 
 namespace
 {
-	std::string folderFor(const std::string& _name)
+	std::string folderFor(const std::string& _name, const char* _under = "ships/")
 	{
-		std::string folder = "ships/";
+		std::string folder = _under;
 		for (char c : _name)
 			folder += std::isalnum(static_cast<unsigned char>(c)) ? c : '_';
 		return folder;
@@ -244,19 +1093,61 @@ namespace worldFiles
 		const std::string stationName = home.layout.getStationName();
 		_files.saveStationToDisc(&home.layout, stationName);
 		std::ofstream out(stationName + ".world");
-		out << "# The ships round " << stationName << ": where they are, how they move, and what they were told to do.\n";
-		out << "# Their decks are saved in the folder each one names. Positions are in metres from the station, headings in radians.\n";
+		out << "# The regions round " << stationName << ", and the bodies in them (ships, asteroids, derelicts): where they are, how\n";
+		out << "# they move, and what they were told to do. Their decks are saved in the folder each one names. Positions are in\n";
+		out << "# metres in their region, headings in radians. The first region is home, the station's.\n";
+		for (int r = 0; r < _world.regionCount(); r++)
+		{
+			region& at = _world.regionAt(r);
+			out << "\n[[region]]\n";
+			out << "name = " << quoted(at.name) << "\n";
+			out << "kind = " << quoted(at.kind) << "\n";
+			out << "seed = " << at.seed << "\n";
+			out << "radius = " << num(at.radius) << "\n";
+			out << "middle = [" << num(at.middle.x) << ", " << num(at.middle.y) << "]\n";
+			out << "sector = [" << num(at.sector.x) << ", " << num(at.sector.y) << "]\n";
+			const vec2 corner = _world.gridCorner(r);
+			out << "grid_corner = [" << num(corner.x) << ", " << num(corner.y) << "]\n";
+			if (!at.generated)
+				out << "generated = false   # charted, not visited: its bodies are made when a ship first arrives\n";
+			if (at.sun.on())
+				out << "sun = { strength = " << num(at.sun.strength) << ", azimuth = " << num(at.sun.azimuth) << ", elevation = " << num(at.sun.elevation) <<
+					", colour = [" << num(at.sun.colour.x) << ", " << num(at.sun.colour.y) << ", " << num(at.sun.colour.z) << "] }\n";
+		}
 		for (int i = 1; i < _world.count(); i++)
 		{
 			vessel& v = _world.at(i);
-			const std::string folder = folderFor(v.name);
+			if (v.folder.empty())
+				v.folder = v.ship ? folderFor(v.name) : folderFor(v.name, "bodies/");
+			const std::string& folder = v.folder;
 			boost::system::error_code ignored;
 			boost::filesystem::create_directories(folder, ignored);
 			_files.saveStationToDisc(&v.layout, folder);
+			if (v.ground)
+			{
+				std::string error;
+				if (!v.ground->save(folder + "/terrain.dat", error))
+					std::cout << "[ERROR] " << v.name << "'s terrain: " << error << std::endl;
+			}
 			const flightSystem& f = v.flight;
-			out << "\n[[ship]]\n";
+			out << "\n[[body]]\n";
 			out << "name = " << quoted(v.name) << "\n";
+			out << "kind = " << quoted(bodyKindName(v.kind)) << "\n";
+			out << "owned = " << (v.owned ? "true" : "false") << "\n";
+			//(in transit: no region)
+			out << "region = " << quoted(v.region >= 0 && v.region < _world.regionCount() ? _world.regionAt(v.region).name : std::string()) << "\n";
+			if (v.travel.phase != 0)
+				out << "travel = { from = " << quoted(_world.regionAt(v.travel.from).name) << ", to = " << quoted(_world.regionAt(v.travel.to).name) <<
+					", phase = " << v.travel.phase << ", seconds = " << num(v.travel.seconds) << ", left = " << num(v.travel.secondsLeft) <<
+					", fuel_kg = " << num(v.travel.fuelKg) << " }\n";
 			out << "folder = " << quoted(folder) << "\n";
+			if (v.onGrid)
+			{
+				out << "grid_offset = [" << v.gridOffset.x << ", " << v.gridOffset.y << "]\n";
+				out << "deck_offset = " << v.deckOffset << "\n";
+			}
+			if (v.parking)
+				out << "parking_at = [" << v.parkOffset.x << ", " << v.parkOffset.y << "]\n";
 			out << "position = [" << num(f.position.x) << ", " << num(f.position.y) << "]\n";
 			out << "velocity = [" << num(f.velocity.x) << ", " << num(f.velocity.y) << "]\n";
 			out << "heading = " << num(f.heading) << "\n";
@@ -274,7 +1165,30 @@ namespace worldFiles
 				out << "liquid = " << link->liquid << "\n";
 			}
 		}
-		std::cout << "[INFO] saved " << (_world.count() - 1) << " ship(s) in " << stationName << ".world" << std::endl;
+		//the player: where it is, and what it carries (slots numbered the pack's 0-31, then the hotbar's 32-36)
+		const player& you = _world.character;
+		if (you.placed && you.vessel >= 0 && you.vessel < _world.count())
+		{
+			out << "\n[player]\n";
+			out << "vessel = " << quoted(_world.at(you.vessel).name) << "\n";
+			out << "deck = " << you.deck << "\n";
+			out << "position = [" << num(you.position.x) << ", " << num(you.position.y) << "]\n";
+			out << "facing = [" << num(you.facing.x) << ", " << num(you.facing.y) << "]\n";
+			out << "torch = " << (you.torch ? "true" : "false") << "\n";
+			out << "in_hand = " << you.inHand << "\n";
+			out << "slots = [";
+			bool first = true;
+			for (int i = 0; i < inventory::slotCount; i++)
+			{
+				const inventorySlot& slot = you.carried.slot(i);
+				if (slot.empty())
+					continue;
+				out << (first ? "\n" : ",\n") << "    { slot = " << i << ", material = " << quoted(slot.material) << ", kg = " << num(slot.kg) << " }";
+				first = false;
+			}
+			out << (first ? "]\n" : "\n]\n");
+		}
+		std::cout << "[INFO] saved " << _world.regionCount() << " region(s) and " << (_world.count() - 1) << " other bodies in " << stationName << ".world" << std::endl;
 	}
 
 	bool load(world& _world, gameManager& _files, textureManager& _textures)
@@ -284,6 +1198,12 @@ namespace worldFiles
 		if (!_files.loadStationFromDisc(&home.layout, stationName, &_textures))
 			return false;
 		_world.clearShips();
+		//the station back at the middle (an older save's positions are from it there; a newer one says where its grid is)
+		home.flight.position = vec2(0.0, 0.0);
+		home.flight.velocity = vec2(0.0, 0.0);
+		//the player as saved, or (an older save, without one) put at its start again by the game
+		_world.character = player();
+		_world.updateActive();
 		const std::string file = stationName + ".world";
 		if (!boost::filesystem::exists(file))
 			return true;   //an older save: just the station
@@ -308,13 +1228,54 @@ namespace worldFiles
 				_out[i] = int((*a)[size_t(i)].value<int64_t>().value_or(0));
 			return true;
 		};
-		if (const toml::array* ships = table["ship"].as_array())
+		//the regions: the first is home (the station's), the rest added after it
+		if (const toml::array* list = table["region"].as_array())
 		{
-			for (const toml::node& node : *ships)
+			for (size_t n = 0; n < list->size(); n++)
+			{
+				const toml::table* t = (*list)[n].as_table();
+				if (!t)
+					continue;
+				const int index = n == 0 ? 0 : _world.addRegion((*t)["name"].value<std::string>().value_or("Region " + std::to_string(n)),
+					(*t)["kind"].value<std::string>().value_or(""), std::uint32_t((*t)["seed"].value<int64_t>().value_or(0)));
+				region& r = _world.regionAt(index);
+				if (n == 0)
+					r.name = (*t)["name"].value<std::string>().value_or(r.name);
+				r.radius = (*t)["radius"].value<double>().value_or(regionTuning::radius);
+				r.middle = pair(*t, "middle");
+				r.sector = pair(*t, "sector");
+				r.generated = (*t)["generated"].value<bool>().value_or(true);
+				r.sun = lighting::sunlight();
+				if (const toml::table* sun = (*t)["sun"].as_table())
+				{
+					r.sun.strength = float((*sun)["strength"].value<double>().value_or(0.0));
+					r.sun.azimuth = float((*sun)["azimuth"].value<double>().value_or(r.sun.azimuth));
+					r.sun.elevation = float((*sun)["elevation"].value<double>().value_or(r.sun.elevation));
+					if (const toml::array* c = (*sun)["colour"].as_array(); c && c->size() == 3)
+						r.sun.colour = sf::Vector3f(float((*c)[0].value<double>().value_or(1.0)), float((*c)[1].value<double>().value_or(1.0)),
+							float((*c)[2].value<double>().value_or(1.0)));
+				}
+				if ((*t)["grid_corner"].as_array())
+				{
+					r.gridCorner = pair(*t, "grid_corner");
+					r.gridSet = true;
+				}
+			}
+		}
+		//the bodies: [[body]] tables, and an older save's [[ship]] tables (ships, in the home region)
+		struct grounded { vessel* body; sf::Vector2i offset; int decks; };
+		std::vector<grounded> onGrid;
+		for (const char* tableName : { "ship", "body" })
+		{
+			const toml::array* bodies = table[tableName].as_array();
+			if (!bodies)
+				continue;
+			for (const toml::node& node : *bodies)
 			{
 				const toml::table* t = node.as_table();
 				if (!t)
 					continue;
+				const bodyKind kind = bodyKindFrom((*t)["kind"].value<std::string>().value_or("ship"), bodyKind::ship);
 				const std::string name = (*t)["name"].value<std::string>().value_or(_world.nextShipName());
 				const std::string folder = (*t)["folder"].value<std::string>().value_or(folderFor(name));
 				if (!boost::filesystem::exists(folder + "/0.level"))
@@ -322,9 +1283,47 @@ namespace worldFiles
 					std::cout << "[ERROR] " << name << "'s decks aren't in " << folder << " (left out)" << std::endl;
 					continue;
 				}
-				vessel& v = _world.add(name, true);
+				vessel& v = _world.add(name, kind == bodyKind::ship);
+				v.kind = kind;
+				v.owned = (*t)["owned"].value<bool>().value_or(kind == bodyKind::ship);
+				v.folder = folder;
+				const int in = _world.regionNamed((*t)["region"].value<std::string>().value_or(_world.regionAt(0).name));
+				v.region = in >= 0 ? in : 0;
+				//on its way to another region: to its region's edge, or in transit (in none)
+				if (const toml::table* travel = (*t)["travel"].as_table())
+				{
+					travelPlan& plan = v.travel;
+					plan.from = _world.regionNamed((*travel)["from"].value<std::string>().value_or(""));
+					plan.to = _world.regionNamed((*travel)["to"].value<std::string>().value_or(""));
+					plan.phase = int((*travel)["phase"].value<int64_t>().value_or(0));
+					plan.seconds = (*travel)["seconds"].value<double>().value_or(0.0);
+					plan.secondsLeft = (*travel)["left"].value<double>().value_or(plan.seconds);
+					plan.fuelKg = (*travel)["fuel_kg"].value<double>().value_or(0.0);
+					if (plan.from < 0 || plan.to < 0 || plan.phase < 1 || plan.phase > 2)
+						plan = travelPlan();
+					else if (plan.phase == 2)
+						v.region = -1;
+				}
 				_files.loadStationFromDisc(&v.layout, folder, &_textures);
 				v.layout.setStationName(name);
+				if (boost::filesystem::exists(folder + "/terrain.dat"))
+				{
+					std::string error;
+					if (!v.makeGround()->load(folder + "/terrain.dat", error))
+					{
+						std::cout << "[ERROR] " << name << "'s terrain can't be read: " << error << " (left out)" << std::endl;
+						v.ground.reset();
+						v.flight.setGround(nullptr);
+					}
+				}
+				if (const toml::array* g = (*t)["grid_offset"].as_array(); g && g->size() == 2)
+					onGrid.push_back({ &v, sf::Vector2i(int((*g)[0].value<int64_t>().value_or(0)), int((*g)[1].value<int64_t>().value_or(0))),
+						int((*t)["deck_offset"].value<int64_t>().value_or(0)) });
+				if (const toml::array* g = (*t)["parking_at"].as_array(); g && g->size() == 2)
+				{
+					v.parking = true;
+					v.parkOffset = sf::Vector2i(int((*g)[0].value<int64_t>().value_or(0)), int((*g)[1].value<int64_t>().value_or(0)));
+				}
 				flightSystem& f = v.flight;
 				f.update();
 				f.position = pair(*t, "position");
@@ -342,7 +1341,40 @@ namespace worldFiles
 				d.liquid = int((*t)["liquid"].value<int64_t>().value_or(0));
 				if (!d.host.empty() && triple(*t, "host_dock", d.hostDock) && triple(*t, "ship_dock", d.shipDock))
 					docked.push_back(d);
+				if (v.parking)
+					f.dockAt(f.position, 0.0, vec2(0.0, 0.0));   //(its berth is set each tick, from its place on the grid)
+				if (v.travel.phase == 2)
+					f.docked = true;   //(held in transit)
 			}
+		}
+		//on their grid again, where they were
+		for (const grounded& g : onGrid)
+			_world.placeOnGrid(*g.body, g.offset, g.decks);
+		//the player
+		if (const toml::table* p = table["player"].as_table())
+		{
+			player& you = _world.character;
+			const std::string on = (*p)["vessel"].value<std::string>().value_or(stationName);
+			for (int i = 0; i < _world.count(); i++)
+				if (_world.at(i).name == on)
+					you.vessel = i;
+			you.deck = std::clamp(int((*p)["deck"].value<int64_t>().value_or(0)), 0, std::max(_world.at(you.vessel).layout.getLayerListSize() - 1, 0));
+			const vec2 at = pair(*p, "position"), facing = pair(*p, "facing");
+			you.position = sf::Vector2f(float(at.x), float(at.y));
+			if (std::abs(facing.x) + std::abs(facing.y) > 1e-6)
+				you.facing = sf::Vector2f(float(facing.x), float(facing.y)) / float(std::sqrt(facing.x * facing.x + facing.y * facing.y));
+			you.torch = (*p)["torch"].value<bool>().value_or(false);
+			you.inHand = std::clamp(int((*p)["in_hand"].value<int64_t>().value_or(0)), 0, inventory::hotbarSlots - 1);
+			if (const toml::array* slots = (*p)["slots"].as_array())
+				for (const toml::node& node : *slots)
+					if (const toml::table* s = node.as_table())
+					{
+						const int index = int((*s)["slot"].value<int64_t>().value_or(-1));
+						const std::string material = (*s)["material"].value<std::string>().value_or("");
+						if (!you.carried.setSlot(index, material, (*s)["kg"].value<double>().value_or(0.0)))
+							std::cout << "[ERROR] the player's slot " << index << " (" << material << ") can't be put back: left empty" << std::endl;
+					}
+			you.placed = true;
 		}
 		for (const dockedShip& d : docked)
 		{
@@ -354,7 +1386,8 @@ namespace worldFiles
 				sf::Vector2i(d.hostDock[1], d.hostDock[2]), d.cargo, d.liquid))
 				std::cout << "[ERROR] " << d.ship->name << " couldn't go back on its dock at " << d.host << " (left floating)" << std::endl;
 		}
-		std::cout << "[INFO] loaded " << (_world.count() - 1) << " ship(s) from " << file << std::endl;
+		_world.updateActive();
+		std::cout << "[INFO] loaded " << _world.regionCount() << " region(s) and " << (_world.count() - 1) << " other bodies from " << file << std::endl;
 		return true;
 	}
 }

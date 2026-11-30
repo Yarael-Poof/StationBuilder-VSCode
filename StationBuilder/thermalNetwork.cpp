@@ -90,12 +90,14 @@ void thermalNetwork::refresh()
 	std::vector<std::vector<double>> tileCapacity(levels);
 	std::vector<std::vector<std::array<double, 4>>> tileWalls(levels);   //W/K of the wall on each edge, 0 = none
 	std::vector<std::vector<double>> tileDuct(levels);                   //W/K of its air duct riser, 0 = none
+	std::vector<std::vector<double>> tileCracks(levels);                 //its floor's damage, 0..1
 	for (int lv = 0; lv < levels; lv++)
 	{
 		const std::vector<tile>& tiles = stationRef->getIsoLevel(float(lv))->levelTiles;
 		tileCapacity[lv].assign(tiles.size(), 0.0);
 		tileWalls[lv].assign(tiles.size(), { 0.0, 0.0, 0.0, 0.0 });
 		tileDuct[lv].assign(tiles.size(), 0.0);
+		tileCracks[lv].assign(tiles.size(), 0.0);
 		for (int i = 0; i < int(tiles.size()); i++)
 		{
 			tiles[i].forEachObject([&](tileObject* _object) {
@@ -103,8 +105,11 @@ void thermalNetwork::refresh()
 					return;
 				tileCapacity[lv][i] += _object->type->thermal.heatCapacity / footprint::cellCount(*_object->type);   //a big machine's, shared over its tiles
 				tileDuct[lv][i] = std::max(tileDuct[lv][i], _object->type->thermal.ductConductance);
-				if (_object->type->layer == tileLayer::wall && _object->wallEdge >= 0 && _object->wallEdge < 4)
-					tileWalls[lv][i][_object->wallEdge] = std::max(_object->type->thermal.wallConductance, 1e-9);
+				//a damaged wall lets more heat through; a broken one is a hole (no wall)
+				if (_object->type->layer == tileLayer::wall && _object->wallEdge >= 0 && _object->wallEdge < 4 && !_object->broken())
+					tileWalls[lv][i][_object->wallEdge] = std::max(_object->type->thermal.wallConductance * (1.0 + 9.0 * _object->damage()), 1e-9);
+				if (_object->type->layer == tileLayer::floor && !_object->type->frame && !_object->type->solid)
+					tileCracks[lv][i] = _object->damage();
 			});
 		}
 	}
@@ -140,6 +145,8 @@ void thermalNetwork::refresh()
 			if (side.neighbour < 0)
 				newSpaceG[n] += side.conductance;
 		}
+		//a cracked floor leaks to space
+		newSpaceG[n] += thermalTuning::crackedFloor * tileCracks[node.level][node.tileIndex];
 	}
 	std::vector<double> newEdgeG(edges.size(), thermalTuning::deck);
 	nodeDuct.assign(nodes.size(), 0.0);

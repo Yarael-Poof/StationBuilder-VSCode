@@ -7,7 +7,8 @@
 class world;
 struct ImFont;
 
-//the nav map (N): the local area seen from above, as a terminal's vector display. every vessel is drawn as its decks'
+//the nav map (N): the region the screen is in seen from above (world.h: its bodies, and its edge), as a terminal's
+//vector display. every vessel is drawn as its decks'
 //outline (floors filled, frames open, equipment outside shaded), turned to its heading, with its name and speed; the
 //selected ship's velocity, trail and target show too. it is drawn into ImGui's background (so it glows like the rest
 //of the GUI) in place of the deck view.
@@ -31,8 +32,27 @@ public:
 	bool takeGoInside() { const bool g = goInside; goInside = false; return g; }
 
 	int picked = 0;    //the vessel picked (its number in the world)
+	//the sector map (M, or its button): the regions, where they are from each other, ships in transit between them, and
+	//sending a ship to one (travel, world.h). it shows by itself while the screen is on a ship in transit
+	bool sector = false;
 
 private:
+	//the sector map: drawn, its panel, and the mouse on it
+	void drawSector(world& _world, float _scale, ImFont* _font);
+	float drawSectorPanel(world& _world, float _top, float _scale, ImFont* _font);
+	bool handleSectorEvent(const sf::Event& _event, world& _world, bool _guiWantsMouse);
+	bool showingSector(world& _world);
+	ImVec2 toSectorScreen(vec2 _mm) const;
+	void fitSector(world& _world);
+	vec2 sectorCentre;              //the sector point (Mm) at the middle of the screen
+	double pixelsPerMm = 8.0;
+	bool sectorFitted = false;
+	int regionPick = 0;             //the region picked on the sector map
+	int travelShip = -1;            //the ship it sends (one of the player's)
+	std::string travelMessage;
+	//the region shown: the one the screen's vessel is in. the picked vessel is kept in it
+	int shownRegion(world& _world);
+	std::string parkMessage;        //why the last parking order didn't take
 	int dockPick = 0;               //the dock picked in the panel's list
 	std::string dockMessage;        //why the last docking order didn't take
 	ImVec2 toScreen(vec2 _area) const;

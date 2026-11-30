@@ -219,6 +219,11 @@ const acSolution& acSolver::solve()
 // electricalNetwork
 // ---------------------------------------------------------------------------------------------------------
 
+double electricalDevice::ratedPower() const
+{
+	return type ? type->electrical.ratedPower * condition : 0.0;
+}
+
 electricalNetwork::electricalNetwork(station& _station)
 	: stationRef(&_station), net(electricalMedium)
 {
@@ -592,17 +597,20 @@ void electricalNetwork::rebuild()
 							return values[s];
 					return _fallback;
 				};
+				//damage: a damaged cable's resistance goes up (5 times at the worst), a damaged generator's rating down
+				const double condition = objectOnNode < int(nodes[n].condition.size()) ? nodes[n].condition[objectOnNode] : 1.0;
+				const double cableResistance = e.resistance * (1.0 + 4.0 * (1.0 - condition));
 				if (e.conductor)
-					circuit.nodeConductors[local].push_back({ e.resistance, e.inductance });
+					circuit.nodeConductors[local].push_back({ cableResistance, e.inductance });
 				if (e.conductor && e.vertical)
-					circuit.nodeRisers[local].push_back({ e.resistance, e.inductance });
+					circuit.nodeRisers[local].push_back({ cableResistance, e.inductance });
 				if (e.source)
 				{
 					acCircuit::source source;
 					source.node = local;
 					source.emf = e.emf;
 					source.frequency = e.frequency;
-					source.ratedPower = e.ratedPower;
+					source.ratedPower = e.ratedPower * condition;
 					source.resistance = e.sourceResistance;
 					source.inductance = e.sourceInductance;
 					electricalDevice device;
@@ -618,6 +626,7 @@ void electricalNetwork::rebuild()
 					generatorStates[device.key] = state;
 					device.switchedOn = setting("on", 1.0) != 0.0;
 					device.turns = int(setting(footprint::rotationKey, 0.0));
+					device.condition = condition;
 					source.emf = setting("v", e.emf);
 					source.emfScale = state.emfScale;
 					source.connected = device.switchedOn && !state.tripped;
@@ -641,6 +650,7 @@ void electricalNetwork::rebuild()
 					device.key = generatorKey{ nodes[n].level, nodes[n].tileIndex, loadsOnTile++ };
 					device.switchedOn = setting("on", 1.0) != 0.0;
 					device.turns = int(setting(footprint::rotationKey, 0.0));
+					device.condition = condition;
 					device.thermostat = setting("t", std::numeric_limits<double>::quiet_NaN());
 					bool heating = true;
 					if (!std::isnan(device.thermostat))

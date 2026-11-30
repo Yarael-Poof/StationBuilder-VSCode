@@ -1,0 +1,265 @@
+#include "terrainView.h"
+#include "isometricLevel.h"
+#include "tileCatalogue.h"
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+	const float H = terrainTuning::stepPx;
+	const float grainLevel = 220.f;   //the grain picture's middle grey: the vertices' colours are brightened to make up for it
+
+	double hash2(int _x, int _y, int _k)
+	{
+		const double v = std::sin(_x * 127.1 + _y * 311.7 + _k * 74.7) * 43758.5453;
+		return v - std::floor(v);
+	}
+	double smooth(double _x, double _y, double _s, int _k)
+	{
+		const double gx = _x / _s, gy = _y / _s;
+		const int ix = int(std::floor(gx)), iy = int(std::floor(gy));
+		double fx = gx - ix, fy = gy - iy;
+		fx = fx * fx * (3 - 2 * fx);
+		fy = fy * fy * (3 - 2 * fy);
+		auto at = [&](int _i, int _j) { return hash2(ix + _i, iy + _j, _k); };
+		return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
+	}
+	//a colour times _k, kept in range
+	sf::Color scaled(sf::Color _c, float _k)
+	{
+		auto m = [&](sf::Uint8 _v) { return sf::Uint8(std::clamp(int(std::lround(_v * _k)), 0, 255)); };
+		return sf::Color(m(_c.r), m(_c.g), m(_c.b), 255);
+	}
+	//a normal on the grid (x, y along it, z up) as the lighting's normals picture keeps them: turned into the picture's
+	//frame (x right, y up the picture, z towards you), and the height (px above the deck's floor) in the alpha
+	sf::Color normalColour(float _nx, float _ny, float _nz, float _height)
+	{
+		const float r = (_nx - _ny) * 0.70710678f, t = (_nx + _ny) * 0.70710678f;
+		const float px = r, py = 0.866f * _nz - 0.5f * t, pz = 0.5f * _nz + 0.866f * t;
+		auto byte = [](float _v) { return sf::Uint8(std::clamp(int(std::lround((_v * 0.5f + 0.5f) * 255.f)), 0, 255)); };
+		return sf::Color(byte(px), byte(py), byte(pz), sf::Uint8(std::clamp(int(std::lround(_height)), 0, 255)));
+	}
+	//the rock's layers: a half step each, in a few shades and tints, repeating
+	const sf::Vector3f strata[6] = { { 1.06f, 0.98f, 0.88f }, { 0.78f, 0.70f, 0.64f }, { 1.14f, 1.06f, 0.94f }, { 0.70f, 0.66f, 0.66f },
+		{ 1.00f, 0.86f, 0.72f }, { 0.86f, 0.84f, 0.86f } };
+}
+
+const sf::Texture& terrainMesh::grain()
+{
+	static sf::Texture texture;
+	static bool made = false;
+	if (!made)
+	{
+		const unsigned w = 64, h = unsigned(32 + H);
+		sf::Image img;
+		img.create(w, h, sf::Color::Transparent);
+		for (unsigned y = 0; y < h; y++)
+			for (unsigned x = 0; x < w; x++)
+			{
+				const float px = x + 0.5f, py = y + 0.5f, dx = std::abs(px - 32.f) / 32.f;
+				const float inTop = dx + std::abs(py - 16.f) / 16.f;
+				const bool top = py < 32.f && inTop <= 1.f;
+				float k = 1.f + 0.16f * float(hash2(int(x), int(y), top ? 11 : 13) - 0.5) + 0.12f * float(smooth(px, py, 6.f, top ? 14 : 16) - 0.5);
+				if (top && 1.f - inTop < 0.05f)
+					k *= 0.9f;   //(the tile's edge, faintly)
+				const sf::Uint8 v = sf::Uint8(std::clamp(int(grainLevel * k), 0, 255));
+				img.setPixel(x, y, sf::Color(v, v, v));
+			}
+		texture.loadFromImage(img);
+		made = true;
+	}
+	return texture;
+}
+
+void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, int _shownDeck)
+{
+	const sf::Vector2f origin = _level.tileCentreWorld(sf::Vector2f(1.f, 1.f));
+	if (builtFrom == &_ground && builtRevision == _ground.revision() && builtGeneration == catalogueGeneration() && builtDeck == _shownDeck &&
+		builtOrigin == origin && !rows.empty())
+		return;
+	builtFrom = &_ground;
+	builtRevision = _ground.revision();
+	builtGeneration = catalogueGeneration();
+	builtDeck = _shownDeck;
+	builtOrigin = origin;
+	build(_ground, _level, _shownDeck);
+	made++;
+}
+
+void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, int _shownDeck)
+{
+	const int W = _ground.width(), D = _ground.depth();
+	w = W;
+	rows.assign(size_t(D), row());
+	if (_ground.empty())
+		return;
+	const int ref = _shownDeck * terrainTuning::stepsPerDeck;   //the shown deck's floor
+	//the grounds' colours, by palette number
+	const std::vector<std::string>& palette = _ground.palette();
+	std::vector<sf::Color> tops(palette.size(), sf::Color(140, 124, 104)), faces(palette.size(), sf::Color(112, 98, 84));
+	for (size_t i = 0; i < palette.size(); i++)
+		if (const groundInfo* g = findGround(palette[i]))
+		{
+			tops[i] = g->top;
+			faces[i] = g->face;
+		}
+	const float brighten = 255.f / grainLevel;
+	//the highest any corner reaches: the ground is darker the further below it
+	int highest = 0;
+	for (int j = 0; j <= D; j++)
+		for (int i = 0; i <= W; i++)
+			highest = std::max(highest, _ground.corner(i, j));
+	auto depthShade = [&](float _z) { return std::pow(0.97f, std::max(float(highest) - _z, 0.f)); };
+	//a corner's place on the screen at a height (half steps)
+	auto at = [&](int _i, int _j, float _z) {
+		sf::Vector2f p = _level.tileCentreWorld(sf::Vector2f(float(_i) + 0.5f, float(_j) + 0.5f));
+		p.y -= (_z - float(ref)) * H;
+		return p;
+	};
+	auto heightPx = [&](float _z) { return (_z - float(ref)) * H; };
+	//the slope at a corner, from the corners round it (each step limited, as the drawn tops are): a normal on the grid
+	auto slopeAt = [&](int _i, int _j, float& _nx, float& _ny, float& _nz) {
+		float gx = 0.f, gy = 0.f;
+		for (int k = -1; k <= 1; k++)
+		{
+			gx += float(std::clamp(_ground.corner(_i + 1, _j + k) - _ground.corner(_i - 1, _j + k), -terrainTuning::maxRise, terrainTuning::maxRise));
+			gy += float(std::clamp(_ground.corner(_i + k, _j + 1) - _ground.corner(_i + k, _j - 1), -terrainTuning::maxRise, terrainTuning::maxRise));
+		}
+		_nx = -gx / 3.f * 0.5f * 0.75f;
+		_ny = -gy / 3.f * 0.5f * 0.75f;
+		const float l = std::sqrt(_nx * _nx + _ny * _ny + 1.f);
+		_nx /= l;
+		_ny /= l;
+		_nz = 1.f / l;
+	};
+	const int di[4] = { 0, 1, 1, 0 }, dj[4] = { 0, 0, 1, 1 };   //a tile's corners from its top-left corner (x - 1, y - 1)
+	const sf::Vector2f texTop[4] = { { 32.f, 0.f }, { 64.f, 16.f }, { 32.f, 32.f }, { 0.f, 16.f } };
+	for (int y = 1; y <= D; y++)
+	{
+		row& r = rows[size_t(y - 1)];
+		r.start.assign(size_t(W + 1), 0);
+		for (int x = 1; x <= W; x++)
+		{
+			r.start[size_t(x - 1)] = r.colours.size();
+			if (!_ground.hasGround(x, y))
+				continue;
+			const std::array<int, 4> mine = _ground.topOf(x, y);
+			const float variation = 0.94f + 0.12f * float(smooth(x * 1.7, y * 1.7, 2.2, 21));
+			//its faces in front, down to the neighbour's ground there (or the terrain's foot), in bands a half step high
+			auto face = [&](int _a, int _b, int _nx, int _ny, int _na, int _nb, bool _left) {
+				const bool there = _ground.hasGround(_nx, _ny);
+				const std::array<int, 4> n = there ? _ground.topOf(_nx, _ny) : std::array<int, 4>{ 0, 0, 0, 0 };
+				const float topA = float(mine[size_t(_a)]), topB = float(mine[size_t(_b)]), lowA = float(n[size_t(_na)]), lowB = float(n[size_t(_nb)]);
+				if (topA <= lowA + 1e-3f && topB <= lowB + 1e-3f)
+					return;
+				const int ia = x - 1 + di[_a], ja = y - 1 + dj[_a], ib = x - 1 + di[_b], jb = y - 1 + dj[_b];
+				const int from = int(std::floor(std::min(lowA, lowB))), to = int(std::ceil(std::max(topA, topB)));
+				for (int z = from; z < to; z++)
+				{
+					const float a0 = std::clamp(float(z), lowA, std::max(topA, lowA)), a1 = std::clamp(float(z + 1), lowA, std::max(topA, lowA));
+					const float b0 = std::clamp(float(z), lowB, std::max(topB, lowB)), b1 = std::clamp(float(z + 1), lowB, std::max(topB, lowB));
+					if (a1 - a0 < 1e-3f && b1 - b0 < 1e-3f)
+						continue;
+					const std::uint8_t g = _ground.cell(x, y, z);
+					sf::Color c0, c1;
+					if (g != 0)
+					{
+						const sf::Vector3f s = strata[((z % 6) + 6) % 6];
+						const float shade = depthShade(float(z)) * (_left ? 0.95f : 0.78f) * brighten;
+						const sf::Color f = faces[g];
+						auto tint = [&](float _k) {
+							return sf::Color(sf::Uint8(std::clamp(int(f.r * s.x * shade * _k), 0, 255)), sf::Uint8(std::clamp(int(f.g * s.y * shade * _k), 0, 255)),
+								sf::Uint8(std::clamp(int(f.b * s.z * shade * _k), 0, 255)));
+						};
+						c0 = tint(0.62f);   //(each band's foot darker: layered)
+						c1 = tint(1.08f);
+					}
+					else
+						c0 = c1 = sf::Color(14, 12, 11);   //a cave cut through
+					const sf::Vector2f ta = _left ? sf::Vector2f(0.f, 32.f + H) : sf::Vector2f(32.f, 32.f + H);
+					const sf::Vector2f tb = _left ? sf::Vector2f(32.f, 32.f + H) : sf::Vector2f(64.f, 32.f + H);
+					const sf::Vector2f up(0.f, H);
+					const sf::Vertex p0(at(ia, ja, a0), c0, ta), p1(at(ib, jb, b0), c0, tb), p2(at(ib, jb, b1), c1, tb - up), p3(at(ia, ja, a1), c1, ta - up);
+					for (const sf::Vertex& v : { p0, p1, p2, p0, p2, p3 })
+						r.colours.push_back(v);
+					const float fx = _left ? 0.f : 1.f, fy = _left ? 1.f : 0.f;
+					const sf::Color n0 = normalColour(fx, fy, 0.f, heightPx(float(z))), n1 = normalColour(fx, fy, 0.f, heightPx(float(z + 1)));
+					const sf::Vertex q0(p0.position, n0), q1(p1.position, n0), q2(p2.position, n1), q3(p3.position, n1);
+					for (const sf::Vertex& v : { q0, q1, q2, q0, q2, q3 })
+						r.normals.push_back(v);
+				}
+			};
+			face(3, 2, x, y + 1, 0, 1, true);
+			face(2, 1, x + 1, y, 3, 0, false);
+			//its top: two triangles, split along the diagonal that keeps it flattest
+			const int low = *std::min_element(mine.begin(), mine.end());
+			const bool alongTB = std::abs(mine[0] - mine[2]) <= std::abs(mine[1] - mine[3]);
+			const int tris[2][2][3] = { { { 0, 1, 2 }, { 0, 2, 3 } }, { { 3, 0, 1 }, { 3, 1, 2 } } };
+			const std::uint8_t topGround = _ground.cell(x, y, std::max(_ground.columnTop(x, y) - 1, 0));
+			for (const auto& t : tris[alongTB ? 0 : 1])
+				for (int k = 0; k < 3; k++)
+				{
+					const int c = t[k];
+					const int ci = x - 1 + di[c], cj = y - 1 + dj[c];
+					float nx = 0.f, ny = 0.f, nz = 1.f;
+					slopeAt(ci, cj, nx, ny, nz);
+					//(a little of the slope baked into the colour, so the shape reads in the dark between lights)
+					const float shade = depthShade(float(low)) * variation * (0.85f + 0.15f * std::clamp(0.6f + ny * 0.8f - nx * 0.2f, 0.f, 1.f)) * brighten;
+					const sf::Vector2f p = at(ci, cj, float(mine[size_t(c)]));
+					r.colours.push_back(sf::Vertex(p, scaled(tops[topGround], shade), texTop[c]));
+					r.normals.push_back(sf::Vertex(p, normalColour(nx, ny, nz, heightPx(float(mine[size_t(c)])))));
+				}
+		}
+		r.start[size_t(W)] = r.colours.size();
+		//the row's area
+		if (!r.colours.empty())
+		{
+			float left = r.colours.front().position.x, right = left, top = r.colours.front().position.y, bottom = top;
+			for (const sf::Vertex& v : r.colours)
+			{
+				left = std::min(left, v.position.x);
+				right = std::max(right, v.position.x);
+				top = std::min(top, v.position.y);
+				bottom = std::max(bottom, v.position.y);
+			}
+			r.bounds = sf::FloatRect(left, top, right - left, bottom - top);
+		}
+	}
+}
+
+void terrainMesh::draw(sf::RenderTarget& _target, sf::RenderStates _states, set _set, int _y, int _x0, int _x1) const
+{
+	if (_y < 1 || _y > int(rows.size()))
+		return;
+	const row& r = rows[size_t(_y - 1)];
+	const int x0 = std::clamp(_x0, 1, w), x1 = std::clamp(_x1, 1, w);
+	if (x1 < x0)
+		return;
+	const size_t from = r.start[size_t(x0 - 1)], to = r.start[size_t(x1)];
+	if (to <= from)
+		return;
+	if (_set == set::colours)
+	{
+		if (!_states.texture)
+			_states.texture = &grain();
+		_target.draw(&r.colours[from], to - from, sf::Triangles, _states);
+	}
+	else
+		_target.draw(&r.normals[from], to - from, sf::Triangles, _states);
+}
+
+sf::FloatRect terrainMesh::rowBounds(int _y) const
+{
+	if (_y < 1 || _y > int(rows.size()))
+		return sf::FloatRect();
+	return rows[size_t(_y - 1)].bounds;
+}
+
+size_t terrainMesh::vertices(int _y, int _x0, int _x1) const
+{
+	if (_y < 1 || _y > int(rows.size()) || w == 0)
+		return 0;
+	const row& r = rows[size_t(_y - 1)];
+	const int x0 = std::clamp(_x0, 1, w), x1 = std::clamp(_x1, 1, w);
+	return x1 >= x0 ? r.start[size_t(x1)] - r.start[size_t(x0 - 1)] : 0;
+}

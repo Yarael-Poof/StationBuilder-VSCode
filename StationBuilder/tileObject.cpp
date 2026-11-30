@@ -46,6 +46,11 @@ int tileObject::turns() const
 	return ((int(m.getSetting(footprint::rotationKey)) % 4) + 4) % 4;
 }
 
+void tileObject::setDamage(double _damage)
+{
+	(owner ? owner->wear : wear) = std::clamp(_damage, 0.0, 1.0);
+}
+
 tileObject* tileObject::makePart(tileObject* _machine, sf::Vector2i _cell)
 {
 	tileObject* part = new tileObject();
@@ -215,6 +220,14 @@ std::string tileObject::settingsText(bool _withContents) const
 	//a container's filter: the one solid it takes from the tubes
 	if (holdsContents() && type->storage.isStore() && !acceptsOnly.empty())
 		text += std::string(text.empty() ? "" : ";") + "accept=" + acceptsOnly;
+	//its damage (a copy is made new: left out with the contents)
+	if (_withContents && !owner && wear > 0.0)
+	{
+		std::ostringstream value;
+		value.imbue(std::locale::classic());
+		value << std::setprecision(4) << wear;
+		text += std::string(text.empty() ? "" : ";") + "damage=" + value.str();
+	}
 	return text;
 }
 
@@ -272,6 +285,21 @@ bool tileObject::applySettingsText(const std::string& _text)
 			if (store && amount > 0.0 && storage::put(*this, *known, amount) < amount - 1e-9)
 			{
 				std::cout << "[WARN] " << tileTextureKey << ": not all of '" << entry << "' fits in it any more\n";
+				allGood = false;
+			}
+			continue;
+		}
+		if (entry.rfind("damage=", 0) == 0)
+		{
+			//how damaged it is, 0..1
+			std::istringstream number(entry.substr(7));
+			number.imbue(std::locale::classic());
+			double value = 0.0;
+			if (number >> value && std::isfinite(value))
+				setDamage(value);
+			else
+			{
+				std::cout << "[WARN] " << tileTextureKey << ": ignored '" << entry << "'\n";
 				allGood = false;
 			}
 			continue;

@@ -57,10 +57,11 @@ namespace
 		return _value != 0.0 ? contentWriter::number(_value) : "";
 	}
 
-	//settings the loader adds by itself: a line piece's shape, a machine's turn, a maker's recipe
+	//settings the loader adds by itself: a line piece's shape, a run under the floor, a machine's turn, a maker's recipe
 	bool reservedSetting(const itemSetting& _setting)
 	{
-		return _setting.hidden && (_setting.key == connections::settingKey || _setting.key == footprint::rotationKey || _setting.key == recipes::settingKey);
+		return _setting.hidden && (_setting.key == connections::settingKey || _setting.key == subfloor::settingKey ||
+			_setting.key == footprint::rotationKey || _setting.key == recipes::settingKey);
 	}
 
 	std::string amounts(const std::vector<std::pair<std::string, double>>& _list)
@@ -270,6 +271,10 @@ namespace contentWriter
 			line("blocked", quoted(_t.blockedMessage));
 		if (findSetting(_t, connections::settingKey))
 			line("shape", "true");
+		if (subfloor::can(_t))
+			line("under_floor", "true");
+		if (_t.passable != passing::byDefault(_t) && (_t.layer == tileLayer::wall || _t.layer == tileLayer::fixture))
+			line("passable", _t.passable ? "true" : "false");
 		if (!_t.drawArms.empty())
 			line("draw_arms", quoted(_t.drawArms));
 		if (_t.footprint != sf::Vector2i(1, 1))
@@ -280,6 +285,8 @@ namespace contentWriter
 			line("max_temperature", number(_t.maxTemperature));
 		if (_t.frame)
 			line("frame", "true");
+		if (_t.solid)
+			line("solid", "true");
 		if (_t.kg >= 0.0)
 			line("kg", number(_t.kg));
 
@@ -338,6 +345,8 @@ namespace contentWriter
 		if (_t.dock.isDock)
 			line("dock", inlineTable({ { "tile", "[" + std::to_string(_t.dock.cell.x) + ", " + std::to_string(_t.dock.cell.y) + "]" },
 				{ "face", quoted(sideName(_t.dock.face)) } }));
+		if (!_t.repairCost.empty())
+			line("repair", amounts(_t.repairCost));
 		//its light (fields at their defaults left out), and steam or smoke
 		if (_t.light.gives)
 		{

@@ -7,6 +7,7 @@ tab = "Pipes"
 art = "tiles/pipe.png"
 draw_arms = "cross"
 shape = true
+under_floor = true
 blocked = "cannot place a pipe here, it needs a floor or wall"
 fluid.pipe = { conductance = 0.5, litres = 10 }   # (L/s)/kPa for one tile; litres it holds
 

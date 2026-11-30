@@ -18,6 +18,9 @@ struct ImFont;
 //cables), controls for any settings they have (a generator's switch and output voltage), what a riser carries
 //(cable, pipe or air duct: switching it switches its whole shaft), and Reset for a tripped generator. a tile is
 //selected with a left click when not building or bulldozing; Esc or the panel's close button clears it
+class repairSystem;
+class player;
+
 class tilePanel
 {
 public:
@@ -31,7 +34,8 @@ public:
 	//tile has gone (a level deleted, another station loaded). _heat and _fluid may be nullptr (no temperatures or
 	//liquid readings shown). call between ImGui::SFML::Update and Render
 	void draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, float _top,
-		float _scale, ImFont* _font, const logisticsNetwork* _items = nullptr, const processingSystem* _machines = nullptr);
+		float _scale, ImFont* _font, const logisticsNetwork* _items = nullptr, const processingSystem* _machines = nullptr,
+		repairSystem* _repairs = nullptr, player* _player = nullptr, int _vessel = 0);
 	//an outline around the selected tile, when it is on the level being shown
 	void drawOutline(station& _station, int _currentLevel, const sf::RenderWindow& _window) const;
 	//set by the game: opens the content editor on an item's definition (the "edit" button by each object's name)
@@ -51,7 +55,8 @@ private:
 
 	//a container's fill bar and what it holds, and buttons to put a solid in, take it out or empty it (for testing,
 	//until tubes and machines bring materials)
-	void storageControls(tileObject* _store, float _scale, const logisticsNetwork* _items);
+	//(_player: taking and putting by hand, when it stands next to the container; _reaches says whether it does)
+	void storageControls(tileObject* _store, float _scale, const logisticsNetwork* _items, player* _player = nullptr, bool _reaches = false);
 	std::string storeMaterial;    //the solid picked for the buttons
 	std::string storeMessage;     //"only 40 kg fitted"
 

@@ -83,6 +83,9 @@ The key is the item's name in save files. It must start with a letter, then lett
 | `recipe` | What a machine makes: one `[[item.<key>.recipe]]` table per recipe (see Recipes) | makes nothing |
 | `max_temperature` | Machines that make things: they stop while their air is hotter than this, C (see Recipes) | no limit |
 | `frame` | Floors only: `true` makes it a frame, open structure outside the hull (see Frames) | `false` |
+| `solid` | Floors only: `true` makes it a solid block filling its tile, as rock is (see Regions and the region grid) | `false` |
+| `under_floor` | Line pieces that carry power, liquid or items (cables, pipes, item tubes): `true` lets it run under a floor (see Under the floor) | `false` |
+| `passable` | Walls and fixtures: `true` lets the player through. A wall that is passable is a door (see The player and doors) | `true` for cables, pipes and tubes; `false` for everything else |
 | `kg` | Its own mass, for a ship's mass | floor 400, frame 100, wall 150, cable, pipe or tube 20, other fixtures 300 |
 | `engine` | A ship's main engine: `{ newtons, exhaust_velocity, fuel, pushes }` (see Ships) | not an engine |
 | `thrusters` | Manoeuvring thrusters: `{ newtons, exhaust_velocity, fuel }` (see Ships) | none |
@@ -201,6 +204,7 @@ Some keys mean something to the simulations:
 | `c` | line pieces | reserved for the shape (use `shape = true`) |
 | `r` | machines | reserved for the turn (set by R when placed) |
 | `rc` | machines that make things | reserved for the recipe (picked in the tile panel) |
+| `u` | cables, pipes and tubes | reserved: `1` when it runs under the floor (use `under_floor = true`) |
 
 ---
 
@@ -294,6 +298,56 @@ simulation leaves it out, and a floor next to it has an open edge), and it isn't
   a floor (lights, heaters, crates, machines) don't.
 - **Outside items on frames** count as mounted, however far the frames reach from the hull.
 
+## Under the floor
+
+Cables, pipes and item tubes (anything with `under_floor = true`) can run under a floor, out of the way of the deck.
+
+- **The subfloor view (U, or the button beside the nav map's):** the deck goes faint and what runs under the floor shows
+  bright. Building there puts a run under the floor; the bulldozer takes runs up and leaves the floor. Only items with
+  `under_floor = true` go there.
+- **On the deck:** runs under the floor are hidden, and the bulldozer leaves them alone. Taking up a floor takes up
+  what runs under it.
+- **They join what is on the floor.** A run under the floor is on the same node as its tile, so a cable under the floor
+  links to a cable on the floor next to it, and powers a lamp standing over it. A tile still takes one cable, one pipe
+  and one tube, on the floor or under it.
+- **They go under machines.** A run under the floor takes no room on the deck, so it can pass under a machine (and a
+  machine can be built over one). A cable on the floor still keeps a machine off its tile.
+- **Floors only:** not under a frame (it is open: lay the cable on it) or a bare tile.
+- **Saved and copied** with the `u` setting, so blueprints keep them under the floor.
+
+## The player and doors
+
+The player walks the decks (W, A, S, D), on floors and frames.
+
+- **What stops it:** walls, and fixtures that aren't `passable`: machines, lamps, crates, risers. Cables, pipes and
+  item tubes are passable by default, so it walks over them.
+- **Walkways:** outside, on bare tiles, it walks on things mounted outside that are `passable`: the Docking jetty and
+  the Docking collar. So it can walk from the station along a jetty and through a docked ship's collar into the ship
+  (the starter ship has a door at its collar).
+- **What lets it through:**
+  - a door, which is a wall with `passable = true`;
+  - a wall or fixture that is broken (a breach);
+  - anything under the floor.
+- **Doors:** `doorUL`, `doorUR`, `doorLR` and `doorLL` in `structure.toml`, turned with R like the walls. For heat and
+  light a door is a wall: it keeps its room's warmth and its light in. Its `thermal.wall` says how much heat it lets
+  through.
+- **Making one:**
+
+  ```toml
+  [item.hatchUL]
+  name = "Hatch"
+  tab = "Walls"
+  layer = "wall"
+  edge = "UL"
+  art = "tiles/hatchUL.png"
+  passable = true
+  thermal = { wall = 0.3 }
+  ```
+
+  Give each of the four edges an item, and a `[turns.<name>]` table so R turns them, as the walls have.
+- **Its inventory:** 32 slots and the hotbar's 5, each holding up to 10 kg of one solid (Tab shows them). Standing
+  next to a container, its tile panel has Take and Put buttons for each solid.
+
 ## Ships
 
 A ship is decks like the station's, with parts that move it (`ships.toml`). On the nav map (N) it flies by Newton: its
@@ -335,6 +389,115 @@ left out) and `face` the outside face of that tile a ship docks against. Both tu
 - **The examples:** the Docking jetty (Outside) docks at its far end, with an item port and a liquid port at its hull
   end. The Docking collar (Ship) is a ship's docking point, its ring on the face it docks with and its item and liquid
   ports on the opposite face. The starter ship has one on its nose.
+
+## Regions and the region grid
+
+The game takes place in regions: areas of space about 2 km across, each holding bodies. The station, its ships,
+asteroids and derelicts are all bodies, made of tiles like the station. A new game has Home, the station's region, and
+a few more charted on the sector map, made from the kinds of region below.
+
+- **The nav map (N)** shows the region the screen is in: its bodies, and its edge.
+- **What ticks:** a region ticks while the player, the station or a ship of yours is in it. The others are frozen.
+- **The region grid:** bodies at rest sit square on it at whole tiles: the station, asteroids, parked ships, and ships
+  docked to the station. The deck view draws them all together, so you see what is beside you. Click a tile of another
+  body to go to it; the player walks across where the floors of two bodies touch.
+- **Parking:** the nav panel's Park here flies a ship onto the grid where it is, square to it, as docking does. It is
+  refused if the ship would overlap something. Leave the grid lets it go again.
+- **Asteroids:** lumps of rock: floors with `solid = true` (in `terrain.toml`: `rock`, `ironRock`, `iceRock`), each
+  a block filling its tile, with no air, not part of any hull, with nothing built on it, and not walked on. Regions make
+  them (below); the nav panel's "Add asteroid (test)" adds one of plain rock.
+- **Derelicts:** someone else's wrecks, made from the layouts in `derelicts/` (blueprint files, as the Blueprints menu
+  saves them, kept out of the menu), worn and holding salvage. Dock at one, or park beside it, and walk in.
+- **Travel (the sector map, M):** the regions where they lie from each other, in megametres. A region nobody has been
+  to yet shows as unexplored: its bodies are made when a ship first arrives. "New region (test)" charts another, of a
+  kind picked by weight. Pick a ship and a region: Travel here flies
+  it to its region's edge on that side, pays its fuel there, and it is in transit (in no region, its own systems still
+  running, so you can stay aboard) until it arrives on the far region's edge, facing in. "Jump here (debug, free)" puts
+  it there at once. These are placeholders until ships have their own drives:
+  - 6 game seconds in transit for each megametre;
+  - 0.4 kg of fuel for each tonne of ship and megametre (none for a ship whose main engines are all electric).
+  It needs its flight console powered and a main engine, and it can't go while docked (a parked ship leaves the grid
+  by itself).
+- **Saving:** `<station>.world` lists the regions (`[[region]]`) and every body (`[[body]]`) with the folder its decks
+  are saved in (ships in `ships/`, other bodies in `bodies/`), and a ship's travel if it is on its way. A region not
+  made yet is saved with `generated = false`. A save from before regions loads as Home.
+
+### Kinds of region: `[region.<key>]`
+
+`regions.toml` holds them. A new game charts five regions (18-80 Mm from home, the nearest one with asteroids), each of
+a kind picked by its weight, with a seed of its own: the same seed makes the same region. A region is made the first
+time a ship arrives: its derelicts near its middle, its asteroids scattered round it.
+
+| Field | Meaning |
+|---|---|
+| `name` | What the sector map calls the kind ("Asteroid field"). Default: the key |
+| `weight` | How often a new game picks it, against the others' weights; 0 never. Default 1 |
+| `radius_m` | How far the region reaches from its middle, 200-20000 m. Default 1000 |
+| `names` | Names for regions of this kind; one not taken is picked, then "<name> 2", "<name> 3"... |
+| `asteroids` | `{ count = [low, high], across = [low, high] }`: how many, and how many tiles across each one. A range can be one number |
+| `rocks` | `{ rock = 70, ironRock = 22 }`: solid items and their shares. The largest share is each asteroid's body; the others lie in clusters through it, each about its share of the tiles (more or less, asteroid to asteroid). Left out: plain `rock` |
+
+Each `[[region.<key>.derelict]]` is a derelict it may hold:
+
+| Field | Meaning |
+|---|---|
+| `layout` | A blueprint file in `derelicts/`, without `.toml` (required) |
+| `chance` | 0-1: whether the region has it. Default 1 |
+| `count` | `[low, high]` of them when it does. Default 1 |
+| `damage` | `[low, high]`, 0 as new to 1 broken: how worn it is, in patches. Floors break through, walls are breached and things are broken where it is worst, more of them the higher `high` is. Its docks stay whole, with a way in from them |
+| `loot` | `{ iron = [300, 800] }`: kg of solid materials spread over its containers (not its docks, nothing mounted outside). Its tanks keep at most a quarter of what they held |
+
+```toml
+[region.asteroid_field]
+name = "Asteroid field"
+weight = 3
+asteroids = { count = [8, 14], across = [6, 14] }
+rocks = { rock = 70, ironRock = 22, iceRock = 8 }
+
+[[region.asteroid_field.derelict]]
+layout = "wrecked_freighter"
+chance = 0.35
+damage = [0.35, 0.85]
+loot = { iron = [80, 300], iron_ore = [200, 900] }
+```
+
+A derelict's layout is built like anything else: build it on a deck, copy it with the Blueprints menu, and move the file
+from `blueprints/` into `derelicts/`. Its docks must face the lower right (LR), as the docking jetty does unturned: a
+docked ship lies square to what it docks at, and the starter ship's collar faces the upper left.
+
+## Terrain and grounds: `[ground.<key>]`
+
+Terrain is the ground of a body: an asteroid, a planet's surface. For now the only terrain is the test patch from the
+nav panel's "Add terrain (test)": rolling hills, a cliff with a cave in it, seams of iron rock under a skin of regolith.
+
+- **Heights** go in half steps: half a deck, 20 px on screen. Each tile corner has a height shared by the tiles meeting
+  there, so slopes run on unbroken. A tile's top slopes up at most 3 half steps; where a corner is higher than that,
+  the ground drops there as a cliff.
+- **Cells:** each half step of each tile's column is a cell of one ground, or empty (a cave, or the air above).
+- **Drawing:** the surface takes its colour from the ground under it. Rock shows only where the ground really drops
+  (cliffs, the terrain's edges), in bands a half step high (the strata), each in its cell's face colour; a cave cut
+  through shows dark. The deck view draws the ground's heights from the shown deck's floor, so going up a deck lowers
+  it.
+- **Light:** a region can have a sun (Shift+F9, "Sun (this region)": its strength, the way to it, its height,
+  its colour), saved with the region. It lights what is out in the open on a body with terrain: the ground, and floors
+  on it with no walls round them. On such a body floors and open ground share a room where no wall stands between
+  them, so a lamp out on the ground lights the ground round it. "Add terrain (test)" turns its region's sun on.
+- **Saving:** a body's terrain is saved beside its decks, in `terrain.dat` in its folder.
+
+| Field | Meaning |
+|---|---|
+| `name` | Its name. Default: the key |
+| `top` | `"#rrggbb"`: its surface |
+| `face` | `"#rrggbb"`: its rock where the ground drops. Default: its top, darker |
+| `kg` | One cell's mass (a tile across, half a deck deep), above 0. Default 10000 |
+
+```toml
+[ground.ironRock]
+name = "Iron rock"
+top = "#946450"
+face = "#8a5440"
+kg = 16000
+```
 
 ## Lighting: lights, glow, steam and smoke
 
@@ -458,6 +621,93 @@ working, blinking...). Give the item a `light` with `brightness = 0` if it shoul
 - Items with `draw_arms` (cables, pipes, and the heat exchanger, whose art is cut to the arms it links) always use made
   maps.
 - A map that isn't the size of its art is left out, with a note in the console.
+
+## Damage and repairs
+
+Anything placed can be damaged, from 0% (as new) to 100% (broken). A new game starts on a derelict station, damaged
+throughout, so the first job is repairing it.
+
+### What damage does
+
+A damaged thing works worse:
+
+| Thing | Damaged |
+| --- | --- |
+| Generator | Its rating falls with its condition: 60% damaged gives 40% of its VA. |
+| Cable | Its resistance rises, up to 5 times at the worst. |
+| Pump | Its head and flow fall with its condition. |
+| Heat exchanger | Its exchange falls with its condition. |
+| Radiator | Its area falls with its condition. |
+| Pipe | Its flow falls with its condition. |
+| Item tube | Its rate falls with its condition. |
+| Machine that makes things | It works slower ("Damaged: working at 40%"). |
+| Engine, thrusters, gyroscope | Their thrust or torque falls with their condition. |
+| Wall | It lets more heat through, up to 10 times its own. |
+| Floor | It leaks heat to space through its cracks. |
+| Light | It stutters, dropping out now and then. |
+
+A broken thing does nothing. It drops out of every network, as if it weren't there:
+- a broken generator gives no power;
+- a broken cable breaks the circuit;
+- a broken machine says "Broken";
+- a broken floor is a hole (no air, open to space);
+- a broken wall is a breach.
+
+Broken things still weigh what they did on a ship.
+
+### Repairing
+
+**The repair tool** (F, or the spanner button by the bulldozer):
+- Click a tile, or drag over an area, to mark everything damaged there for repair. Hover a tile to see what is
+  damaged on it and what mending it takes. Shift+drag calls repairs off.
+- A tile's panel also shows each thing's damage, with a **Repair** button.
+- Marked things mend over game time: 10 s from broken, if what they need is there. A bar on each shows how far it has
+  got.
+- As a thing mends it takes its share of what its item's `repair` lists, from storage anywhere on its station or ship.
+  Short of something, it waits, with the bar amber and "needs Iron" under it, and goes on when the material is there.
+
+```toml
+repair = { iron = 4 }       # kg of solids a full repair takes; a part-damaged one takes its share
+```
+
+An item that lists nothing repairs free. A material that isn't a solid, or isn't a material at all, is left out with a
+warning (the item still loads). As shipped, these list iron:
+
+| Item | Iron for a full repair |
+| --- | --- |
+| Floor | 4 kg |
+| Walls | 6 kg each |
+| Frame | 3 kg |
+| Cable | 1 kg |
+| Light | 2 kg |
+| Generators | 60 kg each |
+| Heater | 10 kg |
+
+The F7 editor has this under **Repair: what mending it takes**.
+
+### How damage looks
+
+No item needs damage art. A shader draws the damage over the item's own sprite, growing with it:
+- grime, and patches of rust that keep the art's light and shade;
+- scratches of bare metal along the iso lines;
+- cracks, and dents (the lighting's normal maps bend with them, so they catch the light);
+- scraps of metal lying on it;
+- from half damaged, holes punched through with scorched rims. A floor's holes are dark pits; anything else's are see
+  through.
+
+It works on the art's own pixels, so it stays pixel art. Each thing's pattern is its own.
+
+### The derelict start
+
+A new game's station (`decks::derelictStation`) has:
+- The room on the lowest deck: worn in patches, with holes in its floor and a breach in its front wall.
+- A broken generator, with cables broken in two places, three damaged lamps and a damaged heater. With no power, the
+  lamps glow red on their emergency light.
+- A breached annex beside the room, open to it where the wall broke.
+- A wrecked room on the deck above.
+- A crate of 450 kg of salvaged iron, to begin with. Mending everything takes more than that.
+
+Damage is saved with the station (`damage=0.6` in a thing's settings). Copies and blueprints place things new.
 
 ## Recipes: machines that make things
 

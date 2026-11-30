@@ -1,5 +1,6 @@
 #include "tile.h"
 #include "tileCatalogue.h"
+#include "damageLook.h"
 #include <algorithm>
 
 namespace
@@ -26,7 +27,12 @@ namespace
 
 bool tile::hasFloor() const
 {
-	return floorSlot != nullptr && !(floorSlot->type && floorSlot->type->frame);
+	return floorSlot != nullptr && !(floorSlot->type && (floorSlot->type->frame || floorSlot->type->solid));
+}
+
+bool tile::hasSolid() const
+{
+	return floorSlot != nullptr && floorSlot->type && floorSlot->type->solid;
 }
 
 bool tile::hasFrame() const
@@ -128,22 +134,28 @@ bool tile::canPlace(tileLayer _layer, int _wallEdge) const
 	}
 }
 
-bool tile::canPlace(const tileTypeInfo& _type) const
+bool tile::canPlace(const tileTypeInfo& _type, bool _underFloor) const
 {
-	return canPlaceInstead(_type, nullptr);
+	return canPlaceInstead(_type, nullptr, _underFloor);
 }
 
-bool tile::canPlaceInstead(const tileTypeInfo& _type, const tileObject* _replacing) const
+bool tile::canPlaceInstead(const tileTypeInfo& _type, const tileObject* _replacing, bool _underFloor) const
 {
 	//an item whose definition has gone from the content files can't be placed again, or loaded from a save (as an
 	//unknown key isn't); the ones already placed stay
 	if (_type.removed)
 		return false;
+	//a solid block (rock) fills its tile: nothing goes on it, beside it or under it
+	if (hasSolid())
+		return false;
+	//under the floor: a run that can go there, under a floor (not a frame: that is open, the runs lie on it)
+	if (_underFloor && (!subfloor::can(_type) || !hasFloor()))
+		return false;
 	//outside the hull: a bare tile (no floor) or a frame. inside: a floor or wall to sit on
-	if (_type.outside ? (floorSlot != nullptr && !hasFrame()) || _type.layer != tileLayer::fixture : !canPlace(_type.layer, _type.wallEdge))
+	if (!_underFloor && (_type.outside ? (floorSlot != nullptr && !hasFrame()) || _type.layer != tileLayer::fixture : !canPlace(_type.layer, _type.wallEdge)))
 		return false;
 	//on a frame, only what can be out in the open
-	if (!_type.outside && _type.layer == tileLayer::fixture && hasFrame() && !goesOnFrame(_type))
+	if (!_underFloor && !_type.outside && _type.layer == tileLayer::fixture && hasFrame() && !goesOnFrame(_type))
 		return false;
 	//nor a floor under something mounted outside (it would be inside then). a frame is fine: it holds it up
 	if (_type.layer == tileLayer::floor && !_type.frame)
@@ -152,12 +164,13 @@ bool tile::canPlaceInstead(const tileTypeInfo& _type, const tileObject* _replaci
 			if (fixture->type && fixture->type->outside)
 				return false;
 	}
-	//a machine bigger than one tile has its tiles to itself: it needs them free of fixtures, and nothing joins it
-	if (_type.layer == tileLayer::fixture)
+	//a machine bigger than one tile has its tiles to itself: it needs them free of fixtures, and nothing joins it (what
+	//runs under the floor is out of its way)
+	if (_type.layer == tileLayer::fixture && !_underFloor)
 	{
 		for (const tileObject* fixture : fixtureSlots)
 		{
-			if (fixture == _replacing || !fixture->type)
+			if (fixture == _replacing || !fixture->type || subfloor::under(*fixture))
 				continue;
 			if (footprint::isMultiTile(_type) || footprint::isMultiTile(*fixture->type))
 				return false;
@@ -191,7 +204,7 @@ bool tile::replaceFixture(tileObject* _old, tileObject* _replacement)
 	const auto at = std::find(fixtureSlots.begin(), fixtureSlots.end(), _old);
 	if (at == fixtureSlots.end() || _replacement->layer != tileLayer::fixture)
 		return false;
-	if (_replacement->type ? !canPlaceInstead(*_replacement->type, _old) : false)
+	if (_replacement->type ? !canPlaceInstead(*_replacement->type, _old, subfloor::under(*_replacement)) : false)
 		return false;
 	*at = _replacement;
 	delete _old;
@@ -200,7 +213,7 @@ bool tile::replaceFixture(tileObject* _old, tileObject* _replacement)
 
 bool tile::placeObject(tileObject* _object)
 {
-	if (_object->type ? !canPlace(*_object->type) : !canPlace(_object->layer, _object->wallEdge))
+	if (_object->type ? !canPlace(*_object->type, subfloor::under(*_object)) : !canPlace(_object->layer, _object->wallEdge))
 		return false;
 
 	switch (_object->layer)
@@ -236,13 +249,30 @@ void tile::removeTileObject(tileObject* _object)
 	fixtureSlots.remove(_object);
 }
 
-bool tile::removeTopObject()
+bool tile::removeTopObject(bool _underFloor)
 {
-	//fixtures always go first, so nothing is left floating when a wall or floor under it is removed
-	if (!fixtureSlots.empty())
+	auto lastWhere = [&](bool _under) {
+		for (auto it = fixtureSlots.rbegin(); it != fixtureSlots.rend(); ++it)
+			if (subfloor::under(**it) == _under)
+				return std::prev(it.base());
+		return fixtureSlots.end();
+	};
+	//under the floor: the last run placed there
+	if (_underFloor)
 	{
-		delete fixtureSlots.back();
-		fixtureSlots.pop_back();
+		const auto run = lastWhere(true);
+		if (run == fixtureSlots.end())
+			return false;
+		delete *run;
+		fixtureSlots.erase(run);
+		return true;
+	}
+	//fixtures always go first, so nothing is left floating when a wall or floor under it is removed
+	const auto top = lastWhere(false);
+	if (top != fixtureSlots.end())
+	{
+		delete *top;
+		fixtureSlots.erase(top);
 		return true;
 	}
 	for (int edge = 3; edge >= 0; edge--)
@@ -256,6 +286,10 @@ bool tile::removeTopObject()
 	}
 	if (floorSlot)
 	{
+		//taking up a floor takes up what runs under it
+		for (tileObject* run : fixtureSlots)
+			delete run;
+		fixtureSlots.clear();
 		delete floorSlot;
 		floorSlot = nullptr;
 		return true;
@@ -288,19 +322,70 @@ std::vector<tileObject*> tile::allObjects() const
 	return objects;
 }
 
-void tile::drawAllObjects(sf::RenderWindow& _window)
-{	//draw every object on this tile in slot order
+namespace
+{
+	//an object drawn see-through (the subfloor view's faint deck), with its damage look
+	void drawFaint(sf::RenderWindow& _window, const tileObject& _object, const sf::RenderStates& _states, sf::Uint8 _alpha)
+	{
+		sf::Sprite faint = _object;
+		sf::Color c = faint.getColor();
+		c.a = sf::Uint8(int(c.a) * _alpha / 255);
+		faint.setColor(c);
+		_window.draw(faint, damageLook::statesFor(_object, _states));
+	}
+}
+
+void tile::drawAllObjects(sf::RenderWindow& _window, const sf::RenderStates& _states)
+{	//draw every object on this tile in slot order (damaged ones with the damage look)
+	if (subfloor::shown)
+	{
+		if (backgroundSlot)
+			drawFaint(_window, *backgroundSlot, _states, 50);   //the blank grid faint, so the runs stand out
+		drawBuiltObjects(_window, _states);
+		return;
+	}
 	for (tileObject* object : allObjects())
 	{
-		_window.draw(*object);
+		if (!subfloor::under(*object))
+			_window.draw(*object, damageLook::statesFor(*object, _states));
 	}
 }
 void tile::drawBuiltObjects(sf::RenderWindow& _window, const sf::RenderStates& _states) const
 {
+	//the subfloor view: the floor faint, what runs under it as it is, walls and fixtures fainter
+	if (subfloor::shown)
+	{
+		if (floorSlot)
+			drawFaint(_window, *floorSlot, _states, 70);
+		for (tileObject* fixture : fixtureSlots)
+			if (subfloor::under(*fixture))
+				_window.draw(*fixture, damageLook::statesFor(*fixture, _states));
+		for (tileObject* wall : wallSlots)
+			if (wall)
+				drawFaint(_window, *wall, _states, 55);
+		for (tileObject* fixture : fixtureSlots)
+			if (!subfloor::under(*fixture))
+				drawFaint(_window, *fixture, _states, 45);
+		return;
+	}
 	forEachObject([&](tileObject* _object) {
-		if (_object != backgroundSlot)
-			_window.draw(*_object, _states);
+		if (_object != backgroundSlot && !subfloor::under(*_object))
+			_window.draw(*_object, damageLook::statesFor(*_object, _states));
 	});
+}
+
+void tile::drawFrontWalls(sf::RenderWindow& _window, const sf::RenderStates& _states) const
+{
+	for (int edge : { 2, 3 })
+	{
+		const tileObject* wall = wallSlots[edge];
+		if (!wall)
+			continue;
+		if (subfloor::shown)
+			drawFaint(_window, *wall, _states, 55);
+		else
+			_window.draw(*wall, damageLook::statesFor(*wall, _states));
+	}
 }
 
 void tile::printAllObjectsInTile()

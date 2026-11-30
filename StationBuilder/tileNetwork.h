@@ -27,6 +27,7 @@ struct networkMedium
 	void (*internalLinks)(const tileObject&, std::vector<std::pair<sf::Vector2i, sf::Vector2i>>&) = nullptr;
 };
 
+//(every medium: a broken object takes no part, as if it weren't there; see tileObject::damage)
 //cables conduct; risers also link to a riser on the level above or below; generators, lights and other loads
 //only sit on a node
 extern const networkMedium electricalMedium;
@@ -48,6 +49,8 @@ struct networkNode
 	int tileIndex = 0;                            //index into that level's levelTiles
 	std::vector<const tileTypeInfo*> objects;     //every object on the tile that belongs to this medium
 	std::vector<std::vector<double>> settings;    //each of those objects' setting values (tileObject::allSettingValues)
+	std::vector<double> condition;                //each of those objects' condition, 0..1 (1 - its damage; broken ones
+	                                              //aren't on the network at all)
 	int conductors = 0;                           //how many of those conduct (several act in parallel)
 	int verticalConductors = 0;                   //how many of those also link between levels (risers)
 	int linkSides = 0;                            //the sides its conducting objects connect on, together (bit per side)

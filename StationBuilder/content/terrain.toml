@@ -1,0 +1,59 @@
+# What natural bodies are made of. Not in the build menu: regions make them. Field reference: README.md in this folder.
+#
+# Grounds ([ground.<key>]): what terrain is made of, a cell (a tile across, half a deck deep) at a time. A terrain's
+# surface takes its colour from the ground under it; where the ground drops, its rock shows in bands (the strata) of
+# each cell's face colour. kg: one cell's mass.
+
+[ground.regolith]
+name = "Regolith"            # loose dust and grit over the rock: the skin of an airless world
+top = "#ac9676"
+face = "#8c7a64"
+kg = 8000
+
+[ground.rock]
+name = "Rock"
+top = "#8c7c68"
+face = "#7c6c5c"
+kg = 12000
+
+[ground.ironRock]
+name = "Iron rock"           # rock with iron ore through it: rusty, heavier
+top = "#946450"
+face = "#8a5440"
+kg = 16000
+
+[ground.iceRock]
+name = "Ice rock"            # rock packed with ice: pale, light
+top = "#b4c8dc"
+face = "#94acc4"
+kg = 5500
+
+# Items: the solid rock tiles today's asteroids are made of (until asteroids are made of terrain).
+
+# Rock: a solid block filling its tile. No air, not hull, nothing is built on it and nobody walks on it. Asteroids are
+# lumps of it (a test one comes from the nav map's "Add asteroid (test)").
+[item.rock]
+name = "Rock"
+layer = "floor"
+solid = true
+art = "tiles/rock.png"
+blocked = "rock fills this tile"
+kg = 20000                    # a tile's block, 2 m across
+
+# Iron rock: rock with veins of iron ore through it, heavier. Asteroid fields have some, in clusters.
+[item.ironRock]
+name = "Iron rock"
+layer = "floor"
+solid = true
+art = "tiles/ironRock.png"
+blocked = "rock fills this tile"
+kg = 28000
+
+# Ice rock: rock packed with ice, light and pale. Ice fields are mostly this.
+[item.iceRock]
+name = "Ice rock"
+layer = "floor"
+solid = true
+art = "tiles/iceRock.png"
+blocked = "rock fills this tile"
+kg = 9000

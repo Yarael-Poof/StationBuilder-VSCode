@@ -7,6 +7,34 @@
 #include <string>
 #include <cstdint>
 
+//something that moves about a deck (the player), drawn in among its tiles: after the tile `after` (the last, in drawing
+//order, of the tiles it is over), then the front walls of each tile it is over drawn again, in front of it
+struct deckFigure
+{
+	const sf::Drawable* drawable = nullptr;
+	sf::Vector2i after;
+	std::vector<sf::Vector2i> over;
+};
+
+class isometricLevel;
+class terrainMesh;
+
+//a deck drawn with others on one grid (the deck on screen, and the bodies beside it on the region grid): its tile +
+//offset is the first deck's tile; it is drawn moved by `moved`; builtOnly: only what is built (not its blank tiles);
+//figure: who stands on it (the player), or nullptr; ground: its body's terrain as seen from it (terrainView.h), or
+//nullptr. a row's terrain is drawn in runs, each tile's before anything on that tile of the row
+struct gridDeck
+{
+	isometricLevel* level = nullptr;
+	sf::Vector2i offset;
+	sf::Transform moved;
+	bool builtOnly = false;
+	const deckFigure* figure = nullptr;
+	const terrainMesh* ground = nullptr;
+};
+//draws decks together, row by row of the grid they share, so their sprites overlap as one deck's do
+void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks);
+
 //direction chars: 0 = UL, 1 = UR, 2 = LL, 3 = LR
 class isometricLevel
 {	
@@ -40,7 +68,8 @@ public:
 	//swaps the fixture _old on the tile for a new object of this key (with _settings applied, as saved), in the same
 	//place in the draw order. _old is deleted. false (nothing changed) if the tile's rules refuse it
 	bool replaceObjectOnTile(sf::Vector2f _tileCoords, tileObject* _old, const std::string& _textureKey, const std::string& _settings = "");
-	bool removeTopObjectFromTile(sf::Vector2f _tileCoords);//false if there was nothing to remove
+	//false if there was nothing to remove. _underFloor: only what runs under the floor (the subfloor view's bulldozer)
+	bool removeTopObjectFromTile(sf::Vector2f _tileCoords, bool _underFloor = false);
 	sf::Vector2f tileWorldPosition(sf::Vector2f _tileCoords);//world position of a tile sprite's top left corner
 
 	//where the middle of the floor diamond sits inside a tile's 64x64 sprite. sprites are drawn from their
@@ -56,16 +85,16 @@ public:
 	bool isInLevel(sf::Vector2i _tileCoords) const;
 	void clearAll();
 	bool addEdgeWall(char _direction);//only for square levels return 0 if called on nonsquare level
-	void draw(sf::RenderWindow&  _window);//add all the level's tiles to the window.
+	void draw(sf::RenderWindow&  _window, const deckFigure* _figure = nullptr);//add all the level's tiles to the window (and the player among them)
 	//only what is built (no blank tiles), moved by _states' transform: a docked ship drawn beside a station
 	void drawBuilt(sf::RenderWindow& _window, const sf::RenderStates& _states);
 	void printTileInfos();//print dump all the objects on every tile of the level (verbose)
 	void printTileInfo(sf::Vector2f _tileCoords);//show the objets present on the specific tile
 	void drawTilePositionDebug(const sf::RenderWindow& _window);//overlay tile index + world coords labels (call between ImGui::SFML::Update and Render)
 	void setTextureManager(textureManager* _textureMaster);
-	float getSizeW();
-	float getSizeH();
-	float getTileSize();
+	float getSizeW() const;
+	float getSizeH() const;
+	float getTileSize() const;
 	void setSizeW(float _sizeW);
 	void setSizeH(float _sizeH);
 	void setTileSize(float _tileSize);
@@ -77,8 +106,8 @@ public:
 	void setTileColour(sf::Vector2f _tileCoords, sf::Color _colour);
 	void clearTileColour();
 	void setZOffset(float _zOffset);
-	int	 coords2TileIndex(sf::Vector2f _tileCoords);
-	int	 coords2TileIndex(int _tileX, int _tileY);
+	int	 coords2TileIndex(sf::Vector2f _tileCoords) const;
+	int	 coords2TileIndex(int _tileX, int _tileY) const;
 
 	//change tracking for the simulations: the revision changes whenever an object is added to or removed
 	//from this level, so a network built from it knows when it must be rebuilt. code that edits levelTiles
@@ -88,6 +117,10 @@ public:
 	//changes one of an object's settings (an object on this level) and marks the level changed if the value
 	//actually changed, so the simulations pick it up. returns true if it changed
 	bool changeObjectSetting(tileObject* _object, const std::string& _key, double _value);
+	//sets an object's damage (0..1, see tileObject::damage) and tells the simulations: the level is marked changed when
+	//its damage crosses a tenth, or it breaks, or it is mended (so a repair going in small steps doesn't rebuild the
+	//networks every tick). returns true if it was marked
+	bool setDamage(tileObject* _object, double _damage);
 	//a new, never used before revision number (shared by every level and the station)
 	static std::uint64_t newRevision();
 

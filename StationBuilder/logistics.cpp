@@ -126,9 +126,9 @@ void logisticsNetwork::tick(double _dt)
 	{
 		double slowest = std::numeric_limits<double>::infinity();
 		for (int n : islands[i].nodes)
-			for (const tileTypeInfo* type : nodes[n].objects)
-				if (type->items.tube)
-					slowest = std::min(slowest, type->items.rate);
+			for (size_t k = 0; k < nodes[n].objects.size(); k++)
+				if (nodes[n].objects[k]->items.tube)   //a damaged tube carries less
+					slowest = std::min(slowest, nodes[n].objects[k]->items.rate * (k < nodes[n].condition.size() ? std::max(nodes[n].condition[k], 0.1) : 1.0));
 		islandList[i].capacity = std::isfinite(slowest) ? slowest : logisticsTuning::directRate;
 	}
 

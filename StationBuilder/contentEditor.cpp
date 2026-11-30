@@ -101,7 +101,8 @@ namespace
 	std::string defaultBlocked(const std::string& _name) { return "cannot place " + lowerCase(_name) + " here"; }
 	bool reservedSetting(const itemSetting& _s)
 	{
-		return _s.hidden && (_s.key == connections::settingKey || _s.key == footprint::rotationKey || _s.key == recipes::settingKey);
+		return _s.hidden && (_s.key == connections::settingKey || _s.key == subfloor::settingKey || _s.key == footprint::rotationKey ||
+			_s.key == recipes::settingKey);
 	}
 
 	//every tab: the menu's order first, then the others in the order the items name them
@@ -644,13 +645,18 @@ void contentEditor::drawItemForm(float _s)
 			t.layer = layer == 1 ? tileLayer::floor : layer == 2 ? tileLayer::wall : layer == 3 ? tileLayer::background : tileLayer::fixture;
 			t.wallEdge = t.layer == tileLayer::wall ? std::max(t.wallEdge, 0) : -1;
 			if (t.layer != tileLayer::floor)
-				t.frame = false;
+				t.frame = t.solid = false;
 		}
 		if (t.layer == tileLayer::floor)
 		{
 			label("Frame");
-			ImGui::Checkbox("##frame", &t.frame);
+			if (ImGui::Checkbox("##frame", &t.frame) && t.frame)
+				t.solid = false;
 			hint("open structure outside the hull: no air; takes cables, pipes, tubes and outside things");
+			label("Solid");
+			if (ImGui::Checkbox("##solid", &t.solid) && t.solid)
+				t.frame = false;
+			hint("a block filling the tile, as rock is (asteroids): no air, nothing built on it, not walked on");
 		}
 		if (t.layer == tileLayer::wall)
 		{
@@ -740,8 +746,29 @@ void contentEditor::drawItemForm(float _s)
 				piece.hidden = true;
 				t.settings.insert(t.settings.begin(), piece);
 			}
+			t.passable = passing::byDefault(t);   //a line piece lies along the deck: the player goes over it
 		}
 		hint("placed as Auto, straight, corner or T, like cables and pipes");
+		label("Under the floor");
+		bool under = subfloor::can(t);
+		if (ImGui::Checkbox("##underFloor", &under))
+		{
+			t.settings.erase(std::remove_if(t.settings.begin(), t.settings.end(), [](const itemSetting& _s) { return _s.key == subfloor::settingKey; }), t.settings.end());
+			if (under)
+			{
+				itemSetting setting = settings::toggle(subfloor::settingKey, "Under the floor", false);
+				setting.hidden = true;
+				t.settings.push_back(setting);
+			}
+		}
+		hint("it can run under a floor (cables, pipes, item tubes): out of the way, even under machines");
+		if (t.layer == tileLayer::wall || t.layer == tileLayer::fixture)
+		{
+			label("Passable");
+			ImGui::Checkbox("##passable", &t.passable);
+			hint(t.layer == tileLayer::wall ? "the player goes through it: a door (it still keeps heat and light in)" :
+				"the player goes over it (cables, pipes and tubes are; machines, lamps and risers aren't)");
+		}
 		label("Draw arms");
 		int arms = t.drawArms.empty() ? 0 : t.drawArms == "cross" ? 1 : t.drawArms == "cross_upright" ? 2 : 3;
 		if (pick("##arms", arms, { "as drawn", "cross (cut to the arms it links)", "cross, keeping an upright", "over another item's arms" }, wide))
@@ -963,11 +990,55 @@ void contentEditor::drawItemForm(float _s)
 		drawShipParts(_s);
 	if (section("Light: its light, its glow, steam or smoke", false))
 		drawLighting(_s);
+	if (section("Repair: what mending it takes", false))
+		drawRepair(_s);
 	if (section("Settings", false))
 		drawSettings(_s);
 	if (section("Recipes (what it makes)", false))
 		drawRecipes(_s);
 	openSections = -1;
+}
+
+void contentEditor::drawRepair(float _s)
+{
+	const float wide = 220.f * _s, narrow = 110.f * _s;
+	tileTypeInfo& t = item;
+	//solids only: repairs take them from storage
+	std::vector<const materialInfo*> solids;
+	std::vector<std::string> names;
+	for (const materialInfo* m : usableMaterials())
+		if (m->state == materialInfo::phase::solid)
+		{
+			solids.push_back(m);
+			names.push_back(m->name);
+		}
+	ImGui::TextDisabled("what mending it from broken takes, from storage on its station or ship (a part-damaged one takes its share)");
+	if (t.repairCost.empty())
+		ImGui::TextDisabled("nothing listed: it repairs free");
+	int removeAt = -1;
+	for (int i = 0; i < int(t.repairCost.size()); i++)
+	{
+		ImGui::PushID(i);
+		auto& [material, kg] = t.repairCost[size_t(i)];
+		int chosen = -1;
+		for (int m = 0; m < int(solids.size()); m++)
+			if (solids[size_t(m)]->key == material)
+				chosen = m;
+		label(i == 0 ? "Takes" : "");
+		if (pick("##repairMaterial", chosen, names, wide) && chosen >= 0)
+			material = solids[size_t(chosen)]->key;
+		ImGui::SameLine();
+		editNumber("##repairKg", kg, narrow, 1e-6);
+		hint("kg");
+		ImGui::SameLine();
+		if (ImGui::SmallButton("remove"))
+			removeAt = i;
+		ImGui::PopID();
+	}
+	if (removeAt >= 0)
+		t.repairCost.erase(t.repairCost.begin() + removeAt);
+	if (!solids.empty() && ImGui::SmallButton("add a material"))
+		t.repairCost.push_back({ findMaterial("iron") ? "iron" : solids.front()->key, 5.0 });
 }
 
 void contentEditor::drawLighting(float _s)

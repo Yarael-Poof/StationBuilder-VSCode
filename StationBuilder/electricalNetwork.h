@@ -197,6 +197,9 @@ struct electricalDevice
 	bool switchedOn = true;             //its "on" setting where it has one. off = disconnected on purpose
 	double thermostat = std::numeric_limits<double>::quiet_NaN();   //loads with a thermostat: its setting in C, else NaN
 	int turns = 0;                      //a machine's quarter turns (where its tiles are, for a big one's heat)
+	double condition = 1.0;             //1 - its damage: a damaged generator's rating is cut to this share of its own
+	//its rating as it is: a generator's own, cut by its damage (its heat cuts it again: generatorState::effectiveRating)
+	double ratedPower() const;
 	complexd current;                   //source: out of it. load: into it
 	complexd power;                     //source: delivered. load: taken
 };

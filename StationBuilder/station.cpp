@@ -227,7 +227,7 @@ void station::deleteAllLevels()
 	std::cout << this->debuginfoString << "cleared all levels" << std::endl;
 }
 
-void station::drawLayer(sf::RenderWindow& _win, float _whichStackLayer)
+void station::drawLayer(sf::RenderWindow& _win, float _whichStackLayer, const deckFigure* _figure)
 {
 	try {
 		isoLayerList.at(int(_whichStackLayer));
@@ -236,7 +236,7 @@ void station::drawLayer(sf::RenderWindow& _win, float _whichStackLayer)
 		std::cout << this->debugErrorString + std::string(__func__) << " attempted to draw a level that does not exist" << std::endl;
 		exit(EXIT_FAILURE);
 	}
-	isoLayerList[int(_whichStackLayer)].draw(_win);
+	isoLayerList[int(_whichStackLayer)].draw(_win, _figure);
 }
 
 int station::getLayerListSize()

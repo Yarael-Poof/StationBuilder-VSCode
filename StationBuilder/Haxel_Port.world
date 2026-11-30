@@ -1,2 +1,71 @@
-# The ships round Haxel_Port: where they are, how they move, and what they were told to do.
-# Their decks are saved in the folder each one names. Positions are in metres from the station, headings in radians.
+# The regions round Haxel_Port, and the bodies in them (ships, asteroids, derelicts): where they are, how
+# they move, and what they were told to do. Their decks are saved in the folder each one names. Positions are in
+# metres in their region, headings in radians. The first region is home, the station's.
+
+[[region]]
+name = "Home"
+kind = "home"
+seed = 0
+radius = 1000.0
+middle = [0.0, 0.0]
+sector = [0.0, 0.0]
+grid_corner = [-48.0520754717, -45.9252830189]
+
+[[region]]
+name = "Pale Drift"
+kind = "ice_field"
+seed = 14900514
+radius = 900.0
+middle = [0.0, 0.0]
+sector = [21.0727300882, -14.0595248369]
+grid_corner = [0.0, 0.0]
+generated = false   # charted, not visited: its bodies are made when a ship first arrives
+
+[[region]]
+name = "Tallow Drift"
+kind = "asteroid_field"
+seed = 3064765770
+radius = 1000.0
+middle = [0.0, 0.0]
+sector = [-55.0127340475, -57.4800547054]
+grid_corner = [0.0, 0.0]
+generated = false   # charted, not visited: its bodies are made when a ship first arrives
+
+[[region]]
+name = "Glasswater Reach"
+kind = "ice_field"
+seed = 2969482666
+radius = 900.0
+middle = [0.0, 0.0]
+sector = [4.71734696772, 60.2091706189]
+grid_corner = [0.0, 0.0]
+generated = false   # charted, not visited: its bodies are made when a ship first arrives
+
+[[region]]
+name = "Brask Field"
+kind = "asteroid_field"
+seed = 2088718878
+radius = 1000.0
+middle = [0.0, 0.0]
+sector = [12.6021252696, -29.886863326]
+grid_corner = [0.0, 0.0]
+generated = false   # charted, not visited: its bodies are made when a ship first arrives
+
+[[region]]
+name = "Orrin's Spill"
+kind = "asteroid_field"
+seed = 3802611126
+radius = 1000.0
+middle = [0.0, 0.0]
+sector = [-3.30403186827, 22.5106696374]
+grid_corner = [0.0, 0.0]
+generated = false   # charted, not visited: its bodies are made when a ship first arrives
+
+[player]
+vessel = "Haxel_Port"
+deck = 0
+position = [28.0, 25.0]
+facing = [0.707099974155, 0.707099974155]
+torch = false
+in_hand = 0
+slots = []

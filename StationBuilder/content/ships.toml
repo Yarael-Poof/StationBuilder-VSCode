@@ -87,6 +87,7 @@ mount = "outside"
 kg = 800
 blocked = "a docking collar goes outside: on a frame or a bare tile beside the hull, its ports facing a tube and a pipe"
 dock = { tile = [0, 0], face = "LR" }
+passable = true               # the player walks through it, from a dock into the ship
 thermal = { mass = 800 }
 ports = [
     { tile = [0, 0], side = "UL", carries = "items" },

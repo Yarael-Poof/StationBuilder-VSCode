@@ -38,6 +38,15 @@ namespace decks
 	//a new game's station: a gridSize x gridSize grid. the lowest deck's area a 24 x 18 rectangle with a walled 12 x 8 room
 	//in its middle; the deck above an octagon, ready to build on. the lowest deck is the one shown
 	void startingStation(station& _station);
+	//a new game's station as the game starts it: the starting station gone derelict. its floors and walls damaged in
+	//patches, some broken through (holes in the floor, a breach in the room's wall); a broken generator with damaged
+	//cables, lamps and a heater; a breached annex beside the room, with a door to it; the wreck of a room on the deck
+	//above; and a crate of salvaged iron to begin the repairs with (repair.h)
+	void derelictStation(station& _station);
+	//wears a deck as years adrift would: everything on it damaged between _least and _most, in patches over the deck;
+	//floors broken through, walls breached and things broken where it runs worst, more of them the higher _most is.
+	//docking points stay whole enough to dock at, and the floors near them whole, so there is a way in
+	void weather(isometricLevel& _level, double _least, double _most, int _seed);
 
 	//the deck view's guides: the edge of the deck's area, and the outline of the hull on the deck below (to build over it).
 	//with _wholeGrid, the grid outside the area too (while growing it). ImGui's background draw list: call between
@@ -45,7 +54,7 @@ namespace decks
 	void drawGuides(const sf::RenderWindow& _window, station& _station, bool _wholeGrid);
 }
 
-//the Decks panel (D): every deck from the top down, how big its area and its hull are, and a click to go to it; adding
+//the Decks panel (Shift+D): every deck from the top down, how big its area and its hull are, and a click to go to it; adding
 //a deck above or below the shown one (its area a shape you pick), taking an empty deck away; and the shown deck's area
 //changed by dragging over tiles (grow it, or shrink it: never under something built) or set to a shape
 class deckPanel

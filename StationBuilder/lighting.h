@@ -11,6 +11,7 @@ class isometricLevel;
 class electricalNetwork;
 class processingSystem;
 class tileObject;
+class terrainMesh;
 struct tileTypeInfo;
 struct ImFont;
 
@@ -39,6 +40,17 @@ struct ImFont;
 //glow blurred and added on top
 namespace lighting
 {
+	//a region's sun: light from far off, the same way everywhere, on what is out in the open on a body with terrain
+	//(rooms with open ground in them: the ground, and floors on it with no wall between them and it). strength 0: none
+	struct sunlight
+	{
+		float strength = 0.f;                     //0: none; 1: full sun
+		float azimuth = 235.f;                    //degrees clockwise from up the screen: the way to the sun (front left)
+		float elevation = 40.f;                   //degrees over the horizon
+		sf::Vector3f colour = sf::Vector3f(1.f, 0.93f, 0.82f);
+		bool on() const { return strength > 0.001f; }
+	};
+
 	struct settings
 	{
 		bool enabled = true;          //F9
@@ -52,15 +64,39 @@ namespace lighting
 		bool emergency = true;        //lamps whose power fails pulse red
 	};
 
+	//something that moves about a deck (the player): drawn among its sprites after the tile `after` (then the front walls
+	//of the tiles it is over again, in front of it), lit by its own normal map; and its torch, a light that shines one way
+	struct figure
+	{
+		const sf::Sprite* sprite = nullptr;
+		const sf::Texture* normals = nullptr;   //rgb: the way each pixel faces; alpha: its height above the floor, px
+		const sf::Texture* glow = nullptr;      //what of it glows (nullptr: nothing)
+		sf::Vector2i tile;                      //the tile it is on (its room)
+		sf::Vector2i after;
+		std::vector<sf::Vector2i> over;
+		//its torch, shining from a point over the floor (on the deck's own grid) along the floor, in a cone. off: reach 0
+		sf::Vector2f torchFloor;
+		float torchHeight = 0.f;                //px above the floor
+		sf::Vector2f torchWay;                  //on the screen (y down), unit
+		float torchReach = 0.f;                 //m
+		float torchHalfAngle = 0.5f;            //radians either side
+		sf::Vector3f torchColour = sf::Vector3f(1.f, 0.93f, 0.78f);
+	};
+
 	//one deck to draw: the deck on screen, or the deck level with it on a vessel docked beside it (moved onto its grid)
 	struct deck
 	{
 		isometricLevel* level = nullptr;
 		int levelIndex = 0;                         //its index in its station (the networks' level numbers)
 		sf::Transform moved;                        //from its own grid to the screen's (none for the deck on screen)
+		sf::Vector2i offset;                        //its tile + offset is the screen grid's tile (drawn row by row with it)
 		bool builtOnly = false;                     //only what is built, not its blank tiles (a vessel beside)
 		const electricalNetwork* power = nullptr;   //its vessel's networks: what drives its lights
 		const processingSystem* machines = nullptr;
+		std::vector<const figure*> figures;         //who is on it (the player)
+		const terrainMesh* ground = nullptr;        //its body's terrain as seen from it (terrainView.h), or nullptr. on a deck
+		                                            //with terrain, floors and open ground share a room where no wall is
+		                                            //between them (a lamp out on the ground lights the ground)
 	};
 
 	//the files the lighting looks for beside an item's art: "tiles/heater.png" -> "tiles/heater_normal.png", "_glow.png"
@@ -77,6 +113,8 @@ namespace lighting
 	{
 	public:
 		settings options;
+		//the sun of the region on screen (the game points it at the region's; the panel changes it), or nullptr
+		sunlight* sun = nullptr;
 
 		//shaders and render textures work here
 		bool available();
@@ -132,8 +170,11 @@ namespace lighting
 			std::vector<lightThing> lights;
 			std::vector<ventThing> vents;
 			std::vector<sf::Vector2i> cables;
+			bool generator = false;     //a generator on it, working or not (lamps there without power have had it fail)
+			bool joinsFloors = false;   //floors and open tiles joined (a deck with terrain)
+			std::vector<char> outdoor;  //by room: it has open tiles (out in the open: the sun reaches it)
 		};
-		deckScan& scanOf(isometricLevel& _level);
+		deckScan& scanOf(isometricLevel& _level, bool _joinFloors);
 		//the room a sprite on a tile is seen in: a front wall's face is seen from the tile beyond it
 		int roomOf(isometricLevel& _level, const deckScan& _scan, const tileObject& _object, sf::Vector2i _tile) const;
 
@@ -149,7 +190,13 @@ namespace lighting
 
 		bool loaded = false, failed = false;
 		sf::Shader roomPass, normalPass, glowPass, blackPass, lightPass, composite, glowSource, blur, adder;
+		sf::Shader flatPass;   //one colour (id) wherever it draws: the terrain's rooms, and its black in the glow
 		sf::RenderTexture normals, rooms, colours, glows, lightMap, scene, glowA, glowB;
+		//the normals, rooms and glow kept as drawn without who moves about (the player): copied into the three above each
+		//frame, with a patch round each one drawn again
+		sf::RenderTexture normalsKept, roomsKept, glowsKept;
+		sf::FloatRect keptArea;                 //the world they show: the screen when they were drawn, and a margin round it
+		std::uint64_t keptGeneration = 0;       //counts their drawings (the glow's is drawn again with them)
 		sf::Vector2u size;
 		sf::Texture levels;                     //256 x 1: each glowing thing's glow this frame (halved: up to 2)
 		std::vector<sf::Uint8> levelPixels;

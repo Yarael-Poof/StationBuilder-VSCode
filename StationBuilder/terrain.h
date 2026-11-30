@@ -1,0 +1,89 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+//the numbers terrain works with
+namespace terrainTuning
+{
+	const float stepPx = 20.f;      //a half step on screen: half a deck (a deck rises 40)
+	const int stepsPerDeck = 2;
+	const int maxRise = 3;          //a tile's top slopes up at most this many half steps from its lowest corner; more is a cliff
+}
+
+//the ground of a body (an asteroid, a planet's surface, a test patch), on the body's own grid: its shape and what it is
+//made of. heights count half steps (half a deck, 20 px on screen) up from the floor of the body's deck 0.
+// - the surface: a height at every tile corner, shared by the tiles meeting there, so slopes run on unbroken. a tile's
+//   rock fills its column up to its lowest corner, and its top slopes from there up to its corners, at most maxRise
+//   half steps (a corner higher than that is the top of a cliff: the tile stops at maxRise, and a rock face drops there)
+// - what it is made of: a cell for each half step of each tile's column, holding a ground (content: [ground.<key>]) or
+//   nothing (a cave, or the air above the surface). a column's cells are filled up to the top of its top as drawn
+//tiles are numbered from 1, as the decks' are: tile x,y has the corners x-1,y-1 (its top on screen), x,y-1 (right),
+//x,y (bottom) and x-1,y (left)
+class terrain
+{
+public:
+	//_width x _depth tiles, _height half steps high: flat, empty
+	void create(int _width, int _depth, int _height);
+	bool empty() const { return w == 0 || d == 0; }
+	int width() const { return w; }
+	int depth() const { return d; }
+	int height() const { return h; }
+	bool inside(int _x, int _y) const { return _x >= 1 && _y >= 1 && _x <= w && _y <= d; }
+
+	//---- the surface ----
+	int corner(int _i, int _j) const;
+	void setCorner(int _i, int _j, int _height);
+	//a tile's corners: top, right, bottom, left on screen. outside the terrain: all 0
+	std::array<int, 4> cornersOf(int _x, int _y) const;
+	//the top of its rock column (its lowest corner)
+	int baseOf(int _x, int _y) const;
+	//its top as drawn: each corner at most maxRise half steps over its lowest
+	std::array<int, 4> topOf(int _x, int _y) const;
+
+	//---- what it is made of ----
+	//a cell's ground, by its number in the palette (0: nothing)
+	std::uint8_t cell(int _x, int _y, int _z) const;
+	void setCell(int _x, int _y, int _z, std::uint8_t _ground);
+	//the number a ground has in this terrain's palette (adding it if it isn't there yet). at most 255
+	std::uint8_t groundNumber(const std::string& _key);
+	//a palette number's ground: "" for 0 or one not in it
+	const std::string& groundKey(std::uint8_t _number) const;
+	const std::vector<std::string>& palette() const { return grounds; }
+	//the highest cell with something in it, + 1 (0: nothing in the column)
+	int columnTop(int _x, int _y) const;
+	//anything in the column within half steps _from.._to - 1
+	bool solidWithin(int _x, int _y, int _from, int _to) const;
+	//anything in it at all
+	bool hasGround(int _x, int _y) const { return columnTop(_x, _y) > 0; }
+	//(making it) fills a tile's column with a ground up to its top as drawn (topOf), from _from up
+	void fillColumn(int _x, int _y, std::uint8_t _ground, int _from = 0);
+
+	//goes up whenever the shape or the cells change (what is drawn of it is made again)
+	std::uint64_t revision() const { return rev; }
+	void changed() { rev++; }
+
+	//its file: the size, the palette (ground keys), the corners and the cells (each column's runs). false, and why, if it
+	//can't be written or read
+	bool save(const std::string& _file, std::string& _error) const;
+	bool load(const std::string& _file, std::string& _error);
+	//two terrains the same (the tests)
+	bool sameAs(const terrain& _other) const;
+
+private:
+	int w = 0, d = 0, h = 0;
+	std::vector<std::int16_t> corners;   //(w + 1) x (d + 1), by rows
+	std::vector<std::uint8_t> cells;     //w x d columns of h, column by column (x along each row, rows by y)
+	std::vector<std::string> grounds = { "" };
+	std::uint64_t rev = 1;
+	size_t cellIndex(int _x, int _y, int _z) const { return (size_t(_y - 1) * size_t(w) + size_t(_x - 1)) * size_t(h) + size_t(_z); }
+};
+
+//terrain made for a purpose
+namespace terrainMaker
+{
+	//a test patch, _size tiles square: rolling hills of rock under a skin of regolith, seams of iron rock, a ridge that
+	//breaks into a cliff, a hollow, and a cave running in under a hill from the cliff's foot. the same seed, the same patch
+	void testPatch(terrain& _ground, int _size, std::uint32_t _seed);
+}

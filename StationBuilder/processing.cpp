@@ -24,6 +24,7 @@ const char* machineStatusName(machineStatus _status)
 	case machineStatus::noPower: return "no power";
 	case machineStatus::lowPower: return "low power";
 	case machineStatus::working: return "working";
+	case machineStatus::broken: return "broken";
 	}
 	return "?";
 }
@@ -37,6 +38,7 @@ sf::Color machineStatusColour(machineStatus _status)
 	case machineStatus::starting:
 	case machineStatus::outputFull: return sf::Color(255, 190, 50);
 	case machineStatus::noPower:
+	case machineStatus::broken:
 	case machineStatus::tooHot: return sf::Color(255, 90, 90);
 	case machineStatus::waiting: return sf::Color(150, 175, 215);
 	default: return sf::Color(150, 150, 150);
@@ -234,7 +236,9 @@ void processingSystem::run(processorState& _state, double _dt)
 	const bool switchedOff = findSetting(type, "on") && machine.getSetting("on") == 0.0;
 	std::string missing = recipe ? recipes::missingInput(machine, *recipe) : "";
 	std::string full = recipe ? recipes::fullOutput(machine, *recipe) : "";
-	if (switchedOff)
+	if (machine.broken())
+		_state.status = machineStatus::broken;
+	else if (switchedOff)
 		_state.status = machineStatus::off;
 	else if (!recipe)
 		_state.status = machineStatus::noRecipe;
@@ -250,7 +254,8 @@ void processingSystem::run(processorState& _state, double _dt)
 		_state.status = machineStatus::noPower;
 	else
 	{
-		_state.speed = _state.powerFraction;
+		//a damaged machine works slower
+		_state.speed = _state.powerFraction * machine.condition();
 		_state.status = _state.speed >= processingTuning::fullPower ? machineStatus::working : machineStatus::lowPower;
 	}
 	if (_state.status == machineStatus::waiting)
@@ -318,8 +323,12 @@ std::string processingSystem::describe(const processorState& _state)
 			_state.machine && _state.machine->type ? _state.machine->type->maxTemperature : 0.0);
 		return text;
 	case machineStatus::lowPower:
-		snprintf(text, sizeof(text), "Low power: working at %.0f%%", _state.speed * 100.0);
+		if (_state.machine && _state.machine->damage() > 0.0 && _state.powerFraction >= processingTuning::fullPower)
+			snprintf(text, sizeof(text), "Damaged: working at %.0f%%", _state.speed * 100.0);
+		else
+			snprintf(text, sizeof(text), "Low power: working at %.0f%%", _state.speed * 100.0);
 		return text;
+	case machineStatus::broken: return "Broken: it needs repairing (the repair tool, F)";
 	case machineStatus::off: return "Switched off";
 	case machineStatus::noRecipe: return "Nothing to make";
 	case machineStatus::starting: return "Starting";

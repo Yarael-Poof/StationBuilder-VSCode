@@ -301,6 +301,9 @@ struct tileTypeInfo
 	//a frame (content: frame = true, a floor): open structure, outside the hull. it holds no air, and takes what can be
 	//out in the open: cables, pipes, item tubes, risers, pumps, and anything mounted outside
 	bool frame = false;
+	//solid (content: solid = true, a floor): a block of rock (or ice...) filling the tile, what asteroids are made of. no
+	//air, not hull, nothing built on it, not walked on
+	bool solid = false;
 	double kg = -1.0;                       //its own mass (content: kg); below 0: a default for its layer (shipTuning)
 	engineProperties engine = {};           //a ship's main engine
 	thrusterProperties thrusters = {};      //manoeuvring thrusters
@@ -309,8 +312,13 @@ struct tileTypeInfo
 	bool helm = false;                      //a flight console: a ship takes orders only with one that has power
 	lightProperties light = {};             //the light it gives, and what of its art glows (lighting.h)
 	emitProperties emits = {};              //steam or smoke it gives off
+	//what mending it from broken takes (content: repair = { iron = 10 }): kg of each solid, taken from storage on its
+	//vessel as the repair goes (a part-damaged one takes its share). empty: it repairs free (repair.h)
+	std::vector<std::pair<std::string, double>> repairCost;
+	//the player can move through it (content: passable; a door is a wall that is). see passing:: for the default
+	bool passable = false;
 
-	std::string art;            //image file, relative to the game folder (where tiles/ is)
+	std::string art;           //image file, relative to the game folder (where tiles/ is)
 	//how the art shows its links (see lineArt.h): "" as it is; "cross": four-way art cut down to the arms it links
 	//on; "cross_upright": the same, keeping a riser's upright; or another item's key: the art drawn over that
 	//item's arms (a pump on its pipe stubs)
@@ -377,6 +385,35 @@ namespace connections
 	int rotations(shape _shape);
 }
 
+//runs under the floor (content: under_floor = true): a cable, pipe or item tube can be placed under a floored tile's
+//floor (its hidden "u" setting 1). there it is on its tile's networks just as one on the floor is (the two join), but
+//takes no room on the floor: it can pass beneath a big machine. it still counts in the tile's one cable, one pipe, one
+//tube. hidden in the deck view; the subfloor view (U) shows it, with what is above faint
+namespace subfloor
+{
+	const char* const settingKey = "u";
+	//the item can run under the floor
+	bool can(const tileTypeInfo& _type);
+	//a placed object is under its tile's floor
+	bool under(const tileObject& _object);
+	//settings text (as placed or saved) that puts it under the floor ("u=1")
+	bool inSettings(const std::string& _settings);
+	//the subfloor view is on: the deck's runs under the floor drawn, everything above them faint (tile.cpp), building
+	//puts runs under the floor, and the bulldozer takes them up
+	extern bool shown;
+}
+
+//the player moving about a deck (player.h): walls and fixtures stop it, unless they are passable (content: passable =
+//true). a door is a wall that is. what lies flat along the deck (cables, pipes, item tubes) is by default; risers,
+//machines, lamps and everything else aren't. something broken (a breached wall) or under the floor doesn't stop it
+namespace passing
+{
+	//passable unless the content says: a fixture that is a line piece, and not a riser
+	bool byDefault(const tileTypeInfo& _type);
+	//a placed wall or fixture that stops the player (a part of a big machine: as the machine)
+	bool stops(const tileObject& _object);
+}
+
 //items placed as one menu entry that R turns: the walls (which edge) and the pumps (which way they push). keys run
 //clockwise from the upper left side: UL, UR, LR, LL. the first key is the one shown in the build menu.
 //declared in the content files as [turns.<name>]
@@ -416,6 +453,51 @@ const std::deque<materialInfo>& materialCatalogue();
 //the material with this key, or nullptr
 const materialInfo* findMaterial(const std::string& _key);
 
+//a derelict a region of some kind may hold (content: [[region.<key>.derelict]]): one of the layouts in derelicts/ (a
+//blueprint file there, by its name), placed with some chance, damaged, its containers holding some salvage
+struct derelictRule
+{
+	std::string layout;
+	double chance = 1.0;
+	int countMin = 1, countMax = 1;
+	double damageMin = 0.3, damageMax = 0.8;
+	//kg of each solid in each of its containers: somewhere from the first to the second
+	std::vector<std::pair<std::string, std::pair<double, double>>> loot;
+};
+//a kind of region (content: [region.<key>]): what a new region of it holds. a new game's regions are of these kinds, and
+//each is made from its kind and its seed when a ship first arrives (world.h)
+struct regionKindInfo
+{
+	std::string key;
+	std::string name;                       //"Asteroid field"
+	std::string origin;                     //where it was defined, for messages
+	double weight = 1.0;                    //how often new regions are of this kind, against the others
+	double radius = 1000.0;                 //m
+	std::vector<std::string> names;         //names for regions of it (else "<name> 2"...)
+	int asteroidsMin = 0, asteroidsMax = 0;
+	int acrossMin = 6, acrossMax = 12;      //tiles across an asteroid
+	std::vector<std::pair<std::string, double>> rocks;   //what its asteroids are made of: rock items and their shares
+	std::vector<derelictRule> derelicts;
+};
+//every kind of region in the content files
+const std::vector<regionKindInfo>& regionKindCatalogue();
+const regionKindInfo* findRegionKind(const std::string& _key);
+
+//a ground (content: [ground.<key>]): what terrain is made of (terrain.h): asteroids' rock, a planet's dust and stone.
+//each half step of a tile's column of terrain is one of these, or nothing
+struct groundInfo
+{
+	std::string key;
+	std::string name;
+	std::string origin;                         //where it was defined, for messages
+	sf::Color top = sf::Color(140, 124, 104);   //its surface
+	sf::Color face = sf::Color(112, 98, 84);    //its rock where the ground drops (in bands: the strata)
+	double kg = 10000.0;                        //a cell of it: a tile across (2 m x 2 m), half a deck deep
+};
+//every ground in the content files
+const std::vector<groundInfo>& groundCatalogue();
+const groundInfo* findGround(const std::string& _key);
+
 //goes up every time the content files are (re)loaded. a definition changes in place on a reload, so the networks
 //compare this as well as the station's revision to know their impedances, volumes... may have changed
 std::uint64_t catalogueGeneration();
@@ -425,6 +507,8 @@ namespace catalogueStore
 {
 	std::deque<tileTypeInfo>& types();
 	std::deque<materialInfo>& materials();
+	std::vector<regionKindInfo>& regionKinds();
+	std::vector<groundInfo>& grounds();
 	std::vector<rotationFamily>& turns();
 	std::vector<kindFamily>& kinds();
 	std::uint64_t& generation();

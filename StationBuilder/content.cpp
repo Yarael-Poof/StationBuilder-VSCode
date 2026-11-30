@@ -189,6 +189,36 @@ namespace
 			return values;
 		}
 
+		//a range, [low, high], or one number for both, within _min.._max: left as it was if the field is left out. false (and
+		//an error) if it is there but isn't one
+		bool range(const std::string& _field, double& _low, double& _high, double _min, double _max)
+		{
+			const toml::node* node = get(_field);
+			if (!node)
+				return true;
+			double low = 0.0, high = 0.0;
+			if (node->is_number())
+				low = high = node->value<double>().value_or(0.0);
+			else if (node->is_array() && node->as_array()->size() == 2 && (*node->as_array())[0].is_number() && (*node->as_array())[1].is_number())
+			{
+				low = (*node->as_array())[0].value<double>().value_or(0.0);
+				high = (*node->as_array())[1].value<double>().value_or(0.0);
+			}
+			else
+			{
+				fieldError(_field, "must be [low, high], or one number");
+				return false;
+			}
+			if (!std::isfinite(low) || !std::isfinite(high) || low < _min || high > _max || low > high)
+			{
+				fieldError(_field, "must be [low, high] with " + shortNumber(_min) + " <= low <= high <= " + shortNumber(_max));
+				return false;
+			}
+			_low = low;
+			_high = high;
+			return true;
+		}
+
 		//warns about every field that wasn't asked for: a typo, or something this version doesn't know
 		void finish()
 		{
@@ -381,6 +411,8 @@ namespace
 				q.fieldError("key", "lower case letters, digits and _ only (it goes in save files)");
 			if (s.key == connections::settingKey)
 				q.fieldError("key", "\"c\" is kept for a piece's shape (use shape = true)");
+			if (s.key == subfloor::settingKey)
+				q.fieldError("key", "\"u\" is kept for running under the floor (use under_floor = true)");
 			for (const itemSetting& other : _settings)
 			{
 				if (!s.key.empty() && other.key == s.key)
@@ -663,6 +695,11 @@ namespace
 		_type.frame = r.flag("frame", false);
 		if (_type.frame && _type.layer != tileLayer::floor)
 			r.fieldError("frame", "only a floor can be a frame (layer = \"floor\")");
+		_type.solid = r.flag("solid", false);
+		if (_type.solid && _type.layer != tileLayer::floor)
+			r.fieldError("solid", "only a floor can be solid (layer = \"floor\"): a block filling its tile, as rock is");
+		else if (_type.solid && _type.frame)
+			r.fieldError("solid", "a floor is a frame or solid, not both");
 		//kg: its own mass, for a ship's mass (left out: a default for its layer)
 		if (r.has("kg"))
 			_type.kg = r.number("kg", 0.0, false, 0.0, unlimited);
@@ -696,6 +733,13 @@ namespace
 			itemSetting shape = settings::number(connections::settingKey, "Connects on", connections::all, 0.0, 15.0, 1.0, "");
 			shape.hidden = true;
 			_type.settings.push_back(shape);
+		}
+		//under_floor = true: it can run under the floor (its hidden "u" setting)
+		if (r.flag("under_floor", false))
+		{
+			itemSetting under = settings::toggle(subfloor::settingKey, "Under the floor", false);
+			under.hidden = true;
+			_type.settings.push_back(under);
 		}
 
 		if (const toml::table* t = r.subTable("electrical"))
@@ -817,6 +861,32 @@ namespace
 			l.glow = q.number("glow", 0.8, false, 0.0, 1.0);
 			q.finish();
 		}
+		//repair = { iron = 10 }: kg of solids a full repair takes (from storage on its vessel); none: it repairs free
+		if (const toml::table* t = r.subTable("repair"))
+		{
+			//in the order the file gives them (a TOML table keeps its keys sorted)
+			std::vector<std::pair<std::string, const toml::node*>> entries;
+			for (auto&& [materialKey, value] : *t)
+				entries.push_back({ std::string(materialKey.str()), &value });
+			std::stable_sort(entries.begin(), entries.end(), [](const auto& _a, const auto& _b) {
+				const toml::source_position a = _a.second->source().begin, b = _b.second->source().begin;
+				return a.line != b.line ? a.line < b.line : a.column < b.column;
+			});
+			for (const auto& [key, node] : entries)
+			{
+				const materialInfo* material = findMaterial(key);
+				const double kg = node->value<double>().value_or(0.0);
+				//(a material that won't do is only a warning: the item still loads, repairing without it)
+				if (!material || material->removed)
+					r.warn("repair: \"" + key + "\" isn't a material: left out");
+				else if (material->state != materialInfo::phase::solid)
+					r.warn("repair: \"" + key + "\" isn't a solid (repairs take solids from storage): left out");
+				else if (!node->is_number() || !std::isfinite(kg) || kg <= 0.0)
+					r.fieldError("repair." + key, "must be a number above 0 (kg for a full repair)");
+				else
+					_type.repairCost.push_back({ key, kg });
+			}
+		}
 		//emits = { kind, at, follows, rate }: steam or smoke it gives off
 		if (const toml::table* t = r.subTable("emits"))
 		{
@@ -862,6 +932,11 @@ namespace
 		}
 		readMachine(r, _table, _type);
 		checkRecipes(r, _type);
+		//passable: the player moves through it (a door is a wall that is). by default only what lies along the deck is
+		//(read last: the default depends on whether it is a line piece, and a riser)
+		_type.passable = r.flag("passable", passing::byDefault(_type));
+		if (r.has("passable") && _type.layer != tileLayer::wall && _type.layer != tileLayer::fixture)
+			r.warn("passable: only walls and fixtures can stop the player (floors are walked on): ignored");
 		//engines and thrusters burn a liquid that comes in through a liquid port; electric ones (no fuel) run on power
 		for (const auto& [field, fuel, used] : { std::tuple<std::string, std::string, bool>("engine", _type.engine.fuel, _type.engine.isEngine()),
 			std::tuple<std::string, std::string, bool>("thrusters", _type.thrusters.fuel, _type.thrusters.isThruster()) })
@@ -918,6 +993,15 @@ namespace
 		};
 		if (_type.light.gives)
 			checkDriver("light.follows", _type.light.follows);
+		//only runs go under the floor: cables, plain pipes and item tubes (not risers, which go through the deck)
+		if (subfloor::can(_type))
+		{
+			const fluidProperties& f = _type.fluid;
+			const bool pipe = f.carriesLiquid && !f.pump && !f.tank && f.exchange == 0.0 && f.radiatingArea == 0.0;
+			const bool run = (_type.electrical.conductor || pipe || _type.items.tube) && !_type.electrical.vertical && !f.vertical && !_type.items.vertical;
+			if (!run || _type.layer != tileLayer::fixture || footprint::isMultiTile(_type))
+				r.error("under_floor: only cables, pipes and item tubes run under the floor (not risers or machines)");
+		}
 		if (_type.emits.emits())
 			checkDriver("emits.follows", _type.emits.follows);
 		if (_type.outside)
@@ -1123,7 +1207,7 @@ namespace content
 		}
 
 		//find every entry; the sections a file can have
-		std::vector<found> items, materials, turns, kinds;
+		std::vector<found> items, materials, turns, kinds, regions, grounds;
 		std::vector<std::string> tabs;
 		struct aliasText { std::string key, text, where; };
 		std::vector<aliasText> aliasTexts;
@@ -1161,10 +1245,10 @@ namespace content
 					continue;
 				}
 				std::vector<found>* into = section == "item" ? &items : section == "material" ? &materials :
-					section == "turns" ? &turns : section == "kinds" ? &kinds : nullptr;
+					section == "turns" ? &turns : section == "kinds" ? &kinds : section == "region" ? &regions : section == "ground" ? &grounds : nullptr;
 				if (!into || !sectionNode.is_table())
 				{
-					result.messages.push_back({ false, at + " [" + section + "]", "not a section this game knows (item, material, turns, kinds, menu, aliases), ignored" });
+					result.messages.push_back({ false, at + " [" + section + "]", "not a section this game knows (item, material, ground, region, turns, kinds, menu, aliases), ignored" });
 					continue;
 				}
 				for (auto&& [entryKey, entryNode] : *sectionNode.as_table())
@@ -1184,7 +1268,7 @@ namespace content
 				}
 			}
 		}
-		for (std::vector<found>* list : { &items, &materials, &turns, &kinds })
+		for (std::vector<found>* list : { &items, &materials, &turns, &kinds, &regions, &grounds })
 			std::sort(list->begin(), list->end(), lessByPlace);
 
 		//materials first: items name them (a tank's liquid). a key defined twice: the first one counts
@@ -1407,12 +1491,168 @@ namespace content
 		catalogueStore::aliases() = newAliases;
 		result.families = int(newTurns.size() + newKinds.size());
 
+		//grounds: what terrain is made of
+		std::vector<groundInfo> newGrounds;
+		for (const found& entry : grounds)
+		{
+			if (std::any_of(newGrounds.begin(), newGrounds.end(), [&](const groundInfo& _g) { return _g.key == entry.key; }))
+			{
+				result.messages.push_back({ true, entry.where, "ground \"" + entry.key + "\" is defined twice (this one is ignored)" });
+				continue;
+			}
+			fieldReader r(*entry.table, entry.where, "", result.messages);
+			groundInfo ground;
+			ground.key = entry.key;
+			ground.origin = entry.where;
+			ground.name = r.text("name", entry.key);
+			//"#rrggbb"
+			auto colourField = [&](const std::string& _field, sf::Color _fallback, bool* _given = nullptr) {
+				const std::string text = r.text(_field, "");
+				if (_given)
+					*_given = !text.empty();
+				if (text.empty())
+					return _fallback;
+				unsigned rgb = 0;
+				if (text.size() != 7 || text[0] != '#' || std::sscanf(text.c_str() + 1, "%6x", &rgb) != 1)
+				{
+					r.fieldError(_field, "must be a colour, \"#rrggbb\"");
+					return _fallback;
+				}
+				return sf::Color(sf::Uint8((rgb >> 16) & 0xff), sf::Uint8((rgb >> 8) & 0xff), sf::Uint8(rgb & 0xff));
+			};
+			ground.top = colourField("top", ground.top);
+			bool faceGiven = false;
+			ground.face = colourField("face", ground.face, &faceGiven);
+			if (!faceGiven)
+				ground.face = sf::Color(sf::Uint8(ground.top.r * 4 / 5), sf::Uint8(ground.top.g * 4 / 5), sf::Uint8(ground.top.b * 4 / 5));
+			ground.kg = r.number("kg", ground.kg, false, 0.0, unlimited, true);
+			r.finish();
+			newGrounds.push_back(ground);
+		}
+		catalogueStore::grounds() = newGrounds;
+		result.grounds = int(newGrounds.size());
+
+		//kinds of region: what new regions hold (their rocks name items, their loot materials: so after those)
+		std::vector<regionKindInfo> newRegions;
+		for (const found& entry : regions)
+		{
+			if (std::any_of(newRegions.begin(), newRegions.end(), [&](const regionKindInfo& _k) { return _k.key == entry.key; }))
+			{
+				result.messages.push_back({ true, entry.where, "region \"" + entry.key + "\" is defined twice (this one is ignored)" });
+				continue;
+			}
+			fieldReader r(*entry.table, entry.where, "", result.messages);
+			regionKindInfo kind;
+			kind.key = entry.key;
+			kind.origin = entry.where;
+			kind.name = r.text("name", entry.key);
+			kind.weight = r.number("weight", 1.0, false, 0.0);
+			kind.radius = r.number("radius_m", 1000.0, false, 200.0, 20000.0);
+			kind.names = r.textList("names", false);
+			//asteroids = { count = [low, high], across = [low, high] }
+			if (const toml::table* t = r.subTable("asteroids"))
+			{
+				fieldReader q(*t, entry.where, "asteroids.", result.messages);
+				double low = 0.0, high = 0.0;
+				if (q.range("count", low, high, 0.0, 60.0))
+				{
+					kind.asteroidsMin = int(low);
+					kind.asteroidsMax = int(high);
+				}
+				low = 6.0;
+				high = 12.0;
+				if (q.range("across", low, high, 2.0, 40.0))
+				{
+					kind.acrossMin = int(low);
+					kind.acrossMax = int(high);
+				}
+				q.finish();
+			}
+			//rocks = { rock = 70, ironRock = 22 }: the solid items asteroids are made of, and their shares
+			if (const toml::table* t = r.subTable("rocks"))
+			{
+				for (auto&& [rockKey, share] : *t)
+				{
+					const std::string key(rockKey.str());
+					const tileTypeInfo* type = findTileType(key);
+					if (!type || type->removed || !type->solid)
+						r.fieldError("rocks." + key, "\"" + key + "\" isn't a solid item (a floor with solid = true, as rock is): left out");
+					else if (!share.is_number() || share.value<double>().value_or(0.0) <= 0.0)
+						r.fieldError("rocks." + key, "must be a number above 0 (its share)");
+					else
+						kind.rocks.push_back({ key, share.value<double>().value_or(1.0) });
+				}
+			}
+			if (kind.asteroidsMax > 0 && kind.rocks.empty())
+			{
+				const tileTypeInfo* rock = findTileType("rock");
+				if (rock && rock->solid && !rock->removed)
+					kind.rocks.push_back({ "rock", 1.0 });
+				else
+					r.error("asteroids: it has some, but no rocks to make them of (rocks = { rock = 1 })");
+			}
+			//[[region.<key>.derelict]]: layouts from derelicts/, damaged, with salvage in their containers
+			if (const toml::array* list = r.list("derelict"))
+			{
+				for (const toml::node& node : *list)
+				{
+					const toml::table* t = node.as_table();
+					if (!t)
+					{
+						r.fieldError("derelict", "each one must be a table: [[region." + entry.key + ".derelict]]");
+						continue;
+					}
+					fieldReader q(*t, entry.where, "derelict.", result.messages);
+					derelictRule rule;
+					rule.layout = q.text("layout", "", true);
+					rule.chance = q.number("chance", 1.0, false, 0.0, 1.0);
+					double low = 1.0, high = 1.0;
+					if (q.range("count", low, high, 0.0, 10.0))
+					{
+						rule.countMin = int(low);
+						rule.countMax = int(high);
+					}
+					q.range("damage", rule.damageMin, rule.damageMax, 0.0, 1.0);
+					if (const toml::table* loot = q.subTable("loot"))
+					{
+						fieldReader l(*loot, entry.where, "derelict.loot.", result.messages);
+						for (auto&& [lootKey, value] : *loot)
+						{
+							const std::string key(lootKey.str());
+							const materialInfo* m = findMaterial(key);
+							double kgLow = 0.0, kgHigh = 0.0;
+							if (!m || m->removed || m->state != materialInfo::phase::solid)
+							{
+								l.has(key);
+								l.fieldError(key, "\"" + key + "\" isn't a solid material (containers hold solids): left out");
+							}
+							else if (l.range(key, kgLow, kgHigh, 0.0, 1e7))
+								rule.loot.push_back({ key, { kgLow, kgHigh } });
+						}
+					}
+					q.finish();
+					//its layout: a blueprint file in derelicts/, beside the content folder (checked when that folder is there: a
+					//content folder on its own, copied somewhere, is read without it)
+					std::error_code missing;
+					const fs::path layouts = folder.parent_path() / "derelicts";
+					if (!rule.layout.empty() && fs::is_directory(layouts, missing) && !fs::exists(layouts / (rule.layout + ".toml"), missing))
+						q.fieldError("layout", "there is no derelicts/" + rule.layout + ".toml (a blueprint file): left out");
+					else if (!rule.layout.empty())
+						kind.derelicts.push_back(rule);
+				}
+			}
+			r.finish();
+			newRegions.push_back(kind);
+		}
+		catalogueStore::regionKinds() = newRegions;
+		result.regions = int(newRegions.size());
+
 		catalogueStore::generation()++;
 		current = result;
 		for (const message& m : current.messages)
 			std::cout << (m.error ? "[CONTENT ERROR] " : "[CONTENT] ") << m.where << ": " << m.text << "\n";
 		std::cout << "[CONTENT] " << current.files.size() << " files: " << current.items << " items, " << current.materials << " materials, "
-			<< current.families << " families, " << current.errors() << " errors, " << current.warnings() << " warnings\n";
+			<< current.grounds << " grounds, " << current.regions << " kinds of region, " << current.families << " families, " << current.errors() << " errors, " << current.warnings() << " warnings\n";
 		return current;
 	}
 }

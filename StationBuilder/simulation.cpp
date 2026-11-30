@@ -10,6 +10,7 @@ void simulationManager::addSystem(simulationSystem* _system)
 void simulationManager::removeSystem(simulationSystem* _system)
 {
 	systems.erase(std::remove(systems.begin(), systems.end(), _system), systems.end());
+	removedThisTick = true;
 }
 
 int simulationManager::update(double _realFrameSeconds)
@@ -46,8 +47,16 @@ void simulationManager::step()
 
 void simulationManager::runTick()
 {
-	for (simulationSystem* system : systems)
+	//the systems as the tick starts: one added during it (a region waking up as a ship arrives) starts next tick, and one
+	//taken off during it (a region frozen) isn't ticked again
+	const std::vector<simulationSystem*> now = systems;
+	removedThisTick = false;
+	for (simulationSystem* system : now)
+	{
+		if (removedThisTick && std::find(systems.begin(), systems.end(), system) == systems.end())
+			continue;
 		system->tick(tickLength);
+	}
 	tickCount++;
 }
 

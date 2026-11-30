@@ -18,9 +18,17 @@ bases, plus a fleet of spacecraft, and build all of them in the same tile editor
 
 - Floors, walls, cables, pipes, item tubes and machines, placed tile by tile. Cables and pipes join their neighbours
   on their own, or can be given a fixed shape.
+- Cables, pipes and item tubes can also run under the floor (the subfloor view, U), out of the way and under
+  machines. They join the runs on the deck above them.
 - Machines can cover several tiles and turn with R. Their ports (power, liquid, items; in, out or any) show on the
   placement preview.
 - Click a tile to open its panel: live readings, settings (switches, voltages, thermostats, recipes) and controls.
+- A player walks the decks: a cylinder for now, with an inventory of 32 slots and a hotbar of 5 (10 kg a slot), and a
+  torch that lights a little of the way ahead. Walls and machines stop it; doors and breaches let it through. It takes
+  solids from crates, and puts them back, by hand.
+- A new game starts on a derelict station: rust, holes, breaches and a broken generator. Damaged things work worse and
+  broken ones stop; the repair tool mends them over time with materials from storage. No item needs damage art: a
+  shader draws the wear over its own sprite.
 
 ### Electrical simulation
 
@@ -96,13 +104,18 @@ bases, plus a fleet of spacecraft, and build all of them in the same tile editor
 | Right mouse drag, mouse wheel | Move and zoom the view |
 | Left click | Place, bulldoze, or select a tile, depending on the mode |
 | Buttons on the left | Build mode, bulldoze, views, copy, blueprints, decks, exterior, save and load |
-| Space, 1, 2, 3 | Pause, and run at 1x, 2x or 4x speed |
+| W, A, S, D | Walk the player (up, left, down, right on the screen); the camera follows |
+| H, Tab, 1-5 | The player's torch; its inventory; the hotbar slot in hand |
+| Space, F1, F2, F3 | Pause, and run at 1x, 2x or 4x speed |
 | Page Up, Page Down | The deck above or below |
 | R, Shift+R | Turn what you are placing; change a cable's or pipe's shape |
 | Delete | Bulldoze mode |
+| F | Repair tool: click or drag to mark damaged things for repair; Shift+drag calls repairs off |
+| U | Subfloor view: cables, pipes and tubes under the floor, built and bulldozed there |
 | P, T, L, I | Power, heat, liquid and logistics views |
-| O, D | Exterior view; Decks panel |
-| N | Nav map: the station and ships from above. Right click sends the picked ship there |
+| O, Shift+D | Exterior view; Decks panel |
+| N | Nav map: the region from above (the station, ships, asteroids). Right click sends the picked ship there; Park here puts it on the region grid |
+| M | Sector map: the regions (asteroid fields, ice fields, old relays: made from `content/regions.toml` when a ship first arrives); send a ship to another one (Travel here), or jump it there for testing |
 | W, S, A, D, Q, E | On the nav map, fly a ship in manual: thrust, back, turn, slide |
 | C, Ctrl+C, Ctrl+V, B | Copy tool, copy, paste, Blueprints menu |
 | Esc | Step back out of the current tool |

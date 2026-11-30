@@ -94,6 +94,17 @@ public:
 	//what a newly placed one holds
 	std::vector<heldMaterial> defaultContents() const;
 	tileLayer layer = tileLayer::none;
+
+	//how damaged it is: 0 as new, 1 broken. a damaged thing works worse (a generator gives less, a cable loses more, a
+	//machine works slower, a wall lets more heat through); a broken one does nothing and drops out of every network (a
+	//broken floor or wall is a hole). a part's is its machine's. saved with its settings ("damage=0.6"); copies and
+	//blueprints leave it out. drawn with the damage look (damageLook.h). change it through isometricLevel::setDamage,
+	//which tells the simulations
+	double damage() const { return owner ? owner->wear : wear; }
+	bool broken() const { return damage() >= 1.0; }
+	//1 - damage: what share of its performance it keeps
+	double condition() const { return 1.0 - damage(); }
+	void setDamage(double _damage);
 	//for walls only: which edge of the tile the wall stands on.
 	//0 = UL, 1 = UR, 2 = LL, 3 = LR (same direction convention as isometricLevel.h)
 	int wallEdge = -1;
@@ -102,6 +113,7 @@ protected:
 	std::vector<double> settingValues;   //one per type->settings entry, in the same order
 	std::vector<heldMaterial> held;      //see contents()
 	std::string acceptsOnly;             //see accepts()
+	double wear = 0.0;                   //see damage()
 	std::vector<heldMaterial> produced;  //see outputs()
 	sf::Vector2f worldPosition;//where in the world is the object, when we create the SFML sprite we must convert this to screen domain
 	float worldZ = 0;//how high of the floor is it

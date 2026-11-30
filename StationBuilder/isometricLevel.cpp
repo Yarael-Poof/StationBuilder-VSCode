@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 #include "tileCatalogue.h"
+#include "terrainView.h"
 #include <imgui.h>
 #include <cmath>
 
@@ -28,11 +29,11 @@ isometricLevel::~isometricLevel()
 	levelTiles.clear();
 }
 
-int isometricLevel::coords2TileIndex(sf::Vector2f _tileCoords)
+int isometricLevel::coords2TileIndex(sf::Vector2f _tileCoords) const
 {
 	return (int(_tileCoords.x) - 1) + (levelSizeW * (int(_tileCoords.y) - 1));
 }
-int isometricLevel::coords2TileIndex(int _tileX, int _tileY)
+int isometricLevel::coords2TileIndex(int _tileX, int _tileY) const
 {
 	return (_tileX - 1) + (levelSizeW * (_tileY - 1));
 }
@@ -69,6 +70,18 @@ bool isometricLevel::changeObjectSetting(tileObject* _object, const std::string&
 		return false;
 	const double before = _object->getSetting(_key);
 	if (!_object->setSetting(_key, _value) || _object->getSetting(_key) == before)
+		return false;
+	markChanged();
+	return true;
+}
+bool isometricLevel::setDamage(tileObject* _object, double _damage)
+{
+	if (!_object)
+		return false;
+	auto step = [](double _d) { return _d >= 1.0 ? 11 : _d <= 0.0 ? -1 : int(_d * 10.0); };
+	const int before = step(_object->damage());
+	_object->setDamage(_damage);
+	if (step(_object->damage()) == before)
 		return false;
 	markChanged();
 	return true;
@@ -136,7 +149,8 @@ bool isometricLevel::canAddToTile(sf::Vector2f _tileCoords, const std::string& _
 	if (!footprint::isMachine(*type))
 	{
 		const sf::Vector2i at(int(_tileCoords.x), int(_tileCoords.y));
-		return isInLevel(at) && inArea(at) && levelTiles[coords2TileIndex(_tileCoords)].canPlace(*type) && (!type->outside || mountedOutside({ at }));
+		return isInLevel(at) && inArea(at) && levelTiles[coords2TileIndex(_tileCoords)].canPlace(*type, subfloor::inSettings(_settings)) &&
+			(!type->outside || mountedOutside({ at }));
 	}
 	//a machine: every tile of its footprint, turned as the settings say
 	const sf::Vector2i size = footprint::turnedSize(*type, _settings.empty() ? turnsIn(aliasSettings) : turnsIn(_settings));
@@ -329,17 +343,17 @@ void isometricLevel::refreshSprites()
 	}
 }
 
-bool isometricLevel::removeTopObjectFromTile(sf::Vector2f _tileCoords)
+bool isometricLevel::removeTopObjectFromTile(sf::Vector2f _tileCoords, bool _underFloor)
 {
 	//a machine on top: the whole of it goes, from every tile it covers
 	tile& target = levelTiles[coords2TileIndex(_tileCoords)];
 	const std::vector<tileObject*> objects = target.allObjects();
-	if (!objects.empty() && objects.back()->layer == tileLayer::fixture && objects.back()->type && footprint::isMultiTile(*objects.back()->type))
+	if (!_underFloor && !objects.empty() && objects.back()->layer == tileLayer::fixture && objects.back()->type && footprint::isMultiTile(*objects.back()->type))
 	{
 		removeMachine(objects.back());
 		return true;
 	}
-	if (!target.removeTopObject())
+	if (!target.removeTopObject(_underFloor))
 		return false;
 	markChanged();
 	return true;
@@ -481,7 +495,7 @@ bool isometricLevel::mountedOutside(const std::vector<sf::Vector2i>& _tiles) con
 }
 
 bool isometricLevel::addEdgeWall(char _direction) { return false; }//only for square levels return 0 if called on nonsquare level
-void isometricLevel::draw(sf::RenderWindow& _window)
+void isometricLevel::draw(sf::RenderWindow& _window, const deckFigure* _figure)
 {
 	if (levelTiles.empty())
 	{
@@ -495,7 +509,84 @@ void isometricLevel::draw(sf::RenderWindow& _window)
 		if (!area.empty() && (size_t(i) >= area.size() || !area[i]))
 			continue;
 		levelTiles[i].drawAllObjects(_window);
-		
+		//the player, after the last tile it is over, and the front walls of the tiles it is over again, in front of it
+		if (_figure && _figure->drawable && isInLevel(_figure->after) && i == coords2TileIndex(_figure->after.x, _figure->after.y))
+		{
+			_window.draw(*_figure->drawable);
+			for (const sf::Vector2i& t : _figure->over)
+				if (isInLevel(t) && inArea(t))
+					levelTiles[size_t(coords2TileIndex(t.x, t.y))].drawFrontWalls(_window, sf::RenderStates::Default);
+		}
+	}
+}
+
+void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks)
+{
+	if (_decks.empty())
+		return;
+	int left = 0, top = 0, right = -1, bottom = -1;
+	for (size_t k = 0; k < _decks.size(); k++)
+	{
+		const gridDeck& d = _decks[k];
+		const int l = 1 + d.offset.x, t = 1 + d.offset.y, r = int(d.level->getSizeW()) + d.offset.x, b = int(d.level->getSizeH()) + d.offset.y;
+		left = k == 0 ? l : std::min(left, l);
+		top = k == 0 ? t : std::min(top, t);
+		right = k == 0 ? r : std::max(right, r);
+		bottom = k == 0 ? b : std::max(bottom, b);
+	}
+	//each deck's terrain drawn so far along the row (its own x)
+	std::vector<int> groundDone(_decks.size(), 0);
+	for (int gy = top; gy <= bottom; gy++)
+	{
+		std::fill(groundDone.begin(), groundDone.end(), 0);
+		//every deck's terrain in this row up to the grid's column _gx (each tile's before anything on that tile)
+		auto groundUpTo = [&](int _gx) {
+			for (size_t k = 0; k < _decks.size(); k++)
+			{
+				const gridDeck& d = _decks[k];
+				if (!d.ground)
+					continue;
+				const int y = gy - d.offset.y, x1 = std::min(_gx - d.offset.x, d.ground->width());
+				if (y < 1 || y > d.ground->depth() || x1 <= groundDone[k])
+					continue;
+				d.ground->draw(_window, sf::RenderStates(d.moved), terrainMesh::set::colours, y, groundDone[k] + 1, x1);
+				groundDone[k] = x1;
+			}
+		};
+		for (int gx = left; gx <= right; gx++)
+			for (const gridDeck& d : _decks)
+			{
+				isometricLevel& level = *d.level;
+				const sf::Vector2i at(gx - d.offset.x, gy - d.offset.y);
+				if (!level.isInLevel(at) || !level.inArea(at))
+					continue;
+				tile& t = level.levelTiles[size_t(level.coords2TileIndex(at.x, at.y))];
+				const sf::RenderStates states(d.moved);
+				if (d.builtOnly)
+				{
+					if (t.hasAnything())
+					{
+						groundUpTo(gx);
+						t.drawBuiltObjects(_window, states);
+					}
+				}
+				else
+				{
+					groundUpTo(gx);
+					t.drawAllObjects(_window, states);
+				}
+				//the player, after the last tile it is over, and the front walls of the tiles it is over again, in front of it
+				const deckFigure* f = d.figure;
+				if (f && f->drawable && f->after == at)
+				{
+					groundUpTo(gx);
+					_window.draw(*f->drawable, states);
+					for (const sf::Vector2i& o : f->over)
+						if (level.isInLevel(o) && level.inArea(o))
+							level.levelTiles[size_t(level.coords2TileIndex(o.x, o.y))].drawFrontWalls(_window, states);
+				}
+			}
+		groundUpTo(right);
 	}
 }
 
@@ -550,15 +641,15 @@ void isometricLevel::setTextureManager(textureManager* _textureMaster)
 	textureMaster = _textureMaster;
 }
 
-float isometricLevel::getSizeW()
+float isometricLevel::getSizeW() const
 {
 	return levelSizeW;
 }
-float isometricLevel::getSizeH()
+float isometricLevel::getSizeH() const
 {
 	return levelSizeH;
 }
-float isometricLevel::getTileSize()
+float isometricLevel::getTileSize() const
 {
 	return tileSize;
 }

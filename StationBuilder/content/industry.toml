@@ -34,32 +34,32 @@ out = { ice = 20 }
 # A 2 x 2 furnace: iron ore in at its upper left, iron and slag out at its lower right. It runs hot: as well as its
 # power, smelting gives off heat, and it stops while its air is above 60 C. Cool its room (heat exchangers) to keep
 # it going.
-[item.smelter]
-name = "Smelter"
-tab = "Industry"
-art = "tiles/smelter.png"
-footprint = [2, 2]
-blocked = "cannot place a smelter here, it needs 2 x 2 clear floor"
-electrical.load = { watts = 4000 }
-thermal = { mass = 40000 }
-max_temperature = 60            # C: it stops above this, and starts again 2 C below
-ports = [
-    { tile = [0, 0], side = "UL", carries = "items", flow = "in" },
-    { tile = [1, 0], side = "UR", carries = "power", flow = "in" },
-    { tile = [1, 1], side = "LR", carries = "items", flow = "out" },
-]
-settings = [
-    { key = "on", label = "Running", toggle = true, default = true },
-]
-light = { colour = "#ff8029", brightness = 1.5, reach = 9, height = 20, follows = "working", flicker = 0.3, glow = 0.75 }
-emits = { kind = "smoke", at = [64, 18], follows = "working" }   # from its chimney, while it works
+#[item.smelter]
+#name = "Smelter"
+#tab = "Industry"
+#art = "tiles/smelter.png"
+#footprint = [2, 2]
+#blocked = "cannot place a smelter here, it needs 2 x 2 clear floor"
+#electrical.load = { watts = 4000 }
+#thermal = { mass = 40000 }
+#max_temperature = 60            # C: it stops above this, and starts again 2 C below
+#ports = [
+#    { tile = [0, 0], side = "UL", carries = "items", flow = "in" },
+#    { tile = [1, 0], side = "UR", carries = "power", flow = "in" },
+#    { tile = [1, 1], side = "LR", carries = "items", flow = "out" },
+#]
+#settings = [
+#    { key = "on", label = "Running", toggle = true, default = true },
+#]
+#light = { colour = "#ff8029", brightness = 1.5, reach = 9, height = 20, follows = "working", flicker = 0.3, glow = 0.75 }
+#emits = { kind = "smoke", at = [64, 18], follows = "working" }   # from its chimney, while it works
 
-[[item.smelter.recipe]]
-name = "Smelt iron"
-time = 8
-in = { iron_ore = 10 }
-out = { iron = 6, slag = 4 }
-heat = 2000                     # W given off while working, on top of its power
+#[[item.smelter.recipe]]
+#name = "Smelt iron"
+#time = 8
+#in = { iron_ore = 10 }
+#out = { iron = 6, slag = 4 }
+#heat = 2000                     # W given off while working, on top of its power
 
 # A 2 x 1 recycler: solids in at one end; water out through its liquid port (to a tank), and any solids out
 # through its item port, at the other end.
@@ -93,3 +93,80 @@ name = "Melt ice"
 time = 5
 in = { ice = 10 }
 out = { water = 10 }
+
+
+# Chrusher (turns solid lumps of rock, ore into smaller chunks)
+[item.crusher]
+name = "Crusher"
+tab = "Industry"
+art = "tiles/crusher.png"
+footprint = [2, 1]
+blocked = "Crusher needs a 2 x 1 space"
+electrical.load = { watts = 1500 }
+thermal = { mass = 10000 }
+ports = [
+    { tile = [0, 0], side = "UL", carries = "items", flow = "in" },
+    { tile = [0, 0], side = "LL", carries = "power", flow = "in" },
+    { tile = [1, 0], side = "LR", carries = "items", flow = "out" },
+]
+settings = [
+    { key = "on", label = "Running", toggle = true, default = true },
+]
+
+[[item.crusher.recipe]]
+name = "Crush Chunks"
+time = 6
+in = {stonyiron_chunk = 4}
+out = {stonyiron_chrushed = 4}
+heat = 300
+
+
+# Magnetic Seperator (pulls metal grains out of a mix of metal and rock)
+[item.magsep]
+name = "Magnetic Seperator"
+tab = "Industry"
+art = "tiles/magsep.png"
+footprint = [2, 2]
+blocked = "Magnetic Seperator needs a 2 x 2 space"
+electrical.load = { watts = 2000 }
+thermal = { mass = 10000 }
+ports = [
+    { tile = [0, 0], side = "UL", carries = "power", flow = "in" },
+    { tile = [0, 0], side = "UR", carries = "items", flow = "in" },
+    { tile = [1, 1], side = "LR", carries = "items", flow = "out" },
+]
+settings = [
+    { key = "on", label = "Running", toggle = true, default = true },
+]
+
+[[item.magsep.recipe]]
+name = "Seperate Stony-iron"
+time = 10
+in = {stonyiron_chrushed = 4}
+out = {ironnickel_powder = 10,silicate_olivine=1}
+heat = 400
+
+# Smelter (smelts powdered metals into solid bars for storage)
+[item.smelter]
+name = "Smelter"
+tab = "Industry"
+art = "tiles/smelter.png"
+footprint = [2, 2]
+blocked = "Smelter needs a 2 x 2 space"
+electrical.load = { watts = 10000 }
+thermal = { mass = 10000 }
+ports = [
+    { tile = [0, 0], side = "UL", carries = "power", flow = "in" },
+    { tile = [0, 0], side = "UR", carries = "items", flow = "in" },
+    { tile = [1, 1], side = "LR", carries = "items", flow = "out" },
+]
+settings = [
+    { key = "on", label = "Running", toggle = true, default = true },
+]
+light = { colour = "#ff8029", brightness = 1.5, reach = 9, height = 20, follows = "working", flicker = 0.3, glow = 0.75 }
+[[item.smelter.recipe]]
+name = "Smelt FeNi"
+time = 20
+in = {ironnickel_powder = 10}
+out = {ironnickel_ingot = 1}
+heat = 400

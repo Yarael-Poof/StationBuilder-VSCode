@@ -183,6 +183,194 @@ namespace decks
 		_station.setCurrentLevel(0);
 	}
 
+	namespace
+	{
+		//0..1 from a tile and a seed
+		double hashed(int _x, int _y, int _seed)
+		{
+			const double v = std::sin(_x * 127.1 + _y * 311.7 + _seed * 74.7) * 43758.5453;
+			return v - std::floor(v);
+		}
+		//smooth patches over the tiles, 0..1, changing over about _scale tiles
+		double patches(int _x, int _y, double _scale, int _seed)
+		{
+			const double gx = _x / _scale, gy = _y / _scale;
+			const int ix = int(std::floor(gx)), iy = int(std::floor(gy));
+			double fx = gx - ix, fy = gy - iy;
+			fx = fx * fx * (3.0 - 2.0 * fx);
+			fy = fy * fy * (3.0 - 2.0 * fy);
+			auto at = [&](int _i, int _j) { return hashed(ix + _i, iy + _j, _seed); };
+			return (at(0, 0) * (1.0 - fx) + at(1, 0) * fx) * (1.0 - fy) + (at(0, 1) * (1.0 - fx) + at(1, 1) * fx) * fy;
+		}
+		//places something and gives it back (nullptr if the tile refused it)
+		tileObject* place(isometricLevel& _level, int _x, int _y, const char* _key, const std::string& _settings = "")
+		{
+			if (!_level.addObjectToTile(sf::Vector2f(float(_x), float(_y)), _key, _settings))
+				return nullptr;
+			tileObject* placed = nullptr;
+			_level.levelTiles[size_t(_level.coords2TileIndex(_x, _y))].forEachObject([&](tileObject* _o) {
+				if (_o->tileTextureKey == _key || (_o->type && _o->type->key == _key))
+					placed = _o;
+			});
+			return placed;
+		}
+		void damage(isometricLevel& _level, tileObject* _object, double _damage)
+		{
+			if (_object)
+				_level.setDamage(_object, std::clamp(_damage, 0.0, 1.0));
+		}
+		//every floor and wall on a level within a rectangle, damaged by patches: _base at least, up to _base + _spread;
+		//where the hole patches run high, broken through
+		void wear(isometricLevel& _level, sf::Vector2i _from, sf::Vector2i _to, double _base, double _spread, double _holes, int _seed)
+		{
+			for (int y = _from.y; y <= _to.y; y++)
+				for (int x = _from.x; x <= _to.x; x++)
+				{
+					if (!_level.isInLevel(sf::Vector2i(x, y)))
+						continue;
+					_level.levelTiles[size_t(_level.coords2TileIndex(x, y))].forEachObject([&](tileObject* _o) {
+						if (!_o->type || (_o->layer != tileLayer::floor && _o->layer != tileLayer::wall))
+							return;
+						double d = _base + _spread * patches(x, y, 4.0, _seed) + 0.12 * hashed(x, y, _seed + 1);
+						if (_o->layer == tileLayer::floor && patches(x, y, 2.5, _seed + 2) > 1.0 - _holes)
+							d = 1.0;
+						damage(_level, _o, d);
+					});
+				}
+		}
+	}
+
+	void weather(isometricLevel& _level, double _least, double _most, int _seed)
+	{
+		_least = std::clamp(_least, 0.0, 1.0);
+		_most = std::clamp(_most, _least, 1.0);
+		//how much breaks outright: none below about half worn, a fair share of the floors near the worst
+		const double holes = std::clamp((_most - 0.45) * 0.5, 0.0, 0.3);
+		const int width = int(_level.getSizeW()), height = int(_level.getSizeH());
+		auto tileOf = [&](int _x, int _y) -> tile& { return _level.levelTiles[size_t(_level.coords2TileIndex(_x, _y))]; };
+		//the docks' tiles: no holes within two tiles of them
+		std::vector<sf::Vector2i> docks;
+		for (int y = 1; y <= height; y++)
+			for (int x = 1; x <= width; x++)
+				tileOf(x, y).forEachObject([&](tileObject* _o) {
+					const tileObject& thing = _o->machine();
+					if (thing.type && thing.type->dock.isDock)
+						docks.push_back({ x, y });
+				});
+		auto nearDock = [&](int _x, int _y) {
+			return std::any_of(docks.begin(), docks.end(), [&](sf::Vector2i _d) { return std::max(std::abs(_d.x - _x), std::abs(_d.y - _y)) <= 2; });
+		};
+		std::set<const tileObject*> done;
+		for (int y = 1; y <= height; y++)
+			for (int x = 1; x <= width; x++)
+			{
+				std::vector<tileObject*> things;
+				tileOf(x, y).forEachObject([&](tileObject* _o) {
+					tileObject& thing = _o->machine();
+					if (thing.type && (thing.layer == tileLayer::floor || thing.layer == tileLayer::wall || thing.layer == tileLayer::fixture) &&
+						done.insert(&thing).second)
+						things.push_back(&thing);
+				});
+				for (tileObject* thing : things)
+				{
+					const tileTypeInfo& type = *thing->type;
+					const int which = thing->layer == tileLayer::wall ? thing->wallEdge : int(thing->layer) * 7;
+					double d = std::clamp(_least + (_most - _least) * patches(x, y, 4.0, _seed) + 0.1 * (hashed(x, y, _seed + 1 + which) - 0.5), _least, _most);
+					if (type.dock.isDock)
+						d = std::min(d, 0.45);
+					else if (thing->layer == tileLayer::floor && !type.frame && !type.solid && !nearDock(x, y) && patches(x, y, 2.5, _seed + 2) > 1.0 - holes)
+						d = 1.0;
+					else if (thing->layer == tileLayer::wall && !nearDock(x, y) && hashed(x * 4 + which, y, _seed + 3) < holes * 0.35)
+						d = 1.0;
+					else if (thing->layer == tileLayer::fixture && hashed(x, y * 3 + 1, _seed + 4) < holes * 0.8)
+						d = 1.0;
+					damage(_level, thing, d);
+				}
+			}
+	}
+
+	void derelictStation(station& _station)
+	{
+		startingStation(_station);
+		isometricLevel& lowest = *_station.getIsoLevel(0.f);
+		isometricLevel& upper = *_station.getIsoLevel(1.f);
+		const sf::Vector2i centre(gridSize / 2, gridSize / 2);
+		const sf::Vector2i from = centre - sf::Vector2i(6, 4), to = centre + sf::Vector2i(5, 3);   //the room: 18-29, 20-27
+
+		//the room's power: a generator at the back, a cable along the back wall and one down the middle, three lamps and a
+		//heater. (all in tiles from the room's corner)
+		auto at = [&](int _dx, int _dy) { return from + sf::Vector2i(_dx, _dy); };
+		std::vector<tileObject*> cables;
+		for (int dx = 1; dx <= 10; dx++)
+			cables.push_back(place(lowest, at(dx, 1).x, at(dx, 1).y, "cable"));
+		for (int dy = 2; dy <= 6; dy++)
+			cables.push_back(place(lowest, at(6, dy).x, at(6, dy).y, "cable"));
+		tileObject* generator = place(lowest, at(1, 1).x, at(1, 1).y, "generator");
+		tileObject* heater = place(lowest, at(7, 1).x, at(7, 1).y, "heater");
+		tileObject* lamps[3] = { place(lowest, at(3, 1).x, at(3, 1).y, "light"), place(lowest, at(9, 1).x, at(9, 1).y, "light"),
+			place(lowest, at(6, 5).x, at(6, 5).y, "light") };
+		place(lowest, at(10, 6).x, at(10, 6).y, "crate", "@iron=450");
+
+		//a breached annex outside the room's lower right wall, open to the room where that wall broke
+		const sf::Vector2i annexFrom(to.x + 1, from.y + 2), annexTo(to.x + 4, from.y + 5);
+		for (int y = annexFrom.y; y <= annexTo.y; y++)
+			for (int x = annexFrom.x; x <= annexTo.x; x++)
+				place(lowest, x, y, "floor");
+		for (int x = annexFrom.x; x <= annexTo.x; x++)
+		{
+			place(lowest, x, annexFrom.y, "wallUR");
+			place(lowest, x, annexTo.y, "wallLL");
+		}
+		for (int y = annexFrom.y; y <= annexTo.y; y++)
+			place(lowest, annexTo.x, y, "wallLR");
+		//a door from the room to the annex, in the wall between them (a wall the player can go through)
+		{
+			tile& t = lowest.levelTiles[size_t(lowest.coords2TileIndex(to.x, annexTo.y))];
+			if (tileObject* wall = const_cast<tileObject*>(t.wallAt(3)))
+			{
+				t.removeTileObject(wall);
+				delete wall;
+				lowest.markChanged();
+			}
+			place(lowest, to.x, annexTo.y, "doorLR");
+		}
+
+		//the wreck of a room on the deck above
+		const sf::Vector2i wreckFrom = centre + sf::Vector2i(-3, -2), wreckTo = centre + sf::Vector2i(2, 1);
+		for (int y = wreckFrom.y; y <= wreckTo.y; y++)
+			for (int x = wreckFrom.x; x <= wreckTo.x; x++)
+				place(upper, x, y, "floor");
+		for (int x = wreckFrom.x; x <= wreckTo.x; x++)
+			place(upper, x, wreckFrom.y, "wallUR");
+		for (int y = wreckFrom.y; y <= wreckTo.y; y++)
+			place(upper, wreckFrom.x, y, "wallUL");
+
+		//the damage: the room worn in patches with a few holes, the annex and the wreck worse
+		wear(lowest, from, to, 0.15, 0.6, 0.24, 1);
+		wear(lowest, annexFrom, annexTo, 0.45, 0.5, 0.4, 7);
+		wear(upper, wreckFrom, wreckTo, 0.55, 0.45, 0.45, 13);
+		//breaches: the room's wall to the annex, the room's front wall, the annex's far wall
+		auto breach = [&](isometricLevel& _level, int _x, int _y, int _edge) {
+			_level.levelTiles[size_t(_level.coords2TileIndex(_x, _y))].forEachObject([&](tileObject* _o) {
+				if (_o->layer == tileLayer::wall && _o->wallEdge == _edge)
+					damage(_level, _o, 1.0);
+			});
+		};
+		breach(lowest, to.x, from.y + 3, 3);
+		breach(lowest, from.x + 4, to.y, 2);
+		breach(lowest, annexTo.x, annexFrom.y + 2, 3);
+		breach(upper, wreckFrom.x + 2, wreckFrom.y, 1);
+		//the equipment: the generator broken, two breaks in the cables, the lamps and the heater damaged
+		damage(lowest, generator, 1.0);
+		damage(lowest, heater, 0.6);
+		const double lampDamage[3] = { 0.35, 0.55, 0.25 };
+		for (int i = 0; i < 3; i++)
+			damage(lowest, lamps[i], lampDamage[i]);
+		for (size_t i = 0; i < cables.size(); i++)
+			damage(lowest, cables[i], i == 3 || i == 12 ? 1.0 : 0.15 + 0.5 * hashed(int(i), 3, 5));
+		_station.setCurrentLevel(0);
+	}
+
 	void drawGuides(const sf::RenderWindow& _window, station& _station, bool _wholeGrid)
 	{
 		const int current = _station.getCurrentLevel();

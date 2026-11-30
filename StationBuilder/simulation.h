@@ -24,7 +24,8 @@ public:
 	static constexpr int maxTicksPerFrame = 8;                 //catch-up cap, so a slow frame can't snowball
 	static constexpr double maxFrameSeconds = 0.25;            //longer frames (window dragged, breakpoint) count as this
 
-	//systems are stepped in the order they were added. the manager does not own them
+	//systems are stepped in the order they were added. the manager does not own them. a system can be added or taken off
+	//during a tick (by another system): it starts, or stops, from then on
 	void addSystem(simulationSystem* _system);
 	void removeSystem(simulationSystem* _system);
 
@@ -50,6 +51,7 @@ private:
 	void runTick();
 
 	std::vector<simulationSystem*> systems;
+	bool removedThisTick = false;
 	double accumulator = 0.0;   //game time waiting to be simulated, always less than one tick after update()
 	std::uint64_t tickCount = 0;
 	int speed = 1;

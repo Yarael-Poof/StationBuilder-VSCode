@@ -25,6 +25,8 @@ namespace thermalTuning
 	//minute or two (a tile's 5 kJ/K over 200 W/K is about 25 s)
 	const double openEdge = 200.0;
 	const double openToSpace = 20.0;         //W/K from a floored tile out through an edge with no wall
+	const double crackedFloor = 10.0;        //W/K out to space through a floor at its worst before it breaks (a broken one
+	                                         //is a hole: no floor). a damaged wall lets through up to 10 times its own
 	const double deck = 4.0;                 //W/K through the floor between a tile and the one directly above
 	                                         //(an air duct riser on both tiles replaces it with the duct's own, see thermal::duct)
 }

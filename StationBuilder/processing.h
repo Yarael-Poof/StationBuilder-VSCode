@@ -31,8 +31,9 @@ enum class machineStatus
 	tooHot,       //its air is hotter than its max_temperature
 	starting,     //it has just asked for power again after being idle
 	noPower,      //it wants power and gets (next to) none
-	lowPower,     //working, slowly: it gets only part of its power
-	working
+	lowPower,     //working, slowly: it gets only part of its power (or it is damaged)
+	working,
+	broken        //damaged beyond working: it has to be repaired
 };
 const char* machineStatusName(machineStatus _status);
 //green working, amber slowed or stuck on its output, red no power or too hot, blue-grey waiting, grey off

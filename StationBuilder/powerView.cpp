@@ -343,7 +343,7 @@ namespace powerView
 			if (!onScreen(centre))
 				continue;
 			const generatorState* state = _power.generatorStatus(d);
-			const double rated = device.type->electrical.ratedPower;
+			const double rated = device.ratedPower();
 			const double loading = rated > 0.0 ? std::abs(device.power) / rated : 0.0;
 			const float barWidth = tilePixels * 0.5f;
 			const float barHeight = std::max(3.f, tilePixels * 0.06f);
@@ -429,10 +429,15 @@ namespace powerView
 					std::max(0.0, generatorProtection::tripSeconds - state->overloadSeconds));
 				colour = IM_COL32(255, 190, 50, 255);
 			}
-			else if (state && state->effectiveRating > 0.0 && state->effectiveRating < device.type->electrical.ratedPower * 0.98)
+			else if (state && state->effectiveRating > 0.0 && state->effectiveRating < device.ratedPower() * 0.98)
 			{
 				snprintf(text, sizeof(text), "HOT %.0f%sC - %.0f%% capacity", state->tileTemperature, degree,
 					100.0 * state->effectiveRating / device.type->electrical.ratedPower);
+				colour = IM_COL32(255, 190, 50, 255);
+			}
+			else if (device.condition < 0.98)
+			{
+				snprintf(text, sizeof(text), "DAMAGED - %.0f%% capacity", 100.0 * device.condition);
 				colour = IM_COL32(255, 190, 50, 255);
 			}
 			else
@@ -508,7 +513,7 @@ namespace powerView
 			{
 				running++;
 				//what it can give right now: less than its rating when it is hot
-				capacity += state->effectiveRating > 0.0 ? state->effectiveRating : _power.devices()[d].type->electrical.ratedPower;
+				capacity += state->effectiveRating > 0.0 ? state->effectiveRating : _power.devices()[d].ratedPower();
 			}
 		}
 		ImGui::Text("networks: %d live, %d without power, %d faulted", live, dead, faulted);
@@ -609,7 +614,7 @@ namespace powerView
 			if (device.isSource)
 			{
 				const generatorState* state = _power.generatorStatus(d);
-				const double rated = device.type->electrical.ratedPower;
+				const double rated = device.ratedPower();
 				if (state && state->tripped)
 				{
 					ImGui::TextColored(red, "%s: TRIPPED - select the tile to reset it", name);
@@ -635,6 +640,9 @@ namespace powerView
 				if (state && state->effectiveRating > 0.0 && state->effectiveRating < rated * 0.995)
 					ImGui::TextColored(amber, "  hot (%.0f%sC): can only give %s", state->tileTemperature, degree,
 						powerText(state->effectiveRating, "VA").c_str());
+				if (device.condition < 0.995)
+					ImGui::TextColored(amber, "  damaged (%.0f%%): rated %s of its %s", 100.0 * (1.0 - device.condition),
+						powerText(rated, "VA").c_str(), powerText(device.type->electrical.ratedPower, "VA").c_str());
 			}
 			else
 			{

@@ -138,8 +138,8 @@ std::vector<world::dockChoice> world::dockChoices(vessel& _ship)
 	std::vector<dockChoice> choices;
 	for (const std::unique_ptr<vessel>& v : vessels)
 	{
-		if (v.get() == &_ship || v->flight.canMove())
-			continue;   //docks on vessels that keep still (the station)
+		if (v.get() == &_ship || v->flight.canMove() || v->region != _ship.region)
+			continue;   //docks on vessels that keep still (the station), in its region
 		for (const dockPoint& d : docksOf(*v))
 		{
 			dockChoice c;
@@ -307,6 +307,27 @@ void world::undock(vessel& _ship)
 std::vector<besideVessel> world::beside(vessel& _vessel)
 {
 	std::vector<besideVessel> list;
+	//on the region grid: everything else on it in its region (the station, asteroids, parked and docked ships)
+	sf::Vector2i mine;
+	int myDecks = 0;
+	if (gridPlace(_vessel, mine, myDecks))
+	{
+		for (const std::unique_ptr<vessel>& v : vessels)
+		{
+			sf::Vector2i theirs;
+			int theirDecks = 0;
+			if (v.get() == &_vessel || v->region != _vessel.region || !gridPlace(*v, theirs, theirDecks))
+				continue;
+			besideVessel b;
+			b.other = v.get();
+			b.offset = theirs - mine;
+			b.deckOffset = theirDecks - myDecks;
+			const sf::Vector2<double> middle = v->flight.centreOnGrid();
+			b.dockTile = sf::Vector2i(int(middle.x), int(middle.y)) + b.offset;
+			list.push_back(b);
+		}
+		return list;
+	}
 	for (const dockLink& l : dockLinks)
 	{
 		if (!l.docked)
@@ -463,9 +484,18 @@ void world::moveLiquid(dockLink& _link, const dockPoint& _shipDock, const dockPo
 
 void world::tickDocking(double _dt)
 {
+	//ships travelling between regions; then the bodies at rest on their region grid: the station, asteroids, parked ships
+	//(docked ones are held to them)
+	tickTravel(_dt);
+	holdGrounded();
 	for (size_t i = 0; i < dockLinks.size();)
 	{
 		dockLink& l = dockLinks[i];
+		if (!l.ship->ticking)
+		{
+			i++;   //(its region is frozen)
+			continue;
+		}
 		flightSystem& f = l.ship->flight;
 		dockPoint own, dock;
 		const bool both = findDock(*l.ship, l.shipLevel, l.shipTile, own) && findDock(*l.host, l.hostLevel, l.hostTile, dock);

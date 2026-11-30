@@ -13,6 +13,8 @@ namespace
 	//bigger than one tile is on the network only on the tile of its power port
 	bool electricalHasNode(const tileObject& _object)
 	{
+		if (_object.broken())
+			return false;
 		const tileTypeInfo& type = *_object.type;
 		if (isMultiTileMachine(_object))
 			return footprint::portSidesOnTile(_object, portInfo::kind::power) != 0;
@@ -36,8 +38,9 @@ const networkMedium electricalMedium = { "electrical", electricalHasNode, electr
 
 namespace
 {
-	//a floor holds air; a frame (open structure) doesn't
-	bool isFloor(const tileObject& _object) { return _object.type->layer == tileLayer::floor && !_object.type->frame; }
+	//a floor holds air; a frame (open structure) and a solid block (rock) don't
+	//(a broken floor is a hole)
+	bool isFloor(const tileObject& _object) { return _object.type->layer == tileLayer::floor && !_object.type->frame && !_object.type->solid && !_object.broken(); }
 }
 
 const networkMedium thermalMedium = { "thermal", isFloor, isFloor, isFloor };
@@ -48,6 +51,8 @@ namespace
 	//fluid behaviour of its own)
 	bool carriesLiquid(const tileObject& _object)
 	{
+		if (_object.broken())
+			return false;
 		if (footprint::isMachine(*_object.type) && !_object.type->ports.empty())
 			return footprint::portSidesOnTile(_object, portInfo::kind::liquid) != 0;
 		return _object.type->fluid.carriesLiquid;
@@ -105,6 +110,8 @@ namespace
 	//tubes; a machine's tiles with item ports; a one-tile container with no ports (it joins tubes on any side)
 	bool carriesItems(const tileObject& _object)
 	{
+		if (_object.broken())
+			return false;
 		const tileTypeInfo& type = *_object.type;
 		if (type.items.tube)
 			return true;
@@ -138,7 +145,7 @@ namespace
 		//settings count too: switching a generator off changes the network as much as removing it
 		return _a.level == _b.level && _a.tileIndex == _b.tileIndex && _a.conductors == _b.conductors &&
 			_a.verticalConductors == _b.verticalConductors && _a.linkSides == _b.linkSides && _a.objects == _b.objects &&
-			_a.settings == _b.settings;
+			_a.settings == _b.settings && _a.condition == _b.condition;
 	}
 }
 
@@ -226,6 +233,7 @@ void tileNetwork::build(station& _station)
 					return;
 				node.objects.push_back(_object->type);
 				node.settings.push_back(_object->allSettingValues());
+				node.condition.push_back(_object->condition());
 				if (mediumRules->conducts(*_object))
 				{
 					node.conductors++;

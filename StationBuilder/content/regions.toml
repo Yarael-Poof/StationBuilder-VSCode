@@ -1,0 +1,59 @@
+# Kinds of region: the areas of space beyond home that a new game charts on the sector map (M). Each one is made the
+# first time a ship arrives there, from its kind and its own seed: asteroids scattered round its middle, and derelicts
+# near it. Field reference: README.md in this folder ("Regions").
+#
+#   name       what the sector map calls the kind
+#   weight     how often a new game picks it, against the others (0: never)
+#   radius_m   how far the region reaches from its middle, metres
+#   names      names for regions of this kind (one not taken is picked); after those, "<name> 2", "<name> 3"...
+#   asteroids  count = [low, high] of them; across = [low, high] tiles across each one
+#   rocks      the solid items asteroids are made of, and their shares: the largest is each one's body, the others lie
+#              in clusters through it
+#   [[region.<key>.derelict]]  a derelict it may hold: layout (a blueprint file in derelicts/, without .toml), chance
+#              (0-1), count = [low, high], damage = [low, high] (0 as new, 1 broken: how worn it is, in patches), and
+#              loot = { material = [low kg, high kg] } spread over its containers
+
+[region.asteroid_field]
+name = "Asteroid field"
+weight = 3
+radius_m = 1000
+names = ["Grey Scatter", "Cinder Reach", "Tallow Drift", "Brask Field", "Hollow Shoal", "Orrin's Spill"]
+asteroids = { count = [8, 14], across = [6, 14] }
+rocks = { rock = 70, ironRock = 22, iceRock = 8 }
+
+[[region.asteroid_field.derelict]]
+layout = "wrecked_freighter"
+chance = 0.35
+count = 1
+damage = [0.35, 0.85]
+loot = { iron = [80, 300], iron_ore = [200, 900] }
+
+[region.ice_field]
+name = "Ice field"
+weight = 2
+radius_m = 900
+names = ["Rime Shoal", "Pale Drift", "Frostline", "Glasswater Reach"]
+asteroids = { count = [6, 10], across = [8, 16] }
+rocks = { iceRock = 65, rock = 30, ironRock = 5 }
+
+[region.derelict_station]
+name = "Old relay"
+weight = 1
+radius_m = 800
+names = ["Kestle Relay", "Waypost Ammet", "Marrow Station", "Corrow Beacon"]
+asteroids = { count = [2, 5], across = [4, 8] }
+rocks = { rock = 80, ironRock = 20 }
+
+[[region.derelict_station.derelict]]
+layout = "old_relay"
+chance = 1.0
+count = 1
+damage = [0.25, 0.7]
+loot = { iron = [300, 800], ice = [100, 400], iron_ore = [0, 300] }
+
+[[region.derelict_station.derelict]]
+layout = "wrecked_freighter"
+chance = 0.25
+count = 1
+damage = [0.5, 0.95]
+loot = { iron = [50, 200] }

@@ -59,6 +59,7 @@ private:
 	void drawPortsTable(float _s);
 	void drawShipParts(float _s);
 	void drawLighting(float _s);
+	void drawRepair(float _s);
 	void drawSettings(float _s);
 	void drawRecipes(float _s);
 	void drawPreview(float _s);

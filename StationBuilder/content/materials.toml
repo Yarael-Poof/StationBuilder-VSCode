@@ -59,3 +59,38 @@ phase = "solid"
 colour = "#6b5a2e"
 density = 600
 heat_capacity = 1500
+
+[material.stonyiron_chunk]
+name = "Stony-iron Chunk"
+phase = "solid"
+colour = "#757779"
+density = 8750
+heat_capacity = 500
+
+[material.stonyiron_chrushed]
+name = "Crushed Stony-iron"
+phase = "solid"
+colour = "#999b9e"
+density = 7000
+heat_capacity = 500
+
+[material.ironnickel_powder]
+name = "FeNi Powder"
+phase = "solid"
+colour = "#b8c7df"
+density = 4500
+heat_capacity = 450
+
+[material.silicate_olivine]
+name = "Olivine Powder"
+phase = "solid"
+colour = "#6e9f7d"
+density = 1800
+heat_capacity = 820
+
+[material.ironnickel_ingot]
+name = "FeNi Ingot"
+phase = "solid"
+colour = "#b8c7df"
+density = 8750
+heat_capacity = 450

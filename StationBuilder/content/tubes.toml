@@ -7,5 +7,6 @@ tab = "Tubes"
 art = "tiles/tube.png"
 draw_arms = "cross"
 shape = true
+under_floor = true
 blocked = "cannot place an item tube here, it needs a floor or wall"
 items.tube = { kg_per_s = 2 }
