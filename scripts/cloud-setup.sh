@@ -16,7 +16,7 @@ $SUDO apt-get install -y --no-install-recommends \
     libsfml-dev \
     libboost-serialization-dev libboost-filesystem-dev \
     libgl-dev libx11-dev libxrandr-dev libxcursor-dev libudev-dev libfreetype-dev libopenal-dev libflac-dev libvorbis-dev \
-    xvfb
+    xvfb libgl1-mesa-dri mesa-utils
 
 # SFML must be 2.6 (older Ubuntu releases ship 2.5, which the CMake files refuse)
 dpkg -s libsfml-dev 2>/dev/null | grep -E '^Version' || true

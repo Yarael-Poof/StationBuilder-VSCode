@@ -175,3 +175,9 @@ target_link_libraries(SceneExport PRIVATE stationCode)
 add_executable(Lighting2DDemo EXCLUDE_FROM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/prototypes/lighting2d/lighting2d.cpp)
 target_link_libraries(Lighting2DDemo PRIVATE stationCode)
 set_property(TARGET Lighting2DDemo PROPERTY VS_DEBUGGER_WORKING_DIRECTORY ${SRC_DIR})
+
+# The test suites and the render programs (screenshots), built only when asked for: see tests/CMakeLists.txt and
+# tools/renders/CMakeLists.txt
+enable_testing()
+add_subdirectory(tests)
+add_subdirectory(tools/renders)

@@ -1,0 +1,277 @@
+// built by CMake (tests/CMakeLists.txt): SB_GAME_DIR is the game's folder (StationBuilder/, where it runs from),
+// SB_WORK_DIR a folder in the build tree for the files a test writes
+// terrain (step 1): grounds read from the content files (and what a bad one gets told); the store (corners shared by
+// tiles, tops limited at cliffs, cells and their palette, columns); its file, read back the same (and a broken one
+// refused); the test patch (the same seed the same, its cliff, cave, seams and skin); what is drawn of it (faces only
+// where the ground drops, heights from the deck it is seen from); a body with terrain in the world: on the grid clear
+// of the station, its mass and outline, the tiles it takes, saved and loaded
+#include <iostream>
+#include <filesystem>
+#include <fstream>
+#include <cmath>
+#include "gameManager.h"
+#include "tileCatalogue.h"
+#include "content.h"
+#include "decks.h"
+#include "simulation.h"
+#include "world.h"
+#include "terrain.h"
+#include "terrainView.h"
+
+static int failures = 0;
+static void check(bool _ok, const std::string& _what)
+{
+    std::cout << (_ok ? "PASS " : "FAIL ") << _what << std::endl;
+    if (!_ok) failures++;
+}
+static std::string f(double _x, int _d = 1) { char t[48]; snprintf(t, sizeof(t), "%.*f", _d, _x); return t; }
+namespace fs = std::filesystem;
+static const std::string game = SB_GAME_DIR;
+static const std::string cases = SB_WORK_DIR "/terrain_cases";
+static textureManager tm;
+
+int main()
+{
+    fs::current_path(game);
+    content::loadArt(tm);
+    fs::create_directories(cases);
+
+    // ---- grounds ----
+    const groundInfo* regolith = findGround("regolith");
+    const groundInfo* rock = findGround("rock");
+    check(groundCatalogue().size() >= 4 && regolith && rock && findGround("ironRock") && findGround("iceRock"), std::to_string(groundCatalogue().size()) + " grounds read");
+    check(regolith && regolith->name == "Regolith" && regolith->top == sf::Color(0xac, 0x96, 0x76) && regolith->face == sf::Color(0x8c, 0x7a, 0x64) &&
+        regolith->kg == 8000.0, "regolith: its name, colours and mass");
+    check(content::lastReport().grounds >= 4, "the report counts them");
+    {
+        const fs::path bad = fs::path(cases) / "bad";
+        fs::remove_all(bad);
+        fs::create_directories(bad / "content");
+        for (const auto& e : fs::directory_iterator(game + "/content"))
+            if (e.path().extension() == ".toml")
+                fs::copy_file(e.path(), bad / "content" / e.path().filename());
+        std::ofstream(bad / "content" / "zz_grounds.toml") <<
+            "[ground.badColour]\ntop = \"red\"\nkg = 0\n\n[ground.plain]\ntop = \"#646464\"\nshine = 2\n";
+        const content::report& r = content::load((bad / "content").string());
+        int errors = 0, warnings = 0;
+        for (const auto& m : r.messages)
+            if (m.where.find("zz_grounds") != std::string::npos)
+            {
+                (m.error ? errors : warnings)++;
+                std::cout << "    " << (m.error ? "error " : "warning ") << m.where << ": " << m.text << "\n";
+            }
+        const groundInfo* plain = findGround("plain");
+        const groundInfo* badOne = findGround("badColour");
+        check(errors == 2 && warnings == 1, "a bad ground: " + std::to_string(errors) + " errors (a colour, kg 0), " + std::to_string(warnings) + " warning (an unknown field)");
+        check(plain && plain->name == "plain" && plain->face == sf::Color(80, 80, 80) && badOne && badOne->top == groundInfo().top && badOne->kg == groundInfo().kg,
+            "no face colour: its top's, darker; what was wrong left at its default");
+        content::load(game + "/content");
+        check(findGround("regolith") && !findGround("plain"), "the game's own content loaded again");
+    }
+
+    // ---- the store ----
+    {
+        terrain t;
+        t.create(4, 3, 8);
+        check(t.width() == 4 && t.depth() == 3 && t.height() == 8 && t.baseOf(2, 2) == 0 && t.columnTop(2, 2) == 0 && !t.hasGround(1, 1), "a new terrain: flat, empty");
+        t.setCorner(1, 1, 5);   // shared by tiles 1,1 (bottom), 2,1 (left), 1,2 (right), 2,2 (top)
+        check(t.cornersOf(1, 1)[2] == 5 && t.cornersOf(2, 1)[3] == 5 && t.cornersOf(1, 2)[1] == 5 && t.cornersOf(2, 2)[0] == 5, "a corner is shared by the four tiles round it");
+        check(t.topOf(1, 1)[2] == 3 && t.baseOf(1, 1) == 0, "a corner more than three half steps up: the tile's top stops at three (a cliff)");
+        t.setCorner(1, 1, 99);
+        check(t.corner(1, 1) == 8, "heights kept within the terrain");
+        t.setCorner(1, 1, 2);
+        const std::uint8_t r = t.groundNumber("rock"), g = t.groundNumber("regolith");
+        check(r == 1 && g == 2 && t.groundNumber("rock") == 1 && t.groundKey(2) == "regolith" && t.groundKey(0).empty() && t.groundKey(9).empty(), "the palette: numbers for keys");
+        t.fillColumn(1, 1, r);
+        check(t.columnTop(1, 1) == 2 && t.cell(1, 1, 0) == r && t.cell(1, 1, 1) == r && t.cell(1, 1, 2) == 0 && t.solidWithin(1, 1, 1, 3) && !t.solidWithin(1, 1, 2, 8),
+            "a column filled up to its top");
+        t.setCell(1, 1, 0, 0);
+        check(t.columnTop(1, 1) == 2 && t.cell(1, 1, 0) == 0 && t.hasGround(1, 1), "a cell emptied under the top: a cave");
+        t.setCell(1, 1, 1, 77);
+        check(t.cell(1, 1, 1) == 0, "a cell given a number not in the palette: nothing");
+        check(t.cell(0, 1, 0) == 0 && t.cell(5, 1, 0) == 0 && t.cell(1, 1, -1) == 0 && t.cornersOf(9, 9)[0] == 0, "outside it: nothing");
+    }
+
+    // ---- the test patch ----
+    terrain patch, again, other;
+    terrainMaker::testPatch(patch, 32, 5);
+    terrainMaker::testPatch(again, 32, 5);
+    terrainMaker::testPatch(other, 32, 6);
+    check(patch.sameAs(again) && !patch.sameAs(other), "the same seed: the same patch; another: another");
+    {
+        int cliffs = 0, caveCells = 0, iron = 0, skinOk = 0, columns = 0, solidToTop = 0;
+        const std::uint8_t regolithN = patch.groundNumber("regolith"), ironN = patch.groundNumber("ironRock");
+        int lowest = 99, highest = 0;
+        for (int y = 1; y <= patch.depth(); y++)
+            for (int x = 1; x <= patch.width(); x++)
+            {
+                const std::array<int, 4> c = patch.cornersOf(x, y), top = patch.topOf(x, y);
+                const int lo = *std::min_element(c.begin(), c.end()), hi = *std::max_element(c.begin(), c.end());
+                cliffs += hi - lo > terrainTuning::maxRise;
+                lowest = std::min(lowest, lo);
+                highest = std::max(highest, hi);
+                const int drawnTop = *std::max_element(top.begin(), top.end());
+                columns++;
+                solidToTop += patch.columnTop(x, y) == drawnTop;
+                skinOk += patch.cell(x, y, drawnTop - 1) == regolithN;
+                for (int z = 0; z < patch.baseOf(x, y); z++)
+                {
+                    caveCells += patch.cell(x, y, z) == 0;
+                    iron += patch.cell(x, y, z) == ironN;
+                }
+            }
+        check(lowest >= 2 && highest > lowest + 6 && highest < patch.height(), "hills: from " + std::to_string(lowest) + " to " + std::to_string(highest) + " half steps");
+        check(cliffs > 10, std::to_string(cliffs) + " tiles at a cliff (corners more than three half steps apart)");
+        check(solidToTop == columns && skinOk == columns, "every column filled to its top as drawn, regolith on top");
+        check(caveCells >= 10, "a cave: " + std::to_string(caveCells) + " empty cells under the surface");
+        check(iron > 50, "seams of iron rock: " + std::to_string(iron) + " cells");
+    }
+
+    // ---- its file ----
+    {
+        std::string error;
+        const std::string file = cases + "/patch.dat";
+        check(patch.save(file, error), "saved (" + error + ")");
+        terrain back;
+        check(back.load(file, error) && back.sameAs(patch), "read back the same: " + f(double(fs::file_size(file)) / 1024.0) + " KB for " +
+            std::to_string(patch.width() * patch.depth() * patch.height()) + " cells");
+        {
+            std::ofstream cut(cases + "/cut.dat", std::ios::binary);
+            std::ifstream whole(file, std::ios::binary);
+            std::string bytes((std::istreambuf_iterator<char>(whole)), std::istreambuf_iterator<char>());
+            cut.write(bytes.data(), std::streamsize(bytes.size() / 2));
+        }
+        terrain cut;
+        std::string why;
+        check(!cut.load(cases + "/cut.dat", why) && !why.empty() && cut.empty(), "a file cut short: refused (" + why + "), the terrain left as it was");
+        std::ofstream(cases + "/not.dat") << "hello";
+        check(!cut.load(cases + "/not.dat", why) && why.find("isn't a terrain file") != std::string::npos, "not a terrain file: refused");
+    }
+
+    // ---- what is drawn of it ----
+    {
+        station s(&tm);
+        s.appendNewIsoLevel(6.f, 5.f, 64.f);
+        isometricLevel& level = *s.getIsoLevel(0.f);
+        terrain flat;
+        flat.create(6, 5, 8);
+        const std::uint8_t r = flat.groundNumber("rock");
+        for (int j = 0; j <= 5; j++)
+            for (int i = 0; i <= 6; i++)
+                flat.setCorner(i, j, 2);
+        for (int y = 1; y <= 5; y++)
+            for (int x = 1; x <= 6; x++)
+                flat.fillColumn(x, y, r);
+        flat.changed();
+        terrainMesh mesh;
+        mesh.update(flat, level, 0);
+        check(mesh.ready() && mesh.depth() == 5 && mesh.width() == 6 && mesh.anything(3, 1, 6), "made: a row for each row of tiles");
+        // a flat block two half steps high: tops (6 vertices each), and faces only at its front edges (two bands of 6 each)
+        check(mesh.vertices(3, 1, 1) == 6 && mesh.vertices(3, 6, 6) == 18 && mesh.vertices(5, 1, 1) == 18 && mesh.vertices(5, 6, 6) == 30 &&
+            mesh.vertices(1, 1, 6) == 6 * 6 + 12, "a flat block: a top on every tile, faces only at its front edges (" + std::to_string(mesh.vertices(5, 6, 6)) +
+            " vertices on its front corner tile)");
+        const std::uint64_t madeOnce = mesh.revision();
+        mesh.update(flat, level, 0);
+        check(mesh.revision() == madeOnce, "nothing changed: not made again");
+        mesh.update(flat, level, 1);
+        check(mesh.revision() == madeOnce + 1, "seen from another deck: made again");
+        flat.setCorner(3, 3, 6);
+        flat.changed();
+        mesh.update(flat, level, 1);
+        check(mesh.revision() == madeOnce + 2, "the terrain changed: made again");
+        // the row bounds: seen from deck 0 the block's top is 40 px over the floor; from deck 1, 40 px under it
+        terrain flatAgain;
+        flatAgain.create(6, 5, 8);
+        const std::uint8_t r2 = flatAgain.groundNumber("rock");
+        for (int j = 0; j <= 5; j++)
+            for (int i = 0; i <= 6; i++)
+                flatAgain.setCorner(i, j, 2);
+        for (int y = 1; y <= 5; y++)
+            for (int x = 1; x <= 6; x++)
+                flatAgain.fillColumn(x, y, r2);
+        flatAgain.changed();
+        terrainMesh a, b;
+        a.update(flatAgain, level, 0);
+        b.update(flatAgain, level, 1);
+        const float topRowFloor = level.tileCentreWorld(sf::Vector2f(1.f, 1.f)).y - 16.f;   // the row's back corner on the floor
+        check(std::abs(a.rowBounds(1).top - (topRowFloor - 40.f)) < 0.5f && std::abs(b.rowBounds(1).top - topRowFloor) < 0.5f,
+            "heights drawn from the deck seen from: its top 40 px up from deck 0's floor, level with deck 1's (" + f(a.rowBounds(1).top) + ", " +
+            f(b.rowBounds(1).top) + ")");
+        // a hill: a tile raised four half steps. its neighbours slope up to it (three at most); it drops a half step to them
+        terrain hill = flatAgain;
+        for (int j = 2; j <= 3; j++)
+            for (int i = 2; i <= 3; i++)
+                hill.setCorner(i, j, 6);
+        for (int y = 1; y <= 5; y++)
+            for (int x = 1; x <= 6; x++)
+                hill.fillColumn(x, y, r2);
+        hill.changed();
+        terrainMesh m;
+        m.update(hill, level, 0);
+        check(hill.topOf(3, 2)[2] == 5 && m.vertices(3, 3, 3) == 6 + 6 + 6 && hill.baseOf(3, 3) == 6,
+            "a raised tile: its neighbours slope up three half steps; it drops the rest, one band each side (" + std::to_string(m.vertices(3, 3, 3)) + " vertices)");
+    }
+
+    // ---- a body with terrain in the world ----
+    simulationManager sim;
+    world w(tm, sim);
+    vessel& home = w.add("terrainTest", false);
+    decks::derelictStation(home.layout);
+    for (int i = 0; i < 3; i++) sim.step();
+    vessel& body = w.addTerrainPatch(0, 5, 32);
+    for (int i = 0; i < 3; i++) sim.step();
+    check(body.kind == bodyKind::surface && body.ground && body.ground->sameAs(patch) && body.onGrid && body.layout.getLayerListSize() == (patch.height() + 1) / 2,
+        "a test patch at home: the seed's terrain, on the grid, decks up to its height (" + std::to_string(body.layout.getLayerListSize()) + ")");
+    check(w.regionAt(0).sun.on(), "the region's sun switched on, to see the patch lit");
+    w.regionAt(0).sun.azimuth = 200.f;
+    check(!w.overlapping(body, body.gridOffset, 0, 2, false) && !w.overlapping(home, home.gridOffset, 0, 1, false), "clear of the station (two tiles between)");
+    body.flight.update();
+    double expected = 0.0;
+    for (int y = 1; y <= patch.depth(); y++)
+        for (int x = 1; x <= patch.width(); x++)
+            for (int z = 0; z < patch.height(); z++)
+                if (const std::uint8_t c = patch.cell(x, y, z))
+                    expected += findGround(patch.groundKey(c))->kg;
+    check(std::abs(body.flight.status().mass - expected) < 1.0, "its mass is its cells': " + f(expected / 1000.0, 0) + " t");
+    int rockCells = 0;
+    for (const outlineCell& c : body.flight.outline()) rockCells += c.what == outlineCell::kind::rock;
+    check(rockCells == 32 * 32, "on the nav map: rock on every tile (" + std::to_string(rockCells) + ")");
+    {
+        sf::Vector2i high(1, 1), low(1, 1);
+        for (int y = 1; y <= 32; y++)
+            for (int x = 1; x <= 32; x++)
+            {
+                if (patch.baseOf(x, y) > patch.baseOf(high.x, high.y)) high = { x, y };
+                if (patch.columnTop(x, y) < patch.columnTop(low.x, low.y)) low = { x, y };
+            }
+        const int highDeck = (patch.baseOf(high.x, high.y) - 1) / 2;
+        const int aboveLow = (patch.columnTop(low.x, low.y) + 1) / 2;
+        check(world::takenAt(body, highDeck, high) && world::takenAt(body, 0, low) && !world::takenAt(body, aboveLow, low),
+            "the tiles it takes: its rock's decks (deck " + std::to_string(highDeck) + " on its highest ground; the low ground clear from deck " + std::to_string(aboveLow) + ")");
+    }
+    // saved and loaded
+    fs::current_path(cases);
+    {
+        gameManager files;
+        const std::string name = body.name;
+        const sf::Vector2i at = body.gridOffset;
+        worldFiles::save(w, files);
+        check(fs::exists(body.folder + "/terrain.dat"), "saved: its terrain beside its decks (" + body.folder + "/terrain.dat)");
+        check(worldFiles::load(w, files, tm), "loaded");
+        vessel* back = nullptr;
+        for (int i = 0; i < w.count(); i++) if (w.at(i).name == name) back = &w.at(i);
+        check(back && back->kind == bodyKind::surface && back->ground && back->ground->sameAs(patch) && back->onGrid && back->gridOffset == at &&
+            back->layout.getLayerListSize() == (patch.height() + 1) / 2, "back as it was: its terrain, its place, its decks");
+        check(w.regionAt(0).sun.on() && std::abs(w.regionAt(0).sun.azimuth - 200.f) < 1e-3f && std::abs(w.regionAt(0).sun.elevation - lighting::sunlight().elevation) < 1e-3f,
+            "the region's sun saved with it");
+        if (back)
+        {
+            sim.step();   // (a tick weighs it)
+            check(std::abs(back->flight.status().mass - expected) < 1.0, "its mass from its terrain again: " + f(back->flight.status().mass / 1000.0, 0) + " t");
+        }
+    }
+    fs::current_path(game);
+
+    std::cout << (failures == 0 ? "ALL PASSED" : "SOME FAILED") << ", failures=" << failures << std::endl;
+    return failures == 0 ? 0 : 1;
+}

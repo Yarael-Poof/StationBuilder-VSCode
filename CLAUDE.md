@@ -60,7 +60,41 @@ sources go in `CMakeLists.txt` (`stationCode`). New dependencies go in through C
   - A planet landing site is 256 x 256 tiles.
 - Damage: things work worse as they wear, then stop when broken. A new game starts as a derelict station.
 
-## Tests
+## Tests and screenshots
 
-The test suites (one console program per area) aren't in this repository yet. They live on the owner's machine. When
-you change something, build the game, and check behaviour with a small program if needed.
+- **Test suites:** `tests/<area>_test.cpp` has one console program per area. Each prints PASS/FAIL lines and ends with
+  a summary. Build them with `cmake --build <build dir> --target all_tests` (or one, such as `--target terrain_test`),
+  then run `ctest --test-dir <build dir> -L suite --output-on-failure`. On Linux with no screen, put `xvfb-run -a` in
+  front, since some suites use SFML render textures.
+  - Add a suite for each new area, and add checks when you change an area.
+  - Known failures, from the owner's smelter redesign: `processing_test`, `blueprint_test` and one check in
+    `contentwriter_test` still expect the old iron ore -> iron + slag smelter. Update them when the owner's new chain
+    (crusher -> magnetic separator -> smelter) settles, and ask first.
+- **Screenshots:** `tools/renders/<area>_render.cpp` draws parts of the game with its own drawing code into a hidden
+  window, and saves PNGs. Use them to see how something looks, with no input.
+  - Build with `--target all_renders` (or one).
+  - Run from `StationBuilder/` with an output prefix, for example
+    `xvfb-run -a ../build/linux-debug/tools/renders/terrain_render /tmp/shots/terrain`.
+  - Look at the pictures before saying something looks right. When the owner should see them, put them in the pull
+    request or commit them to the branch.
+  - Write a new render for a new visual feature (copy one that draws something similar).
+
+## Notes carried over from local sessions
+
+These are the notes Claude keeps on the owner's machine. `scripts/sync_claude_notes.py` copies them here from that
+machine. They are dated, and the code wins where they disagree with it. Longer plans are in `docs/claude/plans/`
+(terrain.md is the one in progress).
+
+@docs/claude/notes/vscode-cmake-only.md
+@docs/claude/notes/build-env-gotcha.md
+@docs/claude/notes/direction-3d.md
+@docs/claude/notes/ui-style.md
+@docs/claude/notes/simulation-roadmap.md
+@docs/claude/notes/damage-system.md
+@docs/claude/notes/subfloor.md
+@docs/claude/notes/player.md
+@docs/claude/notes/regions-exploration.md
+@docs/claude/notes/planet-terrain.md
+
+When something here changes in a cloud session (a decision, a finished step), update the note in `docs/claude/notes/`
+or the plan in `docs/claude/plans/`, and say so, so the owner's local notes can be brought up to date.
