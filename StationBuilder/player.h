@@ -5,6 +5,7 @@
 
 class isometricLevel;
 class tileObject;
+class terrain;
 
 //the player: something that moves about a deck (a cylinder, for now), carrying an inventory, with a torch that lights a
 //little of the way ahead. it is on one deck of one vessel, at a point on that deck's grid; WASD moves it (screen
@@ -76,8 +77,17 @@ namespace walking
 	{
 		const isometricLevel* own = nullptr;
 		std::vector<std::pair<const isometricLevel*, sf::Vector2i>> beside;
+		//a body with terrain (terrain.h): the player walks on its surface, not on floors, and its deck follows its height
+		//(decks: how many it has). nullptr for a body with decks of floors
+		const terrain* land = nullptr;
+		int decks = 0;
 		ground(const isometricLevel& _own) : own(&_own) {}
 	};
+	//the height (half steps from deck 0's floor) of the surface the player stands on at a point: the terrain's, or the
+	//floor of the deck (0) where there is no terrain
+	double heightAt(const ground& _ground, sf::Vector2f _at);
+	//the tile to start on, on a body with terrain: the standable tile nearest the middle of its grid. (0, 0) if none
+	sf::Vector2i startOnLand(const ground& _ground);
 	//a tile the player can be on: in the deck's area, floored (or a frame, or a walkway out in the open: a passable thing
 	//mounted outside, as the docking jetty and collar are), and nothing on it that stops it (or, where the deck has
 	//nothing, the same on a deck beside it)
@@ -120,6 +130,10 @@ public:
 
 	//puts it on a deck at its start (walking::startTile); false if nowhere there is walkable
 	bool placeAtStart(int _vessel, int _deck, const isometricLevel& _level);
+	//puts it on a body with terrain (walking::startOnLand), on the deck its surface is at; false if nowhere is standable
+	bool placeOnLand(int _vessel, const walking::ground& _ground);
+	//the deck its surface is at, on a body with terrain (within the deck count)
+	int deckAt(const walking::ground& _ground) const;
 	//moves it for _seconds the way _screenWay points (x right, y down; a length up to 1), stopped by walls and solid
 	//things and sliding along them. if it is somewhere it doesn't fit (something was built on it) it moves freely until
 	//it does. true if it moved

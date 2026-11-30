@@ -1011,6 +1011,17 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		_world.requestView(picked);
 		goInside = true;
 	}
+	//terrain: walk on it (the player is put on its surface, its deck follows the height)
+	if (v.kind == bodyKind::surface && v.ground)
+	{
+		ImGui::SameLine();
+		if (ImGui::Button("Walk on it"))
+		{
+			_world.requestView(picked);
+			walkOn = picked;
+			goInside = true;
+		}
+	}
 	ImGui::SameLine();
 	if (ImGui::Button("Centre"))
 	{

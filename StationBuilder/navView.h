@@ -30,6 +30,8 @@ public:
 	bool isFlyingKey(sf::Keyboard::Key _key) const;
 	//true once after "Go inside" was pressed: main switches the screen to that vessel and closes the map
 	bool takeGoInside() { const bool g = goInside; goInside = false; return g; }
+	//after "Walk on it": the terrain's vessel number, once (main puts the player on it); -1 if none
+	int takeWalkOn() { const int w = walkOn; walkOn = -1; return w; }
 
 	int picked = 0;    //the vessel picked (its number in the world)
 	//the sector map (M, or its button): the regions, where they are from each other, ships in transit between them, and
@@ -67,4 +69,5 @@ private:
 	sf::Vector2i dragStart;
 	sf::Vector2i dragLast;
 	bool goInside = false;
+	int walkOn = -1;
 };

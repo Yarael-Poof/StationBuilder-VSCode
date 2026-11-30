@@ -3,6 +3,7 @@
 #include "tileCatalogue.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace
 {
@@ -42,6 +43,54 @@ namespace
 	//the rock's layers: a half step each, in a few shades and tints, repeating
 	const sf::Vector3f strata[6] = { { 1.06f, 0.98f, 0.88f }, { 0.78f, 0.70f, 0.64f }, { 1.14f, 1.06f, 0.94f }, { 0.70f, 0.66f, 0.66f },
 		{ 1.00f, 0.86f, 0.72f }, { 0.86f, 0.84f, 0.86f } };
+}
+
+namespace
+{
+	//whether a point is inside a triangle (either winding)
+	bool inTriangle(sf::Vector2f _p, sf::Vector2f _a, sf::Vector2f _b, sf::Vector2f _c)
+	{
+		auto side = [](sf::Vector2f _p1, sf::Vector2f _p2, sf::Vector2f _q) { return (_p2.x - _p1.x) * (_q.y - _p1.y) - (_p2.y - _p1.y) * (_q.x - _p1.x); };
+		const float s1 = side(_a, _b, _p), s2 = side(_b, _c, _p), s3 = side(_c, _a, _p);
+		const bool neg = s1 < 0 || s2 < 0 || s3 < 0, pos = s1 > 0 || s2 > 0 || s3 > 0;
+		return !(neg && pos);
+	}
+}
+
+sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck)
+{
+	//the drawn top of a tile: its corners on the screen, each at its height (cut at the deck's top, as the mesh is)
+	const float ref = float(_shownDeck * terrainTuning::stepsPerDeck), cut = ref + float(terrainTuning::stepsPerDeck);
+	const sf::Vector2i near = _level.tileAtWorld(_world);
+	//a tile lifted by its height can be up to maxRise half steps up the screen (and a few tiles off the floor's diamond)
+	const int reach = 4;
+	sf::Vector2i best = near;
+	int bestDepth = std::numeric_limits<int>::min();
+	for (int dy = -reach; dy <= reach; dy++)
+		for (int dx = -reach; dx <= reach; dx++)
+		{
+			const sf::Vector2i t(near.x + dx, near.y + dy);
+			if (!_ground.hasGround(t.x, t.y))
+				continue;
+			const std::array<int, 4> top = _ground.topOf(t.x, t.y);
+			sf::Vector2f p[4];
+			for (int c = 0; c < 4; c++)
+			{
+				const int ci = t.x - 1 + (c == 1 || c == 2), cj = t.y - 1 + (c >= 2);
+				const float h = std::min(float(top[size_t(c)]), cut);
+				p[c] = _level.tileCentreWorld(sf::Vector2f(float(ci) + 0.5f, float(cj) + 0.5f)) - sf::Vector2f(0.f, (h - ref) * H);
+			}
+			if (!inTriangle(_world, p[0], p[1], p[2]) && !inTriangle(_world, p[0], p[2], p[3]))
+				continue;
+			//where tops overlap on the screen, the one in front (further down the grid) is what is drawn
+			const int depth = (t.x + t.y) * 1000 + int(std::lround(top[0] + top[1] + top[2] + top[3]));
+			if (depth > bestDepth)
+			{
+				bestDepth = depth;
+				best = t;
+			}
+		}
+	return best;
 }
 
 const sf::Texture& terrainMesh::grain()
@@ -94,6 +143,16 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 	if (_ground.empty())
 		return;
 	const int ref = _shownDeck * terrainTuning::stepsPerDeck;   //the shown deck's floor
+	//the cutaway: everything above the shown deck's top is cut away. the tops are capped there (so ground above it shows
+	//as a cut plane, shaded darker, and the decks above can't hide the ones seen); the rock below still shows
+	const int cut = ref + terrainTuning::stepsPerDeck;
+	auto shownHas = [&](int _x, int _y) { return _ground.hasGround(_x, _y); };
+	auto shownTop = [&](int _x, int _y) {
+		std::array<int, 4> t = _ground.topOf(_x, _y);
+		for (int& v : t)
+			v = std::min(v, cut);
+		return t;
+	};
 	//the grounds' colours, by palette number
 	const std::vector<std::string>& palette = _ground.palette();
 	std::vector<sf::Color> tops(palette.size(), sf::Color(140, 124, 104)), faces(palette.size(), sf::Color(112, 98, 84));
@@ -141,14 +200,14 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 		for (int x = 1; x <= W; x++)
 		{
 			r.start[size_t(x - 1)] = r.colours.size();
-			if (!_ground.hasGround(x, y))
+			if (!shownHas(x, y))
 				continue;
-			const std::array<int, 4> mine = _ground.topOf(x, y);
+			const std::array<int, 4> mine = shownTop(x, y);
 			const float variation = 0.94f + 0.12f * float(smooth(x * 1.7, y * 1.7, 2.2, 21));
 			//its faces in front, down to the neighbour's ground there (or the terrain's foot), in bands a half step high
 			auto face = [&](int _a, int _b, int _nx, int _ny, int _na, int _nb, bool _left) {
-				const bool there = _ground.hasGround(_nx, _ny);
-				const std::array<int, 4> n = there ? _ground.topOf(_nx, _ny) : std::array<int, 4>{ 0, 0, 0, 0 };
+				const bool there = shownHas(_nx, _ny);
+				const std::array<int, 4> n = there ? shownTop(_nx, _ny) : std::array<int, 4>{ 0, 0, 0, 0 };
 				const float topA = float(mine[size_t(_a)]), topB = float(mine[size_t(_b)]), lowA = float(n[size_t(_na)]), lowB = float(n[size_t(_nb)]);
 				if (topA <= lowA + 1e-3f && topB <= lowB + 1e-3f)
 					return;
@@ -195,7 +254,9 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 			const int low = *std::min_element(mine.begin(), mine.end());
 			const bool alongTB = std::abs(mine[0] - mine[2]) <= std::abs(mine[1] - mine[3]);
 			const int tris[2][2][3] = { { { 0, 1, 2 }, { 0, 2, 3 } }, { { 3, 0, 1 }, { 3, 1, 2 } } };
-			const std::uint8_t topGround = _ground.cell(x, y, std::max(_ground.columnTop(x, y) - 1, 0));
+			const std::uint8_t topGround = _ground.cell(x, y, std::max(std::min(_ground.columnTop(x, y), cut) - 1, 0));
+			//a top cut off by the cutaway: rock cut through, shaded darker
+			const float cutShade = _ground.columnTop(x, y) > cut ? 0.62f : 1.f;
 			for (const auto& t : tris[alongTB ? 0 : 1])
 				for (int k = 0; k < 3; k++)
 				{
@@ -204,7 +265,7 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 					float nx = 0.f, ny = 0.f, nz = 1.f;
 					slopeAt(ci, cj, nx, ny, nz);
 					//(a little of the slope baked into the colour, so the shape reads in the dark between lights)
-					const float shade = depthShade(float(low)) * variation * (0.85f + 0.15f * std::clamp(0.6f + ny * 0.8f - nx * 0.2f, 0.f, 1.f)) * brighten;
+					const float shade = depthShade(float(low)) * variation * cutShade * (0.85f + 0.15f * std::clamp(0.6f + ny * 0.8f - nx * 0.2f, 0.f, 1.f)) * brighten;
 					const sf::Vector2f p = at(ci, cj, float(mine[size_t(c)]));
 					r.colours.push_back(sf::Vertex(p, scaled(tops[topGround], shade), texTop[c]));
 					r.normals.push_back(sf::Vertex(p, normalColour(nx, ny, nz, heightPx(float(mine[size_t(c)])))));

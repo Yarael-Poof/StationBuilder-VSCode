@@ -31,6 +31,15 @@
    floor still clamp at 0 (lamps' falloff on low ground is approximate).
 3. Walking on terrain (height follows the surface, cliffs block, deck follows height), hover/picking with heights,
    cave cutaway (above the player's deck cut away, cut rock hatched, lower decks darker).
+   **Built 2026-11-30 (cloud, uncommitted)**: a tile is standable when it has ground and no cliff (no corner over
+   maxRise above its lowest); the walking ground takes the terrain (walking::ground::land), the player's height is the
+   surface under it (terrain::surfaceAt), its deck is floor(height / 2) and the view follows; the figure is lifted to
+   its surface. "Walk on it" in the nav panel puts the player on a terrain body. Cutaway: tops capped at the shown deck's
+   top, the cut tops shaded darker. Hover picks the tile whose drawn top is under the cursor (pickOnTerrain).
+   Tests: terrain_test (walking, cutaway, hover); render terrain_walk_render.
+   **Not yet**: caves can't be walked (the walkable surface is the top, so a cave is under a hill with no way in); the
+   test patch's back plateau has no ramp (the cliff walls it off from the start: 631 of 978 standable tiles reachable);
+   cut rock isn't hatched yet (darker only); the lit figure is hard to see at the cutaway's zoom.
 4. Asteroids as terrain lumps (generator from region kinds' rocks; replace rock items; mass/outline from cells).
 5. Planet landing-site regions (256 x 256: chunk culling, generator, sun, landing/parking on flat ground), building on
    terrain with levelling. Then mining digs cells.

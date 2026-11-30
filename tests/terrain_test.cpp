@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <cmath>
+#include <limits>
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -17,6 +18,7 @@
 #include "world.h"
 #include "terrain.h"
 #include "terrainView.h"
+#include "player.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -207,7 +209,7 @@ int main()
                 hill.fillColumn(x, y, r2);
         hill.changed();
         terrainMesh m;
-        m.update(hill, level, 0);
+        m.update(hill, level, 3);   //(seen from deck 3, so the hill's top is under the cut: deck 0's would cut it flat)
         check(hill.topOf(3, 2)[2] == 5 && m.vertices(3, 3, 3) == 6 + 6 + 6 && hill.baseOf(3, 3) == 6,
             "a raised tile: its neighbours slope up three half steps; it drops the rest, one band each side (" + std::to_string(m.vertices(3, 3, 3)) + " vertices)");
     }
@@ -248,6 +250,117 @@ int main()
         const int aboveLow = (patch.columnTop(low.x, low.y) + 1) / 2;
         check(world::takenAt(body, highDeck, high) && world::takenAt(body, 0, low) && !world::takenAt(body, aboveLow, low),
             "the tiles it takes: its rock's decks (deck " + std::to_string(highDeck) + " on its highest ground; the low ground clear from deck " + std::to_string(aboveLow) + ")");
+    }
+    // ---- walking on it ----
+    {
+        const terrain& g = *body.ground;
+        walking::ground land(*body.layout.getIsoLevel(0.f));
+        land.land = &g;
+        land.decks = body.layout.getLayerListSize();
+        int standable = 0, cliffs = 0, agree = 0, tiles = 0;
+        for (int y = 1; y <= g.depth(); y++)
+            for (int x = 1; x <= g.width(); x++)
+            {
+                const bool s = g.standable(x, y);
+                standable += s;
+                tiles++;
+                if (g.hasGround(x, y) && !s)
+                    cliffs++;
+                agree += s == walking::walkable(land, { x, y });
+            }
+        check(standable > 0 && cliffs > 0 && agree == tiles, "standable tiles: " + std::to_string(standable) + " of " + std::to_string(tiles) +
+            ", cliffs stop it (" + std::to_string(cliffs) + " cliff tiles), walking agrees with the terrain everywhere");
+        // the surface meets across every edge between standable tiles (no step where a slope runs on)
+        int steps = 0;
+        for (int y = 1; y <= g.depth(); y++)
+            for (int x = 1; x <= g.width(); x++)
+            {
+                if (!g.standable(x, y))
+                    continue;
+                if (x < g.width() && g.standable(x + 1, y) && std::abs(g.surfaceAt(x + 0.4999, y) - g.surfaceAt(x + 0.5001, y)) > 0.01)
+                    steps++;
+                if (y < g.depth() && g.standable(x, y + 1) && std::abs(g.surfaceAt(x, y + 0.4999) - g.surfaceAt(x, y + 0.5001)) > 0.01)
+                    steps++;
+            }
+        check(steps == 0, "the surface meets across each edge between standable tiles (" + std::to_string(steps) + " steps)");
+        // a player walks on it in every direction; after each step it stands on standable ground, on the deck its height is at
+        player you;
+        check(you.placeOnLand(w.numberOf(body), land) && you.placed, "the player is put on the terrain");
+        const sf::Vector2f start = you.position;
+        bool onDeck = true, onGround = true, moved = false;
+        float farthest = 0.f;
+        const sf::Vector2f screenWays[8] = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } };
+        for (const sf::Vector2f& way : screenWays)
+            for (int i = 0; i < 40; i++)
+            {
+                you.walk(land, way, 0.05f);
+                const sf::Vector2i t = you.tile();
+                onGround = onGround && g.standable(t.x, t.y);
+                onDeck = onDeck && you.deck == you.deckAt(land);
+                farthest = std::max(farthest, std::hypot(you.position.x - start.x, you.position.y - start.y));
+            }
+        moved = farthest > 2.f;
+        check(onGround, "walking: it stays on standable ground (cliffs stop it)");
+        check(onDeck, "walking: its deck is the one its height is at");
+        check(moved, "walking: it goes about (" + f(farthest, 1) + " tiles from its start)");
+        // the height it stands at: the surface, and the deck under it
+        sf::Vector2i high(0, 0);
+        for (int y = 1; y <= g.depth(); y++)
+            for (int x = 1; x <= g.width(); x++)
+                if (g.standable(x, y) && (high.x == 0 || g.surfaceAt(x, y) > g.surfaceAt(high.x, high.y)))
+                    high = { x, y };
+        player top;
+        top.placeOnLand(w.numberOf(body), land);
+        top.position = sf::Vector2f(high);
+        top.deck = top.deckAt(land);
+        check(top.deck == int(std::floor(g.surfaceAt(high.x, high.y) / terrainTuning::stepsPerDeck)),
+            "its highest standable tile (" + f(g.surfaceAt(high.x, high.y), 0) + " half steps) is on deck " + std::to_string(top.deck));
+    }
+    // the cutaway: seen from deck 0, nothing above the deck's top is drawn; from the top deck, everything standable is
+    {
+        const isometricLevel& lev = *body.layout.getIsoLevel(0.f);
+        terrainMesh low, high;
+        low.update(*body.ground, lev, 0);
+        high.update(*body.ground, lev, int(body.layout.getLayerListSize()) - 1);
+        //nothing is drawn above the deck's top (the cut plane, stepsPerDeck half steps above its floor): the highest point
+        //of the grid's corners, cut, is the lowest on screen the drawing may reach
+        float highest = std::numeric_limits<float>::max();
+        for (int j = 0; j <= 32; j++)
+            for (int i = 0; i <= 32; i++)
+                highest = std::min(highest, lev.tileCentreWorld(sf::Vector2f(i + 0.5f, j + 0.5f)).y - terrainTuning::stepsPerDeck * terrainTuning::stepPx);
+        float drawnTop = std::numeric_limits<float>::max();
+        bool allGround = true;
+        for (int y = 1; y <= 32; y++)
+        {
+            drawnTop = std::min(drawnTop, low.rowBounds(y).top);
+            for (int x = 1; x <= 32; x++)
+                if (body.ground->hasGround(x, y))
+                    allGround = allGround && low.vertices(y, x, x) > 0;
+        }
+        check(drawnTop >= highest - 0.5f && allGround, "the cutaway: nothing above the deck's top is drawn from deck 0, and all the ground is (" +
+            f(drawnTop - highest, 1) + " px from the cut)");
+        // the hover: a standable tile's drawn top, seen from the deck its height is on, picks that tile
+        int picked = 0, missed = 0;
+        for (int y = 1; y <= 32; y++)
+            for (int x = 1; x <= 32; x++)
+            {
+                if (!body.ground->standable(x, y))
+                    continue;
+                const double h = body.ground->surfaceAt(x, y);
+                const int deckOf = int(std::floor(h / terrainTuning::stepsPerDeck));
+                const float lift = float(h - deckOf * terrainTuning::stepsPerDeck) * terrainTuning::stepPx;
+                const sf::Vector2f on = lev.tileCentreWorld(sf::Vector2f(float(x), float(y))) - sf::Vector2f(0.f, lift);
+                const sf::Vector2i got = pickOnTerrain(lev, *body.ground, on, deckOf);
+                (got == sf::Vector2i(x, y) ? picked : missed)++;
+            }
+        check(missed == 0 && picked > 0, "the hover: a tile's drawn top picks that tile (" + std::to_string(picked) + " of " + std::to_string(picked + missed) + ")");
+        size_t lowCount = 0, highCount = 0;
+        for (int y = 1; y <= 32; y++)
+        {
+            lowCount += low.vertices(y, 1, 32);
+            highCount += high.vertices(y, 1, 32);
+        }
+        check(lowCount > 0 && highCount > lowCount, "the cutaway: more of the ground shows from the top deck (" + std::to_string(lowCount) + " < " + std::to_string(highCount) + " vertices)");
     }
     // saved and loaded
     fs::current_path(cases);

@@ -13,6 +13,10 @@ class isometricLevel;
 //row is one draw, in among the decks' sprites as they are drawn row by row (a hill hides what is behind it). two sets:
 //the colours (over the grain picture), and the normals and heights for the lighting (the colours' shapes serve for the
 //passes drawn in one colour by a shader: rooms, the glow's black)
+//the tile whose drawn top a point on the screen is over, seen from _shownDeck (the same cutaway as the mesh): the
+//surface is up to a tile's height above the deck's floor, so the point is moved up the screen by it until it settles
+sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck);
+
 class terrainMesh
 {
 public:

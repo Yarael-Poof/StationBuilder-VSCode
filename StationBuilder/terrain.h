@@ -42,6 +42,15 @@ public:
 	//its top as drawn: each corner at most maxRise half steps over its lowest
 	std::array<int, 4> topOf(int _x, int _y) const;
 
+	//---- walking ----
+	//a tile you can stand on: it has ground, and no cliff (no corner more than maxRise half steps over its lowest). the
+	//drawn top of a standable tile is its real surface, so standable tiles next to each other meet without a step; a cliff
+	//or an empty tile is where walking stops
+	bool standable(int _x, int _y) const;
+	//the height (half steps) of the surface under a point on the grid (a tile's centre at whole numbers): its tile's top
+	//interpolated over the corners. 0 outside the terrain
+	double surfaceAt(double _x, double _y) const;
+
 	//---- what it is made of ----
 	//a cell's ground, by its number in the palette (0: nothing)
 	std::uint8_t cell(int _x, int _y, int _z) const;

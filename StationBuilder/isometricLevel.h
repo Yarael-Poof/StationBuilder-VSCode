@@ -81,6 +81,8 @@ public:
 	//the tile whose floor diamond contains a world point, as 1-based tile coords. this is the exact inverse of
 	//how tiles are laid out, so anywhere inside a diamond picks that tile. it can be outside the level: check isInLevel
 	sf::Vector2i tileAtWorld(sf::Vector2f _world) const;
+	//the same without rounding: where a point on the screen is on the grid (a tile's centre at whole numbers)
+	sf::Vector2f gridAtWorld(sf::Vector2f _world) const;
 	//true if 1-based tile coords are inside this level
 	bool isInLevel(sf::Vector2i _tileCoords) const;
 	void clearAll();

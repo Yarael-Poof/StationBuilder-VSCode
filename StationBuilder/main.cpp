@@ -35,6 +35,7 @@
 #include "navView.h"
 #include "lighting.h"
 #include "player.h"
+#include "terrain.h"
 #include "inventoryView.h"
 #include "fps.h"
 #include <iostream>
@@ -847,6 +848,9 @@ int main()
                 {
                     // what it walks on: its deck, and the decks of the bodies beside it on the region grid at its height
                     walking::ground under(*HaxelPort.getIsoLevel(float(you.deck)));
+                    // on a body with terrain, the player walks on its surface, and the deck goes with the height
+                    under.land = here.ground.get();
+                    under.decks = here.layout.getLayerListSize();
                     std::vector<besideVessel> nextTo;
                     for (const besideVessel& b : universe.beside(here))
                     {
@@ -876,7 +880,9 @@ int main()
         if (cameraFollows && !moving && you.vessel == universe.viewedNumber() && HaxelPort.getCurrentLevel() == you.deck)
         {
             sf::View followed = window.getView();
-            const sf::Vector2f target = HaxelPort.getIsoLevel(float(you.deck))->tileCentreWorld(you.position) - sf::Vector2f(0.f, playerArt::bodyHeight * 0.5f);
+            const double standing = here.ground ? here.ground->surfaceAt(you.position.x, you.position.y) : 0.0;
+            const sf::Vector2f lift(0.f, float(standing - double(you.deck * terrainTuning::stepsPerDeck)) * terrainTuning::stepPx);
+            const sf::Vector2f target = HaxelPort.getIsoLevel(float(you.deck))->tileCentreWorld(you.position) - lift - sf::Vector2f(0.f, playerArt::bodyHeight * 0.5f);
             const sf::Vector2f off = target - followed.getCenter();
             if (off.x * off.x + off.y * off.y < 0.25f)
                 cameraFollows = false;
@@ -967,6 +973,16 @@ int main()
             nav.draw(universe, panelScale, fonts.panel);
         if (nav.takeGoInside())
             setNav(false);
+        // "walk on it" on a terrain body: the player is put on its surface (the screen goes there with it)
+        if (const int walkOn = nav.takeWalkOn(); walkOn >= 0 && walkOn < universe.count())
+        {
+            vessel& terrainBody = universe.at(walkOn);
+            walking::ground onLand(*terrainBody.layout.getIsoLevel(0.f));
+            onLand.land = terrainBody.ground.get();
+            onLand.decks = terrainBody.layout.getLayerListSize();
+            if (terrainBody.ground && you.placeOnLand(walkOn, onLand))
+                cameraFollows = true;
+        }
         nav.readControls(universe, showNav && window.hasFocus() && !ImGui::GetIO().WantTextInput);
         // which vessel is on screen
         gui::label(ImVec2(60, 26), ImVec2(260, 18), here.name + (here.region >= 0 ? "  (" + universe.regionAt(here.region).name + ")" :
@@ -1020,9 +1036,12 @@ int main()
         power.update();
         powerView::applyDeviceShading(power, HaxelPort, HaxelPort.getCurrentLevel());
 
-        // the tile under the mouse cursor: the one whose floor diamond the cursor is in (may be off the map)
+        // the tile under the mouse cursor: the one whose floor diamond the cursor is in (may be off the map). on a body with
+        // terrain, the one whose drawn surface the cursor is over (its heights lift it up the screen)
         const sf::Vector2i mousePixel = sf::Mouse::getPosition(window);
-        const sf::Vector2i hoveredTile = HaxelPort.getCurrentIsoLevel()->tileAtWorld(window.mapPixelToCoords(mousePixel, window.getView()));
+        const sf::Vector2f mouseWorld = window.mapPixelToCoords(mousePixel, window.getView());
+        const sf::Vector2i hoveredTile = here.ground ? pickOnTerrain(*HaxelPort.getCurrentIsoLevel(), *here.ground, mouseWorld, HaxelPort.getCurrentLevel()) :
+            HaxelPort.getCurrentIsoLevel()->tileAtWorld(mouseWorld);
         const bool hoveredInLevel = !showNav && HaxelPort.getCurrentIsoLevel()->isInLevel(hoveredTile);
         // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
         // to it. drawn with it, moved onto its grid
@@ -1359,10 +1378,13 @@ int main()
             lighting::figure youLit;
             if (youHere)
             {
+                // standing on terrain: its surface is above the deck's floor by the height (its half steps) it stands at
+                const double standing = shownBodies[size_t(yourShown)]->ground ? shownBodies[size_t(yourShown)]->ground->surfaceAt(you.position.x, you.position.y) : 0.0;
+                const sf::Vector2f lift(0.f, float(standing - double(you.deck * terrainTuning::stepsPerDeck)) * terrainTuning::stepPx);
                 youSprite.setTexture(youArt.colours);
                 youSprite.setTextureRect(playerArt::frameRect(playerArt::frameFor(you.facing)));
                 youSprite.setOrigin(playerArt::baseX, playerArt::baseY);
-                youSprite.setPosition(yourDeck.tileCentreWorld(you.position));
+                youSprite.setPosition(yourDeck.tileCentreWorld(you.position) - lift);
                 youFigure.drawable = &youSprite;
                 youFigure.over = walking::tilesUnder(yourDeck, you.position, player::radius);
                 youFigure.after = youFigure.over.empty() ? you.tile() : youFigure.over.back();
@@ -1372,7 +1394,7 @@ int main()
                 youLit.tile = you.tile();
                 youLit.after = youFigure.after;
                 youLit.over = youFigure.over;
-                youLit.torchFloor = yourDeck.tileCentreWorld(you.position + you.facing * player::radius);
+                youLit.torchFloor = yourDeck.tileCentreWorld(you.position + you.facing * player::radius) - lift;
                 youLit.torchHeight = playerArt::lensHeight;
                 youLit.torchWay = sf::Vector2f(you.facing.x - you.facing.y, (you.facing.x + you.facing.y) * 0.5f);
                 youLit.torchReach = you.torch ? player::torchReach : 0.f;

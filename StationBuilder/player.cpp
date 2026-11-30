@@ -1,5 +1,6 @@
 #include "player.h"
 #include "isometricLevel.h"
+#include "terrain.h"
 #include "tileCatalogue.h"
 #include <algorithm>
 #include <cmath>
@@ -259,6 +260,21 @@ namespace
 		});
 		return clear;
 	}
+	//on a body with terrain: standable ground, with nothing on this deck that stops it
+	bool walkableLand(const walking::ground& _ground, sf::Vector2i _tile)
+	{
+		if (!_ground.land->standable(_tile.x, _tile.y) || !_ground.own->inArea(_tile))
+			return false;
+		const tile* t = tileAt(*_ground.own, _tile);
+		if (!t)
+			return false;
+		bool clear = true;
+		t->forEachObject([&](tileObject* _o) {
+			if (_o->layer == tileLayer::fixture && passing::stops(*_o))
+				clear = false;
+		});
+		return clear;
+	}
 	//the deck has something on the tile (so a deck beside it can't be walked on there)
 	bool takenOn(const isometricLevel& _level, sf::Vector2i _tile)
 	{
@@ -281,8 +297,38 @@ namespace
 
 namespace walking
 {
+	double heightAt(const ground& _ground, sf::Vector2f _at)
+	{
+		return _ground.land ? _ground.land->surfaceAt(_at.x, _at.y) : 0.0;
+	}
+
+	sf::Vector2i startOnLand(const ground& _ground)
+	{
+		if (!_ground.land)
+			return sf::Vector2i();
+		const int w = _ground.land->width(), d = _ground.land->depth();
+		const sf::Vector2f middle((w + 1) * 0.5f, (d + 1) * 0.5f);
+		sf::Vector2i best;
+		float bestDistance = std::numeric_limits<float>::max();
+		for (int y = 1; y <= d; y++)
+			for (int x = 1; x <= w; x++)
+			{
+				if (!walkable(_ground, { x, y }) || !fits(_ground, sf::Vector2f(float(x), float(y)), player::radius))
+					continue;
+				const float dx = x - middle.x, dy = y - middle.y;
+				if (dx * dx + dy * dy < bestDistance)
+				{
+					bestDistance = dx * dx + dy * dy;
+					best = { x, y };
+				}
+			}
+		return best;
+	}
+
 	bool walkable(const ground& _ground, sf::Vector2i _tile)
 	{
+		if (_ground.land)
+			return walkableLand(_ground, _tile);
 		if (walkableOn(*_ground.own, _tile))
 			return true;
 		if (takenOn(*_ground.own, _tile))
@@ -432,6 +478,25 @@ bool player::placeAtStart(int _vessel, int _deck, const isometricLevel& _level)
 	return true;
 }
 
+bool player::placeOnLand(int _vessel, const walking::ground& _ground)
+{
+	const sf::Vector2i start = walking::startOnLand(_ground);
+	if (start == sf::Vector2i())
+		return false;
+	vessel = _vessel;
+	position = sf::Vector2f(start);
+	deck = deckAt(_ground);
+	placed = true;
+	return true;
+}
+
+int player::deckAt(const walking::ground& _ground) const
+{
+	//the deck whose floor is at or below the surface: each deck is terrainTuning::stepsPerDeck half steps high
+	const int top = std::max(_ground.decks - 1, 0);
+	return std::clamp(int(std::floor(walking::heightAt(_ground, position) / terrainTuning::stepsPerDeck)), 0, top);
+}
+
 bool player::walk(const walking::ground& _level, sf::Vector2f _screenWay, float _seconds)
 {
 	sf::Vector2f way = walking::screenToGrid(_screenWay);
@@ -463,6 +528,9 @@ bool player::walk(const walking::ground& _level, sf::Vector2f _screenWay, float 
 		if (!moved)
 			break;
 	}
+	//on terrain, the deck goes with the height it is standing at
+	if (_level.land)
+		deck = deckAt(_level);
 	return position != from;
 }
 

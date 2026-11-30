@@ -380,16 +380,23 @@ sf::Vector2f isometricLevel::tileCentreWorld(sf::Vector2f _tileCoords) const
 	return sf::Vector2f(hw * (x - y) + diamondCentreX, hh * (x + y) + diamondCentreY);
 }
 
-sf::Vector2i isometricLevel::tileAtWorld(sf::Vector2f _world) const
+sf::Vector2f isometricLevel::gridAtWorld(sf::Vector2f _world) const
 {
 	//undo tileCentreWorld: relative to tile 1,1's centre, d = (hw (x - y), hh (x + y)), so
-	//x = (d.x/hw + d.y/hh) / 2 and y = (d.y/hh - d.x/hw) / 2. a point inside a diamond is within half a
-	//tile of its centre in both x and y, so rounding to the nearest whole tile picks exactly that diamond
+	//x = (d.x/hw + d.y/hh) / 2 and y = (d.y/hh - d.x/hw) / 2 (tile 1,1 at 1,1 here)
 	const float hw = halfDiamondWidth(tileSize), hh = halfDiamondHeight(tileSize);
 	const sf::Vector2f d = _world - sf::Vector2f(diamondCentreX, diamondCentreY);
 	const float x = (d.x / hw + d.y / hh) / 2.f;
 	const float y = (d.y / hh - d.x / hw) / 2.f;
-	return sf::Vector2i(int(std::floor(x + 0.5f)) + 1, int(std::floor(y + 0.5f)) + 1);
+	return sf::Vector2f(x + 1.f, y + 1.f);
+}
+
+sf::Vector2i isometricLevel::tileAtWorld(sf::Vector2f _world) const
+{
+	//a point inside a diamond is within half a tile of its centre in both x and y, so rounding to the nearest whole
+	//tile picks exactly that diamond
+	const sf::Vector2f g = gridAtWorld(_world);
+	return sf::Vector2i(int(std::floor(g.x + 0.5f)), int(std::floor(g.y + 0.5f)));
 }
 
 bool isometricLevel::isInLevel(sf::Vector2i _tileCoords) const

@@ -51,6 +51,28 @@ std::array<int, 4> terrain::topOf(int _x, int _y) const
 	return c;
 }
 
+bool terrain::standable(int _x, int _y) const
+{
+	if (!inside(_x, _y) || !hasGround(_x, _y))
+		return false;
+	const std::array<int, 4> c = cornersOf(_x, _y);
+	const int base = *std::min_element(c.begin(), c.end());
+	for (int v : c)
+		if (v - base > terrainTuning::maxRise)
+			return false;
+	return true;
+}
+
+double terrain::surfaceAt(double _x, double _y) const
+{
+	const int x = int(std::floor(_x + 0.5)), y = int(std::floor(_y + 0.5));
+	if (!inside(x, y))
+		return 0.0;
+	const std::array<int, 4> c = cornersOf(x, y);   //top, right, bottom, left: in order round the tile
+	const double u = std::clamp(_x - (x - 0.5), 0.0, 1.0), v = std::clamp(_y - (y - 0.5), 0.0, 1.0);
+	return (1 - u) * (1 - v) * c[0] + u * (1 - v) * c[1] + u * v * c[2] + (1 - u) * v * c[3];
+}
+
 std::uint8_t terrain::cell(int _x, int _y, int _z) const
 {
 	if (!inside(_x, _y) || _z < 0 || _z >= h)
