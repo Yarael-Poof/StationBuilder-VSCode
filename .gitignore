@@ -370,3 +370,7 @@ build/
 
 # the content editor (F7) keeps a backup of each file it changes
 *.bak
+
+# stray files: crash dumps, and a notification hook's signal files written to a mangled path
+*.stackdump
+*claude-notify-signals*

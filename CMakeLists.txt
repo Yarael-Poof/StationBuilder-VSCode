@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
-project(StationBuilder LANGUAGES CXX RC)
+project(StationBuilder LANGUAGES CXX)
+if(WIN32)
+    enable_language(RC)   # the game's icon and version (StationBuilder.rc)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -128,25 +131,27 @@ if(MSVC)
 endif()
 
 # the game
-add_executable(StationBuilder
-    ${SRC_DIR}/main.cpp
-    ${SRC_DIR}/StationBuilder.rc
-)
+add_executable(StationBuilder ${SRC_DIR}/main.cpp)
+if(WIN32)
+    target_sources(StationBuilder PRIVATE ${SRC_DIR}/StationBuilder.rc)
+endif()
 target_link_libraries(StationBuilder PRIVATE stationCode)
 
-# Copy SFML runtime DLLs next to the executable so it runs without PATH tweaks
-add_custom_command(TARGET StationBuilder POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_RUNTIME_DLLS:StationBuilder> $<TARGET_FILE_DIR:StationBuilder>
-    COMMAND_EXPAND_LISTS
-)
-
-# SFML audio needs OpenAL, which isn't a CMake target
-find_file(OPENAL_DLL openal32.dll PATHS ${CMAKE_PREFIX_PATH} PATH_SUFFIXES bin NO_DEFAULT_PATH)
-if(OPENAL_DLL)
+if(WIN32)
+    # Copy SFML runtime DLLs next to the executable so it runs without PATH tweaks
     add_custom_command(TARGET StationBuilder POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${OPENAL_DLL} $<TARGET_FILE_DIR:StationBuilder>
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_RUNTIME_DLLS:StationBuilder> $<TARGET_FILE_DIR:StationBuilder>
+        COMMAND_EXPAND_LISTS
     )
+
+    # SFML audio needs OpenAL, which isn't a CMake target
+    find_file(OPENAL_DLL openal32.dll PATHS ${CMAKE_PREFIX_PATH} PATH_SUFFIXES bin NO_DEFAULT_PATH)
+    if(OPENAL_DLL)
+        add_custom_command(TARGET StationBuilder POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different ${OPENAL_DLL} $<TARGET_FILE_DIR:StationBuilder>
+        )
+    endif()
 endif()
 
 # The game loads assets (tiles/, gui/, *.level) relative to the working directory,
