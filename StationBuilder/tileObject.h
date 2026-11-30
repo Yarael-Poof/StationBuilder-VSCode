@@ -15,7 +15,7 @@ class tileObject : public sf::Sprite
 public:
 	tileObject();
 	tileObject(textureManager* _textureMaster,std::string _key, const sf::Vector2f& _screenPosition =sf::Vector2f(0,0),
-    sf::Vector2f& _scale=sf::Vector2f(1,1), float _rotation=0.f, const sf::Color& _colour=sf::Color::White);
+    const sf::Vector2f& _scale=sf::Vector2f(1,1), float _rotation=0.f, const sf::Color& _colour=sf::Color::White);
 	void SetWorldPosition(float _x, float _y);
 	void SetWorldPosition(const sf::Vector2f& _position);
 	sf::Vector2f GetWorldPosition();

@@ -1,7 +1,7 @@
 #pragma once
 #include "isometricLevel.h"
 #include "textureManager.h"
-#include <SFML/graphics.hpp>
+#include <SFML/Graphics.hpp>
 #include <iostream>
 #include <string>
 class station

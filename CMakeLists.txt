@@ -26,7 +26,12 @@ FetchContent_Declare(imgui
 FetchContent_MakeAvailable(imgui)
 
 set(IMGUI_DIR ${imgui_SOURCE_DIR})
-set(IMGUI_SFML_FIND_SFML ON CACHE BOOL "" FORCE)
+# linux packages ship shared SFML only, so imgui-sfml must not ask for the static one; the find_package above is used
+if(WIN32)
+    set(IMGUI_SFML_FIND_SFML ON CACHE BOOL "" FORCE)
+else()
+    set(IMGUI_SFML_FIND_SFML OFF CACHE BOOL "" FORCE)
+endif()
 set(IMGUI_SFML_IMGUI_DEMO OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(imgui-sfml
     GIT_REPOSITORY https://github.com/SFML/imgui-sfml.git

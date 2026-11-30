@@ -12,7 +12,7 @@ tileObject::tileObject()
 
 }
 tileObject::tileObject(textureManager* _textureMaster, std::string _key, const sf::Vector2f& _screenPosition,
-	 sf::Vector2f& _scale, float _rotation, const sf::Color& _colour)
+	 const sf::Vector2f& _scale, float _rotation, const sf::Color& _colour)
 {
 	//an old key from an older save loads as the item it became ("pumpLR" -> a pump turned twice)
 	std::string aliasSettings;
