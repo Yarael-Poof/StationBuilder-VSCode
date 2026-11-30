@@ -10,6 +10,8 @@ namespace terrainTuning
 	const float stepPx = 20.f;      //a half step on screen: half a deck (a deck rises 40)
 	const int stepsPerDeck = 2;
 	const int maxRise = 3;          //a tile's top slopes up at most this many half steps from its lowest corner; more is a cliff
+	const double stepUp = 1.0;      //half steps the player can step up or down from where it is to where it goes
+	const int headroom = 2;         //half steps of open space a cave needs over its floor to be walked in (a deck)
 }
 
 //the ground of a body (an asteroid, a planet's surface, a test patch), on the body's own grid: its shape and what it is
@@ -50,6 +52,13 @@ public:
 	//the height (half steps) of the surface under a point on the grid (a tile's centre at whole numbers): its tile's top
 	//interpolated over the corners. 0 outside the terrain
 	double surfaceAt(double _x, double _y) const;
+	//the floors of caves in a column: each run of empty cells under rock, at least headroom high, with rock (or the
+	//terrain's foot) under it. their heights, from the lowest
+	std::vector<int> caveFloors(int _x, int _y) const;
+	//where the player can stand on a tile at a point (moved into the tile if it is outside it), coming from _height: of
+	//its floors (the surface, if it is standable, and its caves' floors), the one nearest _height, if that is within
+	//stepUp of it. false if there is none
+	bool floorNear(int _x, int _y, double _px, double _py, double _height, double& _floor) const;
 
 	//---- what it is made of ----
 	//a cell's ground, by its number in the palette (0: nothing)

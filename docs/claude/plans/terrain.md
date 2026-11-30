@@ -31,15 +31,24 @@
    floor still clamp at 0 (lamps' falloff on low ground is approximate).
 3. Walking on terrain (height follows the surface, cliffs block, deck follows height), hover/picking with heights,
    cave cutaway (above the player's deck cut away, cut rock hatched, lower decks darker).
-   **Built 2026-11-30 (cloud, uncommitted)**: a tile is standable when it has ground and no cliff (no corner over
-   maxRise above its lowest); the walking ground takes the terrain (walking::ground::land), the player's height is the
-   surface under it (terrain::surfaceAt), its deck is floor(height / 2) and the view follows; the figure is lifted to
-   its surface. "Walk on it" in the nav panel puts the player on a terrain body. Cutaway: tops capped at the shown deck's
-   top, the cut tops shaded darker. Hover picks the tile whose drawn top is under the cursor (pickOnTerrain).
-   Tests: terrain_test (walking, cutaway, hover); render terrain_walk_render.
-   **Not yet**: caves can't be walked (the walkable surface is the top, so a cave is under a hill with no way in); the
-   test patch's back plateau has no ramp (the cliff walls it off from the start: 631 of 978 standable tiles reachable);
-   cut rock isn't hatched yet (darker only); the lit figure is hard to see at the cutaway's zoom.
+   **Built 2026-11-30 (cloud)**: a tile is standable when it has ground and no cliff (no corner over maxRise above its
+   lowest); the walking ground takes the terrain (walking::ground::land), its deck is floor(height / 2) and the view
+   follows; the figure is lifted to its floor. "Walk on it" in the nav panel puts the player on a terrain body. Cutaway:
+   tops capped at the shown deck's top, the cut tops shaded darker. Hover picks the tile whose drawn top is under the
+   cursor (pickOnTerrain). Tests: terrain_test (walking, cutaway, hover); render terrain_walk_render.
+   **Then, the same day: caves and a ramp.** A tile has floors: its surface (if standable) and its caves' floors
+   (terrain::caveFloors: empty runs at least terrainTuning::headroom = a deck high, rock over them). The player keeps
+   its height (player::height, saved as "height"); each step goes onto the floor nearest it, within
+   terrainTuning::stepUp = 1 half step (terrain::floorNear), so it keeps to a cave, or to the ground over it. Drawing
+   (shownTopOf, shared by the mesh and the picking): a column the cut goes through shows a cave's floor there (not the
+   cut plane), and a cave's mouth (its open space reaching above the tile's lowest corner) is drawn flat at the cave's
+   floor. The test patch: a ramp up the plateau's cliff at the left (4 tiles wide, about a half step a tile); the cave's
+   floor is the ground in front of the cliff (the first standable tile, not the cliff's foot), it is carved wherever the
+   column reaches over its roof, and its mouth is carved wider than the tunnel so the scree beside it doesn't hide it.
+   Tests walk the player up the ramp to the highest ground and into the cave and out again (tests/land_route.h finds
+   the routes over the floors and walks them with player::walk).
+   **Not yet**: cut rock isn't hatched (darker only); the lit figure is dark in a cave at night (only its torch shows);
+   no way back from a terrain body to the station once "Walk on it" has moved the player there.
 4. Asteroids as terrain lumps (generator from region kinds' rocks; replace rock items; mass/outline from cells).
 5. Planet landing-site regions (256 x 256: chunk culling, generator, sun, landing/parking on flat ground), building on
    terrain with levelling. Then mining digs cells.

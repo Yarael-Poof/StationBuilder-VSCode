@@ -260,10 +260,12 @@ namespace
 		});
 		return clear;
 	}
-	//on a body with terrain: standable ground, with nothing on this deck that stops it
-	bool walkableLand(const walking::ground& _ground, sf::Vector2i _tile)
+	//on a body with terrain: a floor at a point of the tile within a step of the height it is at (terrain::floorNear),
+	//with nothing on this deck that stops it
+	bool walkableLand(const walking::ground& _ground, sf::Vector2i _tile, sf::Vector2f _at)
 	{
-		if (!_ground.land->standable(_tile.x, _tile.y) || !_ground.own->inArea(_tile))
+		double floor = 0.0;
+		if (!_ground.land->floorNear(_tile.x, _tile.y, _at.x, _at.y, _ground.height, floor) || !_ground.own->inArea(_tile))
 			return false;
 		const tile* t = tileAt(*_ground.own, _tile);
 		if (!t)
@@ -299,7 +301,12 @@ namespace walking
 {
 	double heightAt(const ground& _ground, sf::Vector2f _at)
 	{
-		return _ground.land ? _ground.land->surfaceAt(_at.x, _at.y) : 0.0;
+		if (!_ground.land)
+			return 0.0;
+		const sf::Vector2i t = nearestTile(_at);
+		double floor = _ground.height;
+		_ground.land->floorNear(t.x, t.y, _at.x, _at.y, _ground.height, floor);
+		return floor;
 	}
 
 	sf::Vector2i startOnLand(const ground& _ground)
@@ -313,7 +320,12 @@ namespace walking
 		for (int y = 1; y <= d; y++)
 			for (int x = 1; x <= w; x++)
 			{
-				if (!walkable(_ground, { x, y }) || !fits(_ground, sf::Vector2f(float(x), float(y)), player::radius))
+				//on its surface
+				if (!_ground.land->standable(x, y))
+					continue;
+				ground on = _ground;
+				on.height = _ground.land->surfaceAt(x, y);
+				if (!walkable(on, { x, y }) || !fits(on, sf::Vector2f(float(x), float(y)), player::radius))
 					continue;
 				const float dx = x - middle.x, dy = y - middle.y;
 				if (dx * dx + dy * dy < bestDistance)
@@ -328,7 +340,7 @@ namespace walking
 	bool walkable(const ground& _ground, sf::Vector2i _tile)
 	{
 		if (_ground.land)
-			return walkableLand(_ground, _tile);
+			return walkableLand(_ground, _tile, sf::Vector2f(_tile));
 		if (walkableOn(*_ground.own, _tile))
 			return true;
 		if (takenOn(*_ground.own, _tile))
@@ -376,7 +388,8 @@ namespace walking
 				//over a tile it can't be on: the nearest point of that tile within reach
 				const float nx = std::clamp(_at.x, t.x - 0.5f, t.x + 0.5f), ny = std::clamp(_at.y, t.y - 0.5f, t.y + 0.5f);
 				const float near2 = (_at.x - nx) * (_at.x - nx) + (_at.y - ny) * (_at.y - ny);
-				if (near2 < r2 && !walkable(_ground, t))
+				//(on terrain, a floor near its height where it would be over the tile)
+				if (near2 < r2 && !(_ground.land ? walkableLand(_ground, t, sf::Vector2f(nx, ny)) : walkable(_ground, t)))
 					return false;
 				//a wall on one of its edges within reach
 				for (int side = 0; side < 4; side++)
@@ -485,6 +498,7 @@ bool player::placeOnLand(int _vessel, const walking::ground& _ground)
 		return false;
 	vessel = _vessel;
 	position = sf::Vector2f(start);
+	height = _ground.land->surfaceAt(position.x, position.y);
 	deck = deckAt(_ground);
 	placed = true;
 	return true;
@@ -492,9 +506,9 @@ bool player::placeOnLand(int _vessel, const walking::ground& _ground)
 
 int player::deckAt(const walking::ground& _ground) const
 {
-	//the deck whose floor is at or below the surface: each deck is terrainTuning::stepsPerDeck half steps high
+	//the deck whose floor is at or below its height: each deck is terrainTuning::stepsPerDeck half steps high
 	const int top = std::max(_ground.decks - 1, 0);
-	return std::clamp(int(std::floor(walking::heightAt(_ground, position) / terrainTuning::stepsPerDeck)), 0, top);
+	return std::clamp(int(std::floor(height / terrainTuning::stepsPerDeck + 1e-9)), 0, top);
 }
 
 bool player::walk(const walking::ground& _level, sf::Vector2f _screenWay, float _seconds)
@@ -508,20 +522,25 @@ bool player::walk(const walking::ground& _level, sf::Vector2f _screenWay, float 
 	const int steps = std::max(1, int(std::ceil(distance / 0.05f)));
 	const sf::Vector2f step = facing * (distance / float(steps));
 	const sf::Vector2f from = position;
+	//on terrain, each step goes onto the floor nearest the height it is at (so it keeps to a cave, or to the ground over it)
+	walking::ground on = _level;
+	on.height = height;
 	for (int i = 0; i < steps; i++)
 	{
 		//stuck where it doesn't fit (built on): free to move until it does
-		const bool stuck = !walking::fits(_level, position, radius);
+		const bool stuck = !walking::fits(on, position, radius);
 		const sf::Vector2f tries[3] = { position + step, position + sf::Vector2f(step.x, 0.f), position + sf::Vector2f(0.f, step.y) };
 		bool moved = false;
 		for (const sf::Vector2f& to : tries)
 		{
 			if (to == position)
 				continue;
-			if (stuck || walking::fits(_level, to, radius))
+			if (stuck || walking::fits(on, to, radius))
 			{
 				position = to;
 				moved = true;
+				if (on.land)
+					on.height = walking::heightAt(on, position);
 				break;
 			}
 		}
@@ -530,7 +549,10 @@ bool player::walk(const walking::ground& _level, sf::Vector2f _screenWay, float 
 	}
 	//on terrain, the deck goes with the height it is standing at
 	if (_level.land)
+	{
+		height = on.height;
 		deck = deckAt(_level);
+	}
 	return position != from;
 }
 

@@ -19,6 +19,7 @@
 #include "terrain.h"
 #include "terrainView.h"
 #include "player.h"
+#include "land_route.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -257,19 +258,25 @@ int main()
         walking::ground land(*body.layout.getIsoLevel(0.f));
         land.land = &g;
         land.decks = body.layout.getLayerListSize();
-        int standable = 0, cliffs = 0, agree = 0, tiles = 0;
+        // at its surface's height, a standable tile can be walked on; a cliff with no cave in it can't
+        int standable = 0, cliffs = 0, disagree = 0, caveTiles = 0;
         for (int y = 1; y <= g.depth(); y++)
             for (int x = 1; x <= g.width(); x++)
             {
-                const bool s = g.standable(x, y);
+                const bool s = g.standable(x, y), cave = !g.caveFloors(x, y).empty();
                 standable += s;
-                tiles++;
+                caveTiles += cave;
                 if (g.hasGround(x, y) && !s)
                     cliffs++;
-                agree += s == walking::walkable(land, { x, y });
+                walking::ground probe = land;
+                probe.height = g.surfaceAt(x, y);
+                const bool w = walking::walkable(probe, { x, y });
+                if ((s && !w) || (!s && !cave && w))
+                    disagree++;
             }
-        check(standable > 0 && cliffs > 0 && agree == tiles, "standable tiles: " + std::to_string(standable) + " of " + std::to_string(tiles) +
+        check(standable > 0 && cliffs > 0 && disagree == 0, "standable tiles: " + std::to_string(standable) + " of " + std::to_string(g.width() * g.depth()) +
             ", cliffs stop it (" + std::to_string(cliffs) + " cliff tiles), walking agrees with the terrain everywhere");
+        check(caveTiles >= 5, "cave floors (a deck of headroom, rock over them) in " + std::to_string(caveTiles) + " tiles");
         // the surface meets across every edge between standable tiles (no step where a slope runs on)
         int steps = 0;
         for (int y = 1; y <= g.depth(); y++)
@@ -295,12 +302,13 @@ int main()
             {
                 you.walk(land, way, 0.05f);
                 const sf::Vector2i t = you.tile();
-                onGround = onGround && g.standable(t.x, t.y);
+                double floor = 0.0;
+                onGround = onGround && g.floorNear(t.x, t.y, you.position.x, you.position.y, you.height, floor) && std::abs(floor - you.height) < 1e-6;
                 onDeck = onDeck && you.deck == you.deckAt(land);
                 farthest = std::max(farthest, std::hypot(you.position.x - start.x, you.position.y - start.y));
             }
         moved = farthest > 2.f;
-        check(onGround, "walking: it stays on standable ground (cliffs stop it)");
+        check(onGround, "walking: it is always on a floor, at that floor's height (cliffs stop it)");
         check(onDeck, "walking: its deck is the one its height is at");
         check(moved, "walking: it goes about (" + f(farthest, 1) + " tiles from its start)");
         // the height it stands at: the surface, and the deck under it
@@ -312,9 +320,48 @@ int main()
         player top;
         top.placeOnLand(w.numberOf(body), land);
         top.position = sf::Vector2f(high);
+        top.height = g.surfaceAt(high.x, high.y);
         top.deck = top.deckAt(land);
         check(top.deck == int(std::floor(g.surfaceAt(high.x, high.y) / terrainTuning::stepsPerDeck)),
             "its highest standable tile (" + f(g.surfaceAt(high.x, high.y), 0) + " half steps) is on deck " + std::to_string(top.deck));
+
+        // up the ramp: a route from the start to the patch's highest ground, walked by the player
+        const isometricLevel& lev0 = *body.layout.getIsoLevel(0.f);
+        {
+            player climber;
+            climber.placeOnLand(w.numberOf(body), land);
+            const std::vector<landRoute::place> up = landRoute::find(land, { climber.tile(), climber.height },
+                [&](const landRoute::place& _p) { return _p.tile == high; });
+            const bool walked = landRoute::walk(climber, land, lev0, up);
+            check(!up.empty() && walked && climber.deck == int(std::floor(climber.height / terrainTuning::stepsPerDeck)),
+                "the ramp: walked from the start (" + f(up.empty() ? 0.0 : up.front().height, 1) +
+                " half steps) up to the highest ground (" + f(climber.height, 1) + ", deck " + std::to_string(climber.deck) + ") over " + std::to_string(up.size()) + " tiles");
+        }
+        // into the cave: a route from the start through its mouth in the cliff to a floor under rock, walked by the player
+        {
+            player caver;
+            caver.placeOnLand(w.numberOf(body), land);
+            const std::vector<landRoute::place> in = landRoute::find(land, { caver.tile(), caver.height }, [&](const landRoute::place& _p) {
+                for (int f : g.caveFloors(_p.tile.x, _p.tile.y))
+                    if (std::abs(f - _p.height) < 1e-6 && g.columnTop(_p.tile.x, _p.tile.y) >= f + terrainTuning::headroom + 2)
+                        return true;   // (on a cave's floor, with two half steps of rock or more over the cave: inside)
+                return false;
+            });
+            const bool walked = landRoute::walk(caver, land, lev0, in);
+            const sf::Vector2i t = caver.tile();
+            const bool underRock = g.columnTop(t.x, t.y) >= int(std::lround(caver.height)) + terrainTuning::headroom + 2;
+            check(!in.empty() && walked && underRock, "the cave: walked in through its mouth to a floor under rock (" + f(caver.height, 1) + " half steps, deck " +
+                std::to_string(caver.deck) + ", " + std::to_string(g.columnTop(t.x, t.y) - int(std::lround(caver.height))) + " half steps of open space and rock over it)");
+            // seen from its deck, the cave's tile is drawn at its floor (the cut goes through the cave), not the rock over it
+            bool has = false, cutPlane = false;
+            const std::array<int, 4> shown = shownTopOf(g, t.x, t.y, caver.deck, has, cutPlane);
+            const int floorHeight = int(std::lround(caver.height));
+            check(has && !cutPlane && shown[0] == floorHeight && shown[1] == floorHeight && shown[2] == floorHeight && shown[3] == floorHeight,
+                "the cutaway in the cave: its tile is drawn at the cave's floor from the cave's deck");
+            // and back out the way it came
+            std::vector<landRoute::place> out(in.rbegin(), in.rend());
+            check(landRoute::walk(caver, land, lev0, out) && std::abs(caver.height - in.front().height) < 0.5, "and back out to the start");
+        }
     }
     // the cutaway: seen from deck 0, nothing above the deck's top is drawn; from the top deck, everything standable is
     {
@@ -340,20 +387,34 @@ int main()
         check(drawnTop >= highest - 0.5f && allGround, "the cutaway: nothing above the deck's top is drawn from deck 0, and all the ground is (" +
             f(drawnTop - highest, 1) + " px from the cut)");
         // the hover: a standable tile's drawn top, seen from the deck its height is on, picks that tile
-        int picked = 0, missed = 0;
+        int picked = 0, missed = 0, hidden = 0;
+        std::string firstMiss;
         for (int y = 1; y <= 32; y++)
             for (int x = 1; x <= 32; x++)
             {
                 if (!body.ground->standable(x, y))
                     continue;
-                const double h = body.ground->surfaceAt(x, y);
-                const int deckOf = int(std::floor(h / terrainTuning::stepsPerDeck));
+                // its middle as drawn from the deck its surface is on (the cutaway may cap a corner above that deck's top)
+                const int deckOf = int(std::floor(body.ground->surfaceAt(x, y) / terrainTuning::stepsPerDeck));
+                bool has = false, cutPlane = false;
+                const std::array<int, 4> shown = shownTopOf(*body.ground, x, y, deckOf, has, cutPlane);
+                const double h = (shown[0] + shown[1] + shown[2] + shown[3]) / 4.0;
                 const float lift = float(h - deckOf * terrainTuning::stepsPerDeck) * terrainTuning::stepPx;
                 const sf::Vector2f on = lev.tileCentreWorld(sf::Vector2f(float(x), float(y))) - sf::Vector2f(0.f, lift);
                 const sf::Vector2i got = pickOnTerrain(lev, *body.ground, on, deckOf);
+                // (a tile in front, drawn over its middle, is what the cursor is on: it's hidden there)
+                if (got != sf::Vector2i(x, y) && got.x + got.y > x + y)
+                {
+                    hidden++;
+                    continue;
+                }
                 (got == sf::Vector2i(x, y) ? picked : missed)++;
+                if (got != sf::Vector2i(x, y) && firstMiss.empty())
+                    firstMiss = ", first missed " + std::to_string(x) + "," + std::to_string(y) + " (" + f(h, 2) + " half steps, deck " + std::to_string(deckOf) +
+                        "): picked " + std::to_string(got.x) + "," + std::to_string(got.y);
             }
-        check(missed == 0 && picked > 0, "the hover: a tile's drawn top picks that tile (" + std::to_string(picked) + " of " + std::to_string(picked + missed) + ")");
+        check(missed == 0 && picked > 0 && hidden <= 3, "the hover: a tile's drawn top picks that tile (" + std::to_string(picked) + " of " + std::to_string(picked + missed) +
+            firstMiss + "; " + std::to_string(hidden) + " hidden there by a higher tile in front, which it picks)");
         size_t lowCount = 0, highCount = 0;
         for (int y = 1; y <= 32; y++)
         {

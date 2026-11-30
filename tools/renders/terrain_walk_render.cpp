@@ -1,8 +1,9 @@
 // built by CMake (tests/CMakeLists.txt): SB_GAME_DIR is the game's folder (StationBuilder/, where it runs from),
 // SB_WORK_DIR a folder in the build tree for the files a test writes
-// terrain step 3 on screen: the player walks on a test patch, up towards its high ground, drawn the way main.cpp draws
-// the deck (its figure among the tiles, the deck it stands on, the cutaway). the start, after the climb, and the cut
-// view from deck 0 and from the top deck. prints the deck and height it stands at, for checking the pictures against.
+// terrain step 3 on screen: the player walks on a test patch, drawn the way main.cpp draws the deck (its figure among
+// the tiles, the deck it stands on, the cutaway). up the ramp to the highest ground; in through the cave's mouth with its
+// torch on (by day, and at night); the whole patch from its top deck; the cave's mouth close up (a ring on its floor).
+// the routes are found and walked by tests/land_route.h. prints where it got to, for checking the pictures against.
 // hidden, 1920 x 1080
 #include <SFML/Graphics.hpp>
 #include <imgui.h>
@@ -17,6 +18,7 @@
 #include "lineArt.h"
 #include "lighting.h"
 #include "player.h"
+#include "../../tests/land_route.h"
 #include "terrain.h"
 #include "terrainView.h"
 #include "uiTheme.h"
@@ -52,69 +54,33 @@ int main(int argc, char** argv)
     playerArt art;
     if (!art.make()) return 4;
 
-    // the player on the patch: its start, then a walk up towards the highest standable tile
+    // the player on the patch, at its start; the routes from there up the ramp to the highest ground, and in through the
+    // cave's mouth to a floor under rock (tests/land_route.h: found over the floors, walked with player::walk)
     walking::ground land(*patch.layout.getIsoLevel(0.f));
     land.land = patch.ground.get();
     land.decks = patch.layout.getLayerListSize();
     player you;
     if (!you.placeOnLand(w.numberOf(patch), land)) return 5;
     const terrain& g = *patch.ground;
+    const isometricLevel& pl = *patch.layout.getIsoLevel(0.f);
+    auto report = [&](const std::string& _when) {
+        std::cout << _when << ": tile " << you.tile().x << "," << you.tile().y << ", height " << you.height << " half steps, deck " << you.deck << std::endl;
+    };
+    report("start");
+    const landRoute::place start{ you.tile(), you.height };
     sf::Vector2i high(1, 1);
     for (int y = 1; y <= g.depth(); y++)
         for (int x = 1; x <= g.width(); x++)
             if (g.standable(x, y) && g.surfaceAt(x, y) > g.surfaceAt(high.x, high.y))
                 high = { x, y };
-    const isometricLevel& pl = *patch.layout.getIsoLevel(0.f);
-    auto report = [&](const std::string& _when) {
-        std::cout << _when << ": tile " << you.tile().x << "," << you.tile().y << ", height " << g.surfaceAt(you.position.x, you.position.y)
-            << " half steps, deck " << you.deck << ", standable " << g.standable(you.tile().x, you.tile().y) << std::endl;
-    };
-    report("start");
-    // the highest tile it can reach from its start over standable tiles (breadth first, so a route that avoids the cliffs)
-    const int gw = g.width(), gd = g.depth();
-    std::vector<int> from(size_t(gw * gd), -1);
-    std::vector<int> queue{ (you.tile().y - 1) * gw + (you.tile().x - 1) };
-    from[size_t(queue[0])] = queue[0];
-    for (size_t head = 0; head < queue.size(); head++)
-    {
-        const int x = queue[head] % gw + 1, y = queue[head] / gw + 1;
-        const int dx[4] = { 1, -1, 0, 0 }, dy[4] = { 0, 0, 1, -1 };
-        for (int k = 0; k < 4; k++)
-        {
-            const int nx = x + dx[k], ny = y + dy[k];
-            if (nx < 1 || ny < 1 || nx > gw || ny > gd || !walking::walkable(land, { nx, ny }) || from[size_t((ny - 1) * gw + nx - 1)] >= 0)
-                continue;
-            from[size_t((ny - 1) * gw + nx - 1)] = queue[head];
-            queue.push_back((ny - 1) * gw + nx - 1);
-        }
-    }
-    std::cout << "standable tiles reachable from the start: " << queue.size() << " of " << gw * gd << " tiles" << std::endl;
-    int target = queue[0];
-    for (int i : queue)
-        if (g.surfaceAt(i % gw + 1, i / gw + 1) > g.surfaceAt(target % gw + 1, target / gw + 1))
-            target = i;
-    std::vector<int> route;
-    for (int i = target; i != queue[0]; i = from[size_t(i)])
-        route.push_back(i);
-    route.push_back(queue[0]);
-    std::reverse(route.begin(), route.end());
-    // walked along the route, a tile at a time (the screen way to the next tile, until it is there)
-    for (int i : route)
-    {
-        const sf::Vector2i next(i % gw + 1, i / gw + 1);
-        for (int step = 0; step < 240; step++)
-        {
-            const sf::Vector2f to = pl.tileCentreWorld(sf::Vector2f(next)) - pl.tileCentreWorld(you.position);
-            const float length = std::sqrt(to.x * to.x + to.y * to.y);
-            if (length < 1.f)
-                break;
-            you.walk(land, to / length, 1.f / 60.f);
-        }
-    }
-    report("after the climb");
-    std::cout << "the highest it reached: " << target % gw + 1 << "," << target / gw + 1 << " (" << g.surfaceAt(target % gw + 1, target / gw + 1) << " half steps), over "
-        << route.size() << " tiles" << std::endl;
-    std::cout << "the highest standable tile of the patch: " << high.x << "," << high.y << " (" << g.surfaceAt(high.x, high.y) << " half steps)" << std::endl;
+    const std::vector<landRoute::place> up = landRoute::find(land, start, [&](const landRoute::place& _p) { return _p.tile == high; });
+    const std::vector<landRoute::place> in = landRoute::find(land, start, [&](const landRoute::place& _p) {
+        for (int f : g.caveFloors(_p.tile.x, _p.tile.y))
+            if (std::abs(f - _p.height) < 1e-6 && g.columnTop(_p.tile.x, _p.tile.y) >= f + terrainTuning::headroom + 4)
+                return true;   // (a cave's floor well inside, with rock over it)
+        return false;
+    });
+    std::cout << "routes: up the ramp " << up.size() << " tiles, into the cave " << in.size() << " tiles" << std::endl;
 
     // the game's deck view as main.cpp draws it: the deck, the figure among its tiles, the terrain cut at the deck's top
     auto drawDeck = [&](int _deck, sf::Vector2f _centre, float _zoom, bool _lit) {
@@ -176,18 +142,58 @@ int main(int argc, char** argv)
         capture.copyToImage().saveToFile(out + "_" + _name + ".png");
         std::cout << "saved " << _name << std::endl;
     };
-    const sf::Vector2f centre = pl.tileCentreWorld(you.position) - sf::Vector2f(0.f, 80.f);
-    // the start, and after the climb, from the deck the player stands on
-    for (int i = 0; i < 2; i++) drawDeck(you.deck, centre, 1.0f, false);
-    save("on_deck");
-    for (int i = 0; i < 4; i++) drawDeck(you.deck, centre, 1.0f, true);
-    save("on_deck_lit");
-    // the cutaway: from deck 0 (everything above it cut away), and from the top deck
-    for (int i = 0; i < 2; i++) drawDeck(0, pl.tileCentreWorld(sf::Vector2f(16.f, 16.f)) - sf::Vector2f(0.f, 80.f), 1.0f, false);
-    save("cut_deck0");
+    auto atYou = [&]() { return pl.tileCentreWorld(you.position) - sf::Vector2f(0.f, 80.f); };
+    // up the ramp to the highest ground, seen from the deck it ends on
+    if (!landRoute::walk(you, land, pl, up)) std::cout << "the ramp: didn't get there" << std::endl;
+    report("up the ramp");
+    for (int i = 0; i < 2; i++) drawDeck(you.deck, atYou(), 1.0f, false);
+    save("ramp_top");
+    for (int i = 0; i < 4; i++) drawDeck(you.deck, atYou(), 1.0f, true);
+    save("ramp_top_lit");
+    // from the start, in through the cave's mouth, its torch on: seen from the cave's deck (the hill over it cut away)
+    you.placeOnLand(w.numberOf(patch), land);
+    you.torch = true;
+    if (!landRoute::walk(you, land, pl, in)) std::cout << "the cave: didn't get there" << std::endl;
+    report("in the cave");
+    for (int i = 0; i < 2; i++) drawDeck(you.deck, atYou(), 1.0f, false);
+    save("in_cave");
+    w.regionAt(0).sun.strength = 0.f;   // (the sun off, so the torch shows)
+    for (int i = 0; i < 4; i++) drawDeck(you.deck, atYou(), 1.0f, true);
+    save("in_cave_lit");
+    w.regionAt(0).sun.strength = 1.f;
+    // the whole patch from its top deck: the ramp up the plateau's cliff, the cave's mouth in it
     const int top = int(patch.layout.getLayerListSize()) - 1;
-    for (int i = 0; i < 2; i++) drawDeck(top, pl.tileCentreWorld(sf::Vector2f(16.f, 16.f)) - sf::Vector2f(0.f, 80.f), 1.0f, false);
-    save("cut_top");
+    for (int i = 0; i < 2; i++) drawDeck(top, pl.tileCentreWorld(sf::Vector2f(14.f, 14.f)) - sf::Vector2f(0.f, 120.f), 1.0f, false);
+    save("whole");
+    // close up on the cave's mouth from the top deck: the first tile along the route into it with a cave's floor
+    sf::Vector2i mouth = in.empty() ? sf::Vector2i(16, 16) : in.back().tile;
+    double mouthHeight = 0.0;
+    for (const landRoute::place& p : in)
+        if (!g.caveFloors(p.tile.x, p.tile.y).empty())
+        {
+            mouth = p.tile;
+            mouthHeight = p.height;
+            break;
+        }
+    std::cout << "the cave's mouth at " << mouth.x << "," << mouth.y << " (" << mouthHeight << " half steps)" << std::endl;
+    // (where it is drawn from the top deck: its height is below that deck's floor, so lower on the screen)
+    const float below = float(top * terrainTuning::stepsPerDeck - mouthHeight) * terrainTuning::stepPx;
+    const sf::Vector2f mouthAt = pl.tileCentreWorld(sf::Vector2f(mouth)) + sf::Vector2f(0.f, below - 60.f);
+    for (int i = 0; i < 2; i++)
+    {
+        drawDeck(top, mouthAt, 0.5f, false);
+        // (a ring where the mouth's floor is drawn, to find it)
+        sf::CircleShape ring(6.f);
+        ring.setOrigin(6.f, 6.f);
+        ring.setFillColor(sf::Color::Transparent);
+        ring.setOutlineColor(sf::Color(0, 220, 255));
+        ring.setOutlineThickness(1.5f);
+        ring.setPosition(pl.tileCentreWorld(sf::Vector2f(mouth)) + sf::Vector2f(0.f, below));
+        window.draw(ring);
+    }
+    save("mouth");
+    for (int i = 0; i < 4; i++) drawDeck(top, mouthAt, 0.5f, true);
+    save("mouth_lit");
     ImGui::SFML::Shutdown();
     std::cout << "done" << std::endl;
     return 0;

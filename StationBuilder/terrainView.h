@@ -16,6 +16,10 @@ class isometricLevel;
 //the tile whose drawn top a point on the screen is over, seen from _shownDeck (the same cutaway as the mesh): the
 //surface is up to a tile's height above the deck's floor, so the point is moved up the screen by it until it settles
 sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck);
+//a tile's top as drawn from a deck (the cutaway: nothing above the deck's top): its own top, if that is under the deck's
+//top; else cut there: the cut plane where rock is under it (_cutPlane), or the floor of a cave the cut goes through.
+//_has: false where nothing of it is drawn
+std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _shownDeck, bool& _has, bool& _cutPlane);
 
 class terrainMesh
 {

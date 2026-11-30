@@ -1172,6 +1172,7 @@ namespace worldFiles
 			out << "\n[player]\n";
 			out << "vessel = " << quoted(_world.at(you.vessel).name) << "\n";
 			out << "deck = " << you.deck << "\n";
+			out << "height = " << num(you.height) << "\n";   //(on terrain: the floor it stands on, in half steps)
 			out << "position = [" << num(you.position.x) << ", " << num(you.position.y) << "]\n";
 			out << "facing = [" << num(you.facing.x) << ", " << num(you.facing.y) << "]\n";
 			out << "torch = " << (you.torch ? "true" : "false") << "\n";
@@ -1361,6 +1362,10 @@ namespace worldFiles
 			you.deck = std::clamp(int((*p)["deck"].value<int64_t>().value_or(0)), 0, std::max(_world.at(you.vessel).layout.getLayerListSize() - 1, 0));
 			const vec2 at = pair(*p, "position"), facing = pair(*p, "facing");
 			you.position = sf::Vector2f(float(at.x), float(at.y));
+			//its height (on terrain, which floor it is on); a save from before: on terrain, its surface there
+			const vessel& under = _world.at(you.vessel);
+			const double surface = under.ground ? under.ground->surfaceAt(you.position.x, you.position.y) : 0.0;
+			you.height = (*p)["height"].value<double>().value_or(surface);
 			if (std::abs(facing.x) + std::abs(facing.y) > 1e-6)
 				you.facing = sf::Vector2f(float(facing.x), float(facing.y)) / float(std::sqrt(facing.x * facing.x + facing.y * facing.y));
 			you.torch = (*p)["torch"].value<bool>().value_or(false);

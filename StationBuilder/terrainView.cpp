@@ -57,10 +57,52 @@ namespace
 	}
 }
 
+std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _shownDeck, bool& _has, bool& _cutPlane)
+{
+	const int cut = (_shownDeck + 1) * terrainTuning::stepsPerDeck;
+	_has = _ground.hasGround(_x, _y);
+	_cutPlane = false;
+	std::array<int, 4> t = _ground.topOf(_x, _y);
+	if (!_has)
+		return t;
+	//a cave's mouth: a cave whose open space reaches above the tile's lowest corner opens out at its foot, so the tile is
+	//drawn flat at the cave's floor (where it is walked), and the face behind it shows the opening
+	const int base = *std::min_element(t.begin(), t.end());
+	for (int f : _ground.caveFloors(_x, _y))
+	{
+		int roof = f;
+		while (roof < _ground.columnTop(_x, _y) && _ground.cell(_x, _y, roof) == 0)
+			roof++;
+		if (f <= base && base < roof && f <= cut)
+			return { f, f, f, f };
+	}
+	if (*std::max_element(t.begin(), t.end()) <= cut)
+		return t;
+	//cut through: the highest rock under the cut
+	int z = std::min(cut, _ground.columnTop(_x, _y)) - 1;
+	while (z >= 0 && _ground.cell(_x, _y, z) == 0)
+		z--;
+	if (z < 0)
+	{
+		_has = false;
+		return t;
+	}
+	if (z == cut - 1)
+	{
+		//rock up to the cut: the cut plane (where the top is above it)
+		for (int& v : t)
+			v = std::min(v, cut);
+		_cutPlane = true;
+		return t;
+	}
+	//a cave the cut goes through: its floor
+	return { z + 1, z + 1, z + 1, z + 1 };
+}
+
 sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck)
 {
-	//the drawn top of a tile: its corners on the screen, each at its height (cut at the deck's top, as the mesh is)
-	const float ref = float(_shownDeck * terrainTuning::stepsPerDeck), cut = ref + float(terrainTuning::stepsPerDeck);
+	//the drawn top of a tile: its corners on the screen, each at its height, as the mesh draws it (shownTopOf)
+	const float ref = float(_shownDeck * terrainTuning::stepsPerDeck);
 	const sf::Vector2i near = _level.tileAtWorld(_world);
 	//a tile lifted by its height can be up to maxRise half steps up the screen (and a few tiles off the floor's diamond)
 	const int reach = 4;
@@ -70,15 +112,15 @@ sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground,
 		for (int dx = -reach; dx <= reach; dx++)
 		{
 			const sf::Vector2i t(near.x + dx, near.y + dy);
-			if (!_ground.hasGround(t.x, t.y))
+			bool has = false, cutPlane = false;
+			const std::array<int, 4> top = shownTopOf(_ground, t.x, t.y, _shownDeck, has, cutPlane);
+			if (!has)
 				continue;
-			const std::array<int, 4> top = _ground.topOf(t.x, t.y);
 			sf::Vector2f p[4];
 			for (int c = 0; c < 4; c++)
 			{
 				const int ci = t.x - 1 + (c == 1 || c == 2), cj = t.y - 1 + (c >= 2);
-				const float h = std::min(float(top[size_t(c)]), cut);
-				p[c] = _level.tileCentreWorld(sf::Vector2f(float(ci) + 0.5f, float(cj) + 0.5f)) - sf::Vector2f(0.f, (h - ref) * H);
+				p[c] = _level.tileCentreWorld(sf::Vector2f(float(ci) + 0.5f, float(cj) + 0.5f)) - sf::Vector2f(0.f, (float(top[size_t(c)]) - ref) * H);
 			}
 			if (!inTriangle(_world, p[0], p[1], p[2]) && !inTriangle(_world, p[0], p[2], p[3]))
 				continue;
@@ -143,15 +185,16 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 	if (_ground.empty())
 		return;
 	const int ref = _shownDeck * terrainTuning::stepsPerDeck;   //the shown deck's floor
-	//the cutaway: everything above the shown deck's top is cut away. the tops are capped there (so ground above it shows
-	//as a cut plane, shaded darker, and the decks above can't hide the ones seen); the rock below still shows
-	const int cut = ref + terrainTuning::stepsPerDeck;
-	auto shownHas = [&](int _x, int _y) { return _ground.hasGround(_x, _y); };
+	//the cutaway: everything above the shown deck's top is cut away (shownTopOf). ground above it shows as a cut plane,
+	//shaded darker, or as the floor of a cave the cut goes through; the decks above can't hide the ones seen
+	auto shownHas = [&](int _x, int _y) {
+		bool has = false, cutPlane = false;
+		shownTopOf(_ground, _x, _y, _shownDeck, has, cutPlane);
+		return has;
+	};
 	auto shownTop = [&](int _x, int _y) {
-		std::array<int, 4> t = _ground.topOf(_x, _y);
-		for (int& v : t)
-			v = std::min(v, cut);
-		return t;
+		bool has = false, cutPlane = false;
+		return shownTopOf(_ground, _x, _y, _shownDeck, has, cutPlane);
 	};
 	//the grounds' colours, by palette number
 	const std::vector<std::string>& palette = _ground.palette();
@@ -254,9 +297,13 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 			const int low = *std::min_element(mine.begin(), mine.end());
 			const bool alongTB = std::abs(mine[0] - mine[2]) <= std::abs(mine[1] - mine[3]);
 			const int tris[2][2][3] = { { { 0, 1, 2 }, { 0, 2, 3 } }, { { 3, 0, 1 }, { 3, 1, 2 } } };
-			const std::uint8_t topGround = _ground.cell(x, y, std::max(std::min(_ground.columnTop(x, y), cut) - 1, 0));
-			//a top cut off by the cutaway: rock cut through, shaded darker
-			const float cutShade = _ground.columnTop(x, y) > cut ? 0.62f : 1.f;
+			//its ground: the cell under its highest corner (as shown). a top cut off by the cutaway: rock cut through,
+			//shaded darker
+			bool has = false, cutPlane = false;
+			shownTopOf(_ground, x, y, _shownDeck, has, cutPlane);
+			const int shownHigh = *std::max_element(mine.begin(), mine.end());
+			const std::uint8_t topGround = _ground.cell(x, y, std::max(shownHigh - 1, 0));
+			const float cutShade = cutPlane ? 0.62f : 1.f;
 			for (const auto& t : tris[alongTB ? 0 : 1])
 				for (int k = 0; k < 3; k++)
 				{

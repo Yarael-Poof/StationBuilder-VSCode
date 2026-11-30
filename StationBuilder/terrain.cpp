@@ -73,6 +73,49 @@ double terrain::surfaceAt(double _x, double _y) const
 	return (1 - u) * (1 - v) * c[0] + u * (1 - v) * c[1] + u * v * c[2] + (1 - u) * v * c[3];
 }
 
+std::vector<int> terrain::caveFloors(int _x, int _y) const
+{
+	std::vector<int> floors;
+	if (!inside(_x, _y))
+		return floors;
+	const int top = columnTop(_x, _y);
+	int z = 0;
+	while (z < top)
+	{
+		if (cell(_x, _y, z) != 0)
+		{
+			z++;
+			continue;
+		}
+		//an empty run from z: it has rock over it (it is under the column's top)
+		const int from = z;
+		while (z < top && cell(_x, _y, z) == 0)
+			z++;
+		if (z - from >= terrainTuning::headroom)
+			floors.push_back(from);
+	}
+	return floors;
+}
+
+bool terrain::floorNear(int _x, int _y, double _px, double _py, double _height, double& _floor) const
+{
+	if (!inside(_x, _y))
+		return false;
+	bool found = false;
+	auto consider = [&](double _h) {
+		if (std::abs(_h - _height) <= terrainTuning::stepUp + 1e-9 && (!found || std::abs(_h - _height) < std::abs(_floor - _height)))
+		{
+			_floor = _h;
+			found = true;
+		}
+	};
+	if (standable(_x, _y))
+		consider(surfaceAt(std::clamp(_px, _x - 0.5, _x + 0.5), std::clamp(_py, _y - 0.5, _y + 0.5)));
+	for (int f : caveFloors(_x, _y))
+		consider(double(f));
+	return found;
+}
+
 std::uint8_t terrain::cell(int _x, int _y, int _z) const
 {
 	if (!inside(_x, _y) || _z < 0 || _z >= h)
@@ -333,6 +376,8 @@ namespace terrainMaker
 		const double edge = 0.36 * n;
 		auto edgeAt = [&](double _i) { return edge + 1.6 * std::sin(_i * 0.32 + 1.3) + 0.8 * std::sin(_i * 0.9); };
 		auto onPlateau = [&](double _i, double _j) { return _j < edgeAt(_i); };
+		const int rampFrom = int(std::lround(0.15 * n)), rampWidth = 5;   //corners: 4 tiles wide between its side cliffs
+		const double rampLength = 7.0;                                     //tiles: a half step a tile, about
 		for (int j = 0; j <= n; j++)
 			for (int i = 0; i <= n; i++)
 			{
@@ -345,8 +390,11 @@ namespace terrainMaker
 						count++;
 					}
 				int c = 2 + int(std::lround(std::clamp(f / count, 0.0, 1.0) * 7.0));
-				if (onPlateau(i, j))
-					c += 7;
+				//the plateau, and a ramp up to it at the left: a strip of corners where the plateau's edge is graded down
+				//over rampLength tiles in front of it (its sides stay cliffs)
+				const bool onRamp = i >= rampFrom && i <= rampFrom + rampWidth;
+				const double rise = onRamp ? std::clamp((edgeAt(i) + rampLength - j) / rampLength, 0.0, 1.0) : (onPlateau(i, j) ? 1.0 : 0.0);
+				c += int(std::lround(7.0 * rise));
 				_ground.setCorner(i, j, std::min(c, height - 1));
 			}
 		//every column: rock, a skin of regolith on top, seams of iron rock through the rock
@@ -375,26 +423,37 @@ namespace terrainMaker
 		}
 		int floor = 0;
 		{
-			//the first tile along it on the plateau, and the top of the ground in front of it
+			//the first tile along it on the plateau, and the top of the ground in front of it: the first tile in front that
+			//can be stood on (the ones between are the cliff's foot), so the cave opens at the level of the ground there
 			const int mouthX = std::clamp(int(std::lround(mx)), 1, n);
 			int mouthY = std::clamp(int(std::lround(edgeAt(mx) + 1.5)), 1, n);
 			while (mouthY > 1 && !onPlateau(mouthX, mouthY))
 				mouthY--;
-			const std::array<int, 4> front = _ground.topOf(mouthX, std::min(mouthY + 1, n));
+			int frontY = std::min(mouthY + 1, n);
+			while (frontY < n && !_ground.standable(mouthX, frontY))
+				frontY++;
+			const std::array<int, 4> front = _ground.topOf(mouthX, frontY);
 			floor = *std::max_element(front.begin(), front.end());
 		}
 		const int roof = floor + terrainTuning::stepsPerDeck;
 		for (int y = 1; y <= n; y++)
 			for (int x = 1; x <= n; x++)
 			{
-				double nearest = 1e9;
-				for (const auto& [px, py] : path)
-					nearest = std::min(nearest, std::hypot(x - px, y - py));
+				double nearest = 1e9, nearMouth = 1e9;
+				for (size_t k = 0; k < path.size(); k++)
+				{
+					const double d = std::hypot(x - path[k].first, y - path[k].second);
+					nearest = std::min(nearest, d);
+					if (k < 8)
+						nearMouth = std::min(nearMouth, d);
+				}
 				const double toEnd = std::hypot(x - path.back().first, y - path.back().second);
-				if (nearest >= 1.25 && toEnd >= 2.6)
+				//(the mouth wider than the tunnel, so the scree at the cliff's foot beside it is cut back and it can be seen)
+				if (nearest >= 1.25 && toEnd >= 2.6 && nearMouth >= 2.3)
 					continue;
-				//under rock only (a roof over it); where the ground is no higher than its roof, it is open already
-				if (_ground.baseOf(x, y) <= roof)
+				//under rock only (a roof over it): where the column reaches above the roof. so it runs out through the cliff's
+				//face (its mouth), and where the ground is no higher than its roof it is open already
+				if (_ground.columnTop(x, y) <= roof)
 					continue;
 				for (int z = floor; z < roof; z++)
 					_ground.setCell(x, y, z, 0);

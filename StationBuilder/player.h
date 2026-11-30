@@ -77,14 +77,17 @@ namespace walking
 	{
 		const isometricLevel* own = nullptr;
 		std::vector<std::pair<const isometricLevel*, sf::Vector2i>> beside;
-		//a body with terrain (terrain.h): the player walks on its surface, not on floors, and its deck follows its height
-		//(decks: how many it has). nullptr for a body with decks of floors
+		//a body with terrain (terrain.h): the player walks on its floors (its surface and its caves' floors), not on the
+		//decks' floors, and its deck follows its height (decks: how many it has). nullptr for a body with decks of floors
 		const terrain* land = nullptr;
 		int decks = 0;
+		//on terrain, the height the player is at (half steps from deck 0's floor): of a tile's floors, it can go onto the
+		//one nearest this, within terrainTuning::stepUp (terrain::floorNear)
+		double height = 0.0;
 		ground(const isometricLevel& _own) : own(&_own) {}
 	};
-	//the height (half steps from deck 0's floor) of the surface the player stands on at a point: the terrain's, or the
-	//floor of the deck (0) where there is no terrain
+	//the height (half steps from deck 0's floor) of the floor the player stands on at a point: on terrain, the floor
+	//nearest _ground.height there (or _ground.height if there is none); else the deck's floor (0)
 	double heightAt(const ground& _ground, sf::Vector2f _at);
 	//the tile to start on, on a body with terrain: the standable tile nearest the middle of its grid. (0, 0) if none
 	sf::Vector2i startOnLand(const ground& _ground);
@@ -121,6 +124,7 @@ public:
 
 	int vessel = 0;                  //which vessel it is on (the world's numbering: 0 the station)
 	int deck = 0;
+	double height = 0.0;             //on terrain: the floor it stands on, half steps from deck 0's floor (its deck follows it)
 	sf::Vector2f position;           //on the deck's grid, in tiles (a tile's centre at whole numbers)
 	sf::Vector2f facing = sf::Vector2f(0.7071f, 0.7071f);   //the way it last moved, on the grid (towards the screen)
 	bool torch = false;
@@ -132,7 +136,7 @@ public:
 	bool placeAtStart(int _vessel, int _deck, const isometricLevel& _level);
 	//puts it on a body with terrain (walking::startOnLand), on the deck its surface is at; false if nowhere is standable
 	bool placeOnLand(int _vessel, const walking::ground& _ground);
-	//the deck its surface is at, on a body with terrain (within the deck count)
+	//the deck its height is on, on a body with terrain (within the deck count)
 	int deckAt(const walking::ground& _ground) const;
 	//moves it for _seconds the way _screenWay points (x right, y down; a length up to 1), stopped by walls and solid
 	//things and sliding along them. if it is somewhere it doesn't fit (something was built on it) it moves freely until

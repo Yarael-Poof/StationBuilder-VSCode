@@ -880,7 +880,7 @@ int main()
         if (cameraFollows && !moving && you.vessel == universe.viewedNumber() && HaxelPort.getCurrentLevel() == you.deck)
         {
             sf::View followed = window.getView();
-            const double standing = here.ground ? here.ground->surfaceAt(you.position.x, you.position.y) : 0.0;
+            const double standing = here.ground ? you.height : 0.0;
             const sf::Vector2f lift(0.f, float(standing - double(you.deck * terrainTuning::stepsPerDeck)) * terrainTuning::stepPx);
             const sf::Vector2f target = HaxelPort.getIsoLevel(float(you.deck))->tileCentreWorld(you.position) - lift - sf::Vector2f(0.f, playerArt::bodyHeight * 0.5f);
             const sf::Vector2f off = target - followed.getCenter();
@@ -1379,7 +1379,7 @@ int main()
             if (youHere)
             {
                 // standing on terrain: its surface is above the deck's floor by the height (its half steps) it stands at
-                const double standing = shownBodies[size_t(yourShown)]->ground ? shownBodies[size_t(yourShown)]->ground->surfaceAt(you.position.x, you.position.y) : 0.0;
+                const double standing = shownBodies[size_t(yourShown)]->ground ? you.height : 0.0;   // (the floor it is on: the surface, or a cave's)
                 const sf::Vector2f lift(0.f, float(standing - double(you.deck * terrainTuning::stepsPerDeck)) * terrainTuning::stepPx);
                 youSprite.setTexture(youArt.colours);
                 youSprite.setTextureRect(playerArt::frameRect(playerArt::frameFor(you.facing)));
