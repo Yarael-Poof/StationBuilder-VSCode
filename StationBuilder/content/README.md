@@ -435,7 +435,7 @@ time a ship arrives: its derelicts near its middle, its asteroids scattered roun
 | `radius_m` | How far the region reaches from its middle, 200-20000 m. Default 1000 |
 | `names` | Names for regions of this kind; one not taken is picked, then "<name> 2", "<name> 3"... |
 | `asteroids` | `{ count = [low, high], across = [low, high] }`: how many, and how many tiles across each one. A range can be one number |
-| `rocks` | `{ rock = 70, ironRock = 22 }`: solid items and their shares. The largest share is each asteroid's body; the others lie in clusters through it, each about its share of the tiles (more or less, asteroid to asteroid). Left out: plain `rock` |
+| `rocks` | `{ rock = 70, ironRock = 22 }`: grounds (`[ground.<key>]`) and their shares. The largest share is each asteroid's body; the others lie in clusters through it, each about its share of the cells (more or less, asteroid to asteroid). Left out: plain `rock`. Each asteroid is a floating lump of terrain, rounded to rough, its underside hanging below its rim, now and then with a cave in it |
 
 Each `[[region.<key>.derelict]]` is a derelict it may hold:
 

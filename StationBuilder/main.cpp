@@ -1117,7 +1117,9 @@ int main()
                     // the selected item as turned by R, with its shape if it is a cable or pipe
                     // (in the subfloor view, under the floor: only cables, pipes and item tubes go there)
                     const std::string key = buildBar.placementKey();
-                    if (!key.empty() && !buildBar.placesHere())
+                    if (!key.empty() && here.kind == bodyKind::asteroid)
+                        buildBar.warnAt(tileCoords, "nothing is built on an asteroid");   // (solid rock, and no EVA yet)
+                    else if (!key.empty() && !buildBar.placesHere())
                         buildBar.warnAt(tileCoords, "only cables, pipes and item tubes go under the floor: U for the deck");
                     else if (!key.empty() && !HaxelPort.getCurrentIsoLevel()->addObjectToTile(tileCoords, key, buildBar.placementSettings()))
                         buildBar.warnAt(tileCoords, subfloor::shown ? "a cable, pipe or tube goes under a floor, one of each to a tile" :

@@ -10,6 +10,7 @@
 #include <fstream>
 #include <cmath>
 #include <limits>
+#include <map>
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -456,6 +457,127 @@ int main()
         }
     }
     fs::current_path(game);
+
+    // ---- asteroids (step 4): floating lumps of terrain ----
+    {
+        const std::vector<std::pair<std::string, double>> mix = { { "rock", 70 }, { "ironRock", 22 }, { "iceRock", 8 } };
+        terrain a, b;
+        const terrainMaker::asteroidShape sa = terrainMaker::asteroid(a, 4242, 12, mix);
+        terrainMaker::asteroid(b, 4242, 12, mix);
+        check(a.sameAs(b) && a.width() == 16, "an asteroid: the same seed, the same lump (" + std::to_string(a.width()) + " tiles square, rim at " + std::to_string(sa.rim) + ")");
+        // shapes: rounded and rough ones, knobs on the rough; caves only now and then
+        int rounded = 0, rough = 0, knobbly = 0, caves = 0;
+        for (std::uint32_t seed = 1; seed <= 60; seed++)
+        {
+            terrain t;
+            const terrainMaker::asteroidShape sh = terrainMaker::asteroid(t, seed * 7919u, 12, mix);
+            rounded += sh.roughness < 0.35;
+            rough += sh.roughness >= 0.7;
+            knobbly += sh.knobs > 0;
+            caves += sh.cave;
+        }
+        check(rounded >= 10 && rough >= 10 && knobbly >= 20, "of 60: " + std::to_string(rounded) + " rounded, " + std::to_string(rough) + " very rough, " +
+            std::to_string(knobbly) + " with knobs");
+        check(caves >= 2 && caves <= 15, "caves only now and then: " + std::to_string(caves) + " of 60");
+        // the underside: each column from its foot (under the rim, deepest in the middle) up to its top; nothing under its
+        // foot, and that open space isn't a cave
+        const int m = (a.width() + 1) / 2;
+        int edgeFoot = 0;
+        for (int x = 1; x <= a.width() && edgeFoot == 0; x++)
+            if (a.hasGround(x, m)) edgeFoot = a.bottomOf(x, m);
+        bool nothingUnder = true, noFalseCaves = true;
+        for (int y = 1; y <= a.depth(); y++)
+            for (int x = 1; x <= a.width(); x++)
+            {
+                if (!a.hasGround(x, y)) continue;
+                const int foot = a.bottomOf(x, y);
+                nothingUnder = nothingUnder && !a.solidWithin(x, y, 0, foot) && a.cell(x, y, foot) != 0;
+                for (int f : a.caveFloors(x, y))
+                    noFalseCaves = noFalseCaves && f > foot;
+            }
+        check(a.bottomOf(m, m) < sa.rim - 1 && a.bottomOf(m, m) < edgeFoot && nothingUnder,
+            "its underside hangs under its rim (" + std::to_string(sa.rim) + "): " + std::to_string(sa.rim - a.bottomOf(m, m)) + " half steps in the middle, " +
+            std::to_string(sa.rim - edgeFoot) + " at its edge; nothing under it");
+        check(noFalseCaves, "the open space under its foot isn't a cave");
+        // its file keeps the feet
+        fs::create_directories(cases);
+        std::string error;
+        terrain back;
+        check(a.save(cases + "/asteroid.dat", error) && back.load(cases + "/asteroid.dat", error) && back.sameAs(a) && back.bottomOf(m, m) == a.bottomOf(m, m),
+            "saved and read back: its feet too " + error);
+        // drawn: the faces at its front go down to its feet (its underside shows), lower than they would from its rim
+        const isometricLevel& lev = *body.layout.getIsoLevel(0.f);
+        terrainMesh am, flatFoot;
+        am.update(a, lev, 0, true);
+        terrain level = a;
+        for (int y = 1; y <= level.depth(); y++)
+            for (int x = 1; x <= level.width(); x++)
+                if (level.hasGround(x, y)) level.setBottom(x, y, sa.rim - 1);
+        level.changed();
+        flatFoot.update(level, lev, 0, true);
+        size_t hanging = 0, flat = 0;
+        for (int y = 1; y <= a.depth(); y++)
+        {
+            hanging += am.vertices(y, 1, a.width());
+            flat += flatFoot.vertices(y, 1, a.width());
+        }
+        check(hanging > flat + flat / 5, "drawn: its underside's faces show under its rim (" + std::to_string(hanging) + " vertices; " + std::to_string(flat) +
+            " if its foot were flat under the rim)");
+    }
+    // in the world: an asteroid from before (rock items on one deck) is made again as a lump of terrain when loaded
+    {
+        simulationManager sim2;
+        world w2(tm, sim2);
+        vessel& home2 = w2.add("Haxel_Port", false);
+        decks::derelictStation(home2.layout);
+        vessel& made = w2.addAsteroid(0, 77, 12);
+        for (int i = 0; i < 3; i++) sim2.step();   // (a tick weighs it)
+        check(made.ground && made.kind == bodyKind::asteroid && made.onGrid && !w2.overlapping(made, made.gridOffset, made.deckOffset, 2, true) &&
+            made.layout.getLayerListSize() == (made.ground->height() + 1) / 2 && made.flight.status().mass > 1e5,
+            "a new asteroid: terrain, on the grid clear of the station, decks up through it, " + f(made.flight.status().mass / 1000.0, 0) + " t");
+        vessel& old = w2.add("Asteroid 9", false);
+        old.kind = bodyKind::asteroid;
+        old.owned = false;
+        old.region = 0;
+        old.layout.appendNewIsoLevel(14.f, 14.f, 64.f);
+        isometricLevel& od = *old.layout.getIsoLevel(0.f);
+        std::vector<sf::Vector2i> lump;
+        for (int y = 3; y <= 12; y++)
+            for (int x = 3; x <= 12; x++)
+                if ((x - 7.5) * (x - 7.5) + (y - 7.5) * (y - 7.5) <= 22.0) lump.push_back({ x, y });
+        decks::setArea(od, lump);
+        int ironPut = 0;
+        for (const sf::Vector2i& t : lump)
+        {
+            const bool iron = (t.x + t.y) % 4 == 0;
+            ironPut += iron;
+            od.addObjectToTile(sf::Vector2f(t), iron ? "ironRock" : "rock");
+        }
+        const sf::Vector2i oldAt = made.gridOffset + sf::Vector2i(40, 0);
+        w2.placeOnGrid(old, oldAt, 0);
+        fs::current_path(cases);
+        gameManager files;
+        worldFiles::save(w2, files);
+        check(worldFiles::load(w2, files, tm), "a world with an asteroid from before: loaded");
+        fs::current_path(game);
+        vessel* conv = nullptr;
+        for (int i = 0; i < w2.count(); i++) if (w2.at(i).name == "Asteroid 9") conv = &w2.at(i);
+        int columns = 0;
+        std::map<std::string, int> grounds;
+        if (conv && conv->ground)
+            for (int y = 1; y <= conv->ground->depth(); y++)
+                for (int x = 1; x <= conv->ground->width(); x++)
+                {
+                    columns += conv->ground->hasGround(x, y);
+                    for (int z = 0; z < conv->ground->height(); z++)
+                        if (const std::uint8_t c = conv->ground->cell(x, y, z)) grounds[conv->ground->groundKey(c)]++;
+                }
+        check(conv && conv->ground && conv->kind == bodyKind::asteroid && conv->onGrid && grounds.count("rock") && grounds.count("ironRock") &&
+            grounds["rock"] > grounds["ironRock"] && std::abs(columns - int(lump.size())) <= int(lump.size()) / 2,
+            "made again as terrain: " + std::to_string(columns) + " columns (it had " + std::to_string(lump.size()) + " rock tiles), of rock and iron rock");
+        check(conv && std::abs(conv->gridOffset.x - oldAt.x) <= 3 && std::abs(conv->gridOffset.y - oldAt.y) <= 3 && !w2.overlapping(*conv, conv->gridOffset, conv->deckOffset, 2, true),
+            "where it was, clear of everything");
+    }
 
     std::cout << (failures == 0 ? "ALL PASSED" : "SOME FAILED") << ", failures=" << failures << std::endl;
     return failures == 0 ? 0 : 1;

@@ -34,23 +34,26 @@ static const std::string game = SB_GAME_DIR;
 static const std::string cases = SB_WORK_DIR "/regiongen_cases";
 static textureManager tm;
 
-// the rock item on a tile, "" for none
-static std::string rockOn(const isometricLevel& _level, int _x, int _y)
+// the ground of an asteroid's terrain in its column at a tile: the one most of its cells are, "" for none
+static std::string rockOn(const vessel& _v, int _x, int _y)
 {
-    if (_x < 1 || _y < 1 || _x > int(_level.getSizeW()) || _y > int(_level.getSizeH())) return "";
-    std::string key;
-    _level.levelTiles[size_t(_level.coords2TileIndex(_x, _y))].forEachObject([&](tileObject* _o) {
-        if (_o->type && _o->type->solid) key = _o->type->key;
-    });
-    return key;
+    if (!_v.ground || !_v.ground->inside(_x, _y)) return "";
+    std::map<std::string, int> n;
+    for (int z = 0; z < _v.ground->height(); z++)
+        if (const std::uint8_t c = _v.ground->cell(_x, _y, z)) n[_v.ground->groundKey(c)]++;
+    std::string best;
+    for (const auto& [k, c] : n) if (best.empty() || c > n[best]) best = k;
+    return best;
 }
+// an asteroid's cells of each ground
 static std::map<std::string, int> rockCounts(vessel& _v)
 {
     std::map<std::string, int> counts;
-    const isometricLevel& l = *_v.layout.getIsoLevel(0.f);
-    for (int y = 1; y <= int(l.getSizeH()); y++)
-        for (int x = 1; x <= int(l.getSizeW()); x++)
-            if (std::string k = rockOn(l, x, y); !k.empty()) counts[k]++;
+    if (!_v.ground) return counts;
+    for (int y = 1; y <= _v.ground->depth(); y++)
+        for (int x = 1; x <= _v.ground->width(); x++)
+            for (int z = 0; z < _v.ground->height(); z++)
+                if (const std::uint8_t c = _v.ground->cell(x, y, z)) counts[_v.ground->groundKey(c)]++;
     return counts;
 }
 // every thing on a deck once (a machine by its own object)
@@ -207,15 +210,15 @@ int main()
                 sameAsTwin = t.kind == v.kind && t.gridOffset == v.gridOffset && rockCounts(t) == rockCounts(v);
             }
             if (v.kind != bodyKind::asteroid) continue;
-            const isometricLevel& l = *v.layout.getIsoLevel(0.f);
             for (const auto& [key, n] : rockCounts(v)) total[key] += n;
-            for (int y = 1; y <= int(l.getSizeH()); y++)
-                for (int x = 1; x <= int(l.getSizeW()); x++)
+            if (!v.ground) continue;
+            for (int y = 1; y <= v.ground->depth(); y++)
+                for (int x = 1; x <= v.ground->width(); x++)
                 {
-                    const std::string k = rockOn(l, x, y);
+                    const std::string k = rockOn(v, x, y);
                     if (k.empty() || k == "rock") continue;
                     secondary++;
-                    clustered += rockOn(l, x + 1, y) == k || rockOn(l, x - 1, y) == k || rockOn(l, x, y + 1) == k || rockOn(l, x, y - 1) == k;
+                    clustered += rockOn(v, x + 1, y) == k || rockOn(v, x - 1, y) == k || rockOn(v, x, y + 1) == k || rockOn(v, x, y - 1) == k;
                 }
         }
         int all = 0;
@@ -225,7 +228,7 @@ int main()
         check(asteroids >= field->asteroidsMin && asteroids <= field->asteroidsMax, std::to_string(asteroids) + " asteroids (8-14), " + std::to_string(derelicts) + " derelicts");
         check(overlaps == 0 && outside == 0 && cheap == 0, "on the grid, clear of each other, inside the region, not the player's, frozen");
         check(total.size() == 3 && total["rock"] > total["ironRock"] && total["ironRock"] > total["iceRock"] && total["iceRock"] > 0, "their rock:" + mix);
-        check(secondary > 0 && clustered > 0.6 * secondary, "iron and ice rock in clusters: " + std::to_string(clustered) + " of " + std::to_string(secondary) + " tiles beside another of theirs");
+        check(secondary > 0 && clustered > 0.6 * secondary, "iron and ice rock in clusters: " + std::to_string(clustered) + " of " + std::to_string(secondary) + " columns beside another of theirs");
         check(sameAsTwin, "made again from the same seed in another world: the same bodies, places and rock");
     }
 

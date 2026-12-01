@@ -720,58 +720,92 @@ vessel& world::addAsteroid(int _region, std::uint32_t _seed, int _across, const 
 	rock.owned = false;
 	rock.region = _region;
 	rock.onGrid = false;
-	//a lump: tiles within a radius that wanders round it (its bumps reach about a third further out)
-	const double radius = _across > 0 ? std::max(1.0, _across * 0.5) : 4.0 + 3.0 * hashed(_seed, 1, 2);
-	const int size = _across > 0 ? int(std::ceil(radius * 1.4)) * 2 + 3 : regionTuning::asteroidGrid;
-	rock.layout.appendNewIsoLevel(float(size), float(size), 64.f);
-	isometricLevel& deck = *rock.layout.getIsoLevel(0.f);
-	const double middle = (size + 1) * 0.5;
-	std::vector<sf::Vector2i> lump;
-	for (int y = 1; y <= size; y++)
-		for (int x = 1; x <= size; x++)
-		{
-			const double dx = x - middle, dy = y - middle;
-			const double angle = std::atan2(dy, dx);
-			//the edge wanders: a few bumps round it
-			const double edge = radius * (1.0 + 0.22 * std::sin(3.0 * angle + 6.0 * hashed(_seed, 3, 4)) + 0.14 * std::sin(5.0 * angle + 6.0 * hashed(_seed, 5, 6)));
-			if (std::sqrt(dx * dx + dy * dy) <= edge)
-				lump.push_back({ x, y });
-		}
-	//what each tile is: the rock with the largest share is its body; each other one takes about its share of the tiles
-	//(more or less, asteroid to asteroid), where its own patches run highest, so it lies in clusters
+	makeAsteroid(rock, _seed, _across > 0 ? _across : 8 + int(7.0 * hashed(_seed, 1, 2)), _rocks);
+	settle(rock, _region, _aim ? *_aim : regions[size_t(_region)].middle, 2, asteroidDeckOffset(rock));
+	updateActive();
+	return rock;
+}
+
+void world::makeAsteroid(vessel& _rock, std::uint32_t _seed, int _across, const std::vector<std::pair<std::string, double>>& _rocks)
+{
+	//its rocks: the ones that are grounds (none: plain rock)
 	std::vector<std::pair<std::string, double>> rocks;
 	for (const auto& [key, share] : _rocks)
-		if (const tileTypeInfo* type = findTileType(key); type && type->solid && !type->removed && share > 0.0)
+		if (findGround(key) && share > 0.0)
 			rocks.push_back({ key, share });
 	if (rocks.empty())
 		rocks.push_back({ "rock", 1.0 });
-	std::stable_sort(rocks.begin(), rocks.end(), [](const auto& _a, const auto& _b) { return _a.second > _b.second; });
-	double total = 0.0;
-	for (const auto& r : rocks)
-		total += r.second;
-	std::vector<std::string> made(lump.size(), rocks[0].first);
-	std::vector<bool> taken(lump.size(), false);
-	for (size_t i = 1; i < rocks.size(); i++)
+	terrain& ground = *_rock.makeGround();
+	const terrainMaker::asteroidShape shape = terrainMaker::asteroid(ground, _seed, _across, rocks);
+	//its decks: up through its height, their area the tiles its lump is on
+	_rock.layout.deleteAllLevels();
+	const int size = ground.width();
+	std::vector<sf::Vector2i> lump;
+	for (int y = 1; y <= ground.depth(); y++)
+		for (int x = 1; x <= size; x++)
+			if (ground.hasGround(x, y))
+				lump.push_back({ x, y });
+	const int deckCount = (ground.height() + terrainTuning::stepsPerDeck - 1) / terrainTuning::stepsPerDeck;
+	for (int k = 0; k < deckCount; k++)
 	{
-		const double share = rocks[i].second / total * (0.4 + 1.2 * unit(_seed, 59, int(i)));
-		const size_t count = size_t(std::lround(share * double(lump.size())));
-		std::vector<std::pair<double, size_t>> order;
-		for (size_t t = 0; t < lump.size(); t++)
-			if (!taken[t])
-				order.push_back({ patches(mixed(_seed, 61, int(i)), lump[t].x, lump[t].y, 2.5), t });
-		std::sort(order.begin(), order.end(), [](const auto& _a, const auto& _b) { return _a.first > _b.first; });
-		for (size_t k = 0; k < count && k < order.size(); k++)
+		_rock.layout.appendNewIsoLevel(float(size), float(size), 64.f);
+		decks::setArea(*_rock.layout.getIsoLevel(float(k)), lump);
+	}
+	_rock.layout.setCurrentLevel(0);
+	_rock.flight.update();
+	std::cout << "[INFO] " << _rock.name << ": an asteroid " << _across << " tiles across, " << (shape.roughness < 0.35 ? "rounded" : shape.roughness < 0.7 ? "rough" : "very rough")
+		<< (shape.knobs > 0 ? ", " + std::to_string(shape.knobs) + " knobs" : std::string()) << (shape.cave ? ", a cave in it" : "") << std::endl;
+}
+
+bool world::convertOldAsteroid(vessel& _rock)
+{
+	if (_rock.kind != bodyKind::asteroid || _rock.ground || _rock.layout.getLayerListSize() == 0)
+		return false;
+	//what it was: its rock tiles, and how many of each
+	const isometricLevel& old = *_rock.layout.getIsoLevel(0.f);
+	std::vector<std::pair<std::string, double>> rocks;
+	int tiles = 0;
+	for (const tile& t : old.levelTiles)
+	{
+		bool counted = false;
+		t.forEachObject([&](tileObject* _o) {
+			if (counted || !_o->type || !_o->type->solid)
+				return;
+			counted = true;
+			tiles++;
+			auto it = std::find_if(rocks.begin(), rocks.end(), [&](const auto& _r) { return _r.first == _o->type->key; });
+			if (it == rocks.end())
+				rocks.push_back({ _o->type->key, 1.0 });
+			else
+				it->second += 1.0;
+		});
+	}
+	if (tiles == 0)
+		return false;
+	const int oldSize = int(old.getSizeW());
+	const int across = std::max(3, int(std::lround(2.0 * std::sqrt(tiles / 3.14159265))));
+	std::uint32_t seed = 2166136261u;
+	for (char c : _rock.name)
+		seed = (seed ^ std::uint32_t(std::uint8_t(c))) * 16777619u;
+	const bool wasOnGrid = _rock.onGrid;
+	const sf::Vector2i wasAt = _rock.gridOffset;
+	makeAsteroid(_rock, seed, across, rocks);
+	const int wasDeck = asteroidDeckOffset(_rock);   //(its rim where its one deck was)
+	//where it was: its middle where the old one's was
+	if (wasOnGrid && _rock.region >= 0)
+	{
+		const int shift = (oldSize - _rock.ground->width()) / 2;
+		const sf::Vector2i at = wasAt + sf::Vector2i(shift, shift);
+		if (!overlapping(_rock, at, wasDeck, 2, true))
+			placeOnGrid(_rock, at, wasDeck);
+		else
 		{
-			made[order[k].second] = rocks[i].first;
-			taken[order[k].second] = true;
+			const vec2 middle = gridCorner(_rock.region) + vec2(at.x + (_rock.ground->width() + 1) * 0.5, at.y + (_rock.ground->depth() + 1) * 0.5) * shipTuning::tileMetres;
+			settle(_rock, _rock.region, middle, 2, wasDeck);
 		}
 	}
-	decks::setArea(deck, lump);
-	for (size_t t = 0; t < lump.size(); t++)
-		deck.addObjectToTile(sf::Vector2f(lump[t]), made[t]);
-	settle(rock, _region, _aim ? *_aim : regions[size_t(_region)].middle, 2);
-	updateActive();
-	return rock;
+	std::cout << "[INFO] " << _rock.name << ": an asteroid from before, made again as a lump of terrain (" << tiles << " rock tiles)" << std::endl;
+	return true;
 }
 
 vessel& world::addTerrainPatch(int _region, std::uint32_t _seed, int _size)
@@ -865,7 +899,7 @@ vessel* world::addDerelict(int _region, const derelictRule& _rule, std::uint32_t
 	return &wreck;
 }
 
-void world::settle(vessel& _body, int _region, vec2 _aim, int _gap)
+void world::settle(vessel& _body, int _region, vec2 _aim, int _gap, int _deckOffset)
 {
 	_body.layout.setCurrentLevel(0);
 	_body.flight.update();
@@ -884,13 +918,21 @@ void world::settle(vessel& _body, int _region, vec2 _aim, int _gap)
 				if (std::max(std::abs(dx), std::abs(dy)) != ring)
 					continue;
 				const sf::Vector2i at = from + sf::Vector2i(dx, dy);
-				if (!overlapping(_body, at, 0, _gap, true))
+				if (!overlapping(_body, at, _deckOffset, _gap, true))
 				{
 					place = at;
 					found = true;
 				}
 			}
-	placeOnGrid(_body, place, 0);
+	placeOnGrid(_body, place, _deckOffset);
+}
+
+int world::asteroidDeckOffset(const vessel& _rock)
+{
+	if (!_rock.ground)
+		return 0;
+	//its rim: the corners round its grid's edge are all at it
+	return -(_rock.ground->corner(0, 0) / terrainTuning::stepsPerDeck);
 }
 
 std::string world::nextName(const std::string& _start) const
@@ -1351,6 +1393,9 @@ namespace worldFiles
 		//on their grid again, where they were
 		for (const grounded& g : onGrid)
 			_world.placeOnGrid(*g.body, g.offset, g.decks);
+		//asteroids from before they were terrain: made again as lumps of terrain (where they were)
+		for (int i = 0; i < _world.count(); i++)
+			_world.convertOldAsteroid(_world.at(i));
 		//the player
 		if (const toml::table* p = table["player"].as_table())
 		{

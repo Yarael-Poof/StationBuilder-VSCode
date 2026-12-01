@@ -1532,7 +1532,7 @@ namespace content
 		catalogueStore::grounds() = newGrounds;
 		result.grounds = int(newGrounds.size());
 
-		//kinds of region: what new regions hold (their rocks name items, their loot materials: so after those)
+		//kinds of region: what new regions hold (their rocks name grounds, their loot materials: so after those)
 		std::vector<regionKindInfo> newRegions;
 		for (const found& entry : regions)
 		{
@@ -1568,15 +1568,14 @@ namespace content
 				}
 				q.finish();
 			}
-			//rocks = { rock = 70, ironRock = 22 }: the solid items asteroids are made of, and their shares
+			//rocks = { rock = 70, ironRock = 22 }: the grounds asteroids are made of ([ground.<key>]), and their shares
 			if (const toml::table* t = r.subTable("rocks"))
 			{
 				for (auto&& [rockKey, share] : *t)
 				{
 					const std::string key(rockKey.str());
-					const tileTypeInfo* type = findTileType(key);
-					if (!type || type->removed || !type->solid)
-						r.fieldError("rocks." + key, "\"" + key + "\" isn't a solid item (a floor with solid = true, as rock is): left out");
+					if (!findGround(key))
+						r.fieldError("rocks." + key, "\"" + key + "\" isn't a ground ([ground." + key + "], as rock is): left out");
 					else if (!share.is_number() || share.value<double>().value_or(0.0) <= 0.0)
 						r.fieldError("rocks." + key, "must be a number above 0 (its share)");
 					else
@@ -1585,11 +1584,10 @@ namespace content
 			}
 			if (kind.asteroidsMax > 0 && kind.rocks.empty())
 			{
-				const tileTypeInfo* rock = findTileType("rock");
-				if (rock && rock->solid && !rock->removed)
+				if (findGround("rock"))
 					kind.rocks.push_back({ "rock", 1.0 });
 				else
-					r.error("asteroids: it has some, but no rocks to make them of (rocks = { rock = 1 })");
+					r.error("asteroids: it has some, but no rocks to make them of (rocks = { rock = 1 }, grounds)");
 			}
 			//[[region.<key>.derelict]]: layouts from derelicts/, damaged, with salvage in their containers
 			if (const toml::array* list = r.list("derelict"))

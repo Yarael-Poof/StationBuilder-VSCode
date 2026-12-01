@@ -32,11 +32,14 @@ static const std::string game = SB_GAME_DIR;
 static const std::string cases = SB_WORK_DIR "/region_cases";
 static textureManager tm;
 
+// the tiles an asteroid's rock is on (its terrain's columns)
 static int rockTiles(vessel& _v)
 {
     int n = 0;
-    for (const tile& t : _v.layout.getIsoLevel(0.f)->levelTiles)
-        n += t.hasSolid();
+    if (_v.ground)
+        for (int y = 1; y <= _v.ground->depth(); y++)
+            for (int x = 1; x <= _v.ground->width(); x++)
+                n += _v.ground->hasGround(x, y);
     return n;
 }
 static bool besideHas(world& _w, vessel& _of, const vessel& _other, sf::Vector2i* _offset = nullptr)
@@ -107,14 +110,16 @@ int main()
         "an asteroid of " + std::to_string(rockTiles(rock)) + " rock tiles, on the grid at " + std::to_string(rock.gridOffset.x) + "," +
         std::to_string(rock.gridOffset.y) + ", clear of the station's whole deck area");
     {
+        // its rock is terrain: a tile of it is no hull and isn't walked on (no EVA); its decks rise through its height
         isometricLevel& r = *rock.layout.getIsoLevel(0.f);
         sf::Vector2i aRock;
-        for (int y = 1; y <= int(r.getSizeH()) && aRock == sf::Vector2i(); y++)
-            for (int x = 1; x <= int(r.getSizeW()); x++)
-                if (r.levelTiles[size_t(r.coords2TileIndex(x, y))].hasSolid()) { aRock = { x, y }; break; }
+        for (int y = 1; y <= rock.ground->depth() && aRock == sf::Vector2i(); y++)
+            for (int x = 1; x <= rock.ground->width(); x++)
+                if (rock.ground->hasGround(x, y)) { aRock = { x, y }; break; }
         const tile& t = r.levelTiles[size_t(r.coords2TileIndex(aRock.x, aRock.y))];
-        check(!t.hasFloor() && !t.hasFrame() && !t.canPlace(*findTileType("cable")) && !t.canPlace(*findTileType("wallUL")) &&
-            !walking::walkable(r, aRock), "a rock tile: not hull, nothing built on it, not walked on");
+        check(rock.ground && !t.hasFloor() && !t.hasFrame() && !walking::walkable(r, aRock) &&
+            rock.layout.getLayerListSize() == (rock.ground->height() + 1) / 2 && w.takenAt(rock, rock.ground->bottomOf(aRock.x, aRock.y) / 2, aRock),
+            "a rock tile: no hull, not walked on; its rock takes its tile on the decks it is in (" + std::to_string(rock.layout.getLayerListSize()) + " decks)");
         for (int i = 0; i < 3; i++) sim.step();
         check(rock.heat.network().nodes().empty() && rock.flight.status().mass > 1e5, "no air in it; it weighs " + f(rock.flight.status().mass / 1000.0, 0) + " t");
     }

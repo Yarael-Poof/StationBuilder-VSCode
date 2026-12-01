@@ -54,5 +54,21 @@
    **Not yet**: cut rock isn't hatched (darker only); the lit figure is dark in a cave at night (only its torch shows);
    no way back from a terrain body to the station once "Walk on it" has moved the player there.
 4. Asteroids as terrain lumps (generator from region kinds' rocks; replace rock items; mass/outline from cells).
+   **Decided 2026-12-01 (the user):** various rounded and rougher types; hanging undersides; caves only rarely; old saves
+   converted; overlap counts the lump's full height.
+   **Built 2026-12-01 (cloud):** the terrain store keeps each column's foot (terrain::bottomOf, file format SBTERR2; a
+   format 1 file loads with every foot on the floor), so a floating body's underside is real rock under its rim (its mass,
+   its overlap); caves are only looked for above the foot. terrainMaker::asteroid: a wandering rim, a dome over it, knobs
+   and bumps the rougher it is (roughness 0..1 from the seed), an underside hanging under the rim (deepest in the middle),
+   the region kind's rocks (now grounds, [ground.<key>]; content.cpp checks them so) in 3D clusters, and a cave about one
+   in seven (a tunnel a deck high in from its edge, at its rim, with rock over and under it). The drawing's faces go down
+   to each column's foot, and show the underside under a neighbour's foot. world::addAsteroid makes one (decks up
+   through its height, their area its lump's tiles) and settles it with its rim's deck level with the grid's deck 0
+   (world::asteroidDeckOffset), so from a deck 0 it is cut near its rim. Nothing is built on an asteroid. Old saves:
+   world::convertOldAsteroid, on load: the same rocks in the same shares, about as wide, where it was.
+   Tests: terrain_test (asteroids, the feet, the old save converted), region_test and regiongen_test (rock read from
+   the terrain); render asteroid_render.
+   **Not yet:** a cave's mouth may be sealed by the thin rock at the rim (nothing walks on asteroids yet); asteroids
+   aren't in the exterior view (O), like the test patch.
 5. Planet landing-site regions (256 x 256: chunk culling, generator, sun, landing/parking on flat ground), building on
    terrain with levelling. Then mining digs cells.

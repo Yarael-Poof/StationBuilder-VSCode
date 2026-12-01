@@ -7,8 +7,8 @@
 #   radius_m   how far the region reaches from its middle, metres
 #   names      names for regions of this kind (one not taken is picked); after those, "<name> 2", "<name> 3"...
 #   asteroids  count = [low, high] of them; across = [low, high] tiles across each one
-#   rocks      the solid items asteroids are made of, and their shares: the largest is each one's body, the others lie
-#              in clusters through it
+#   rocks      the grounds asteroids are made of ([ground.<key>]), and their shares: the largest is each one's body,
+#              the others lie in clusters through it
 #   [[region.<key>.derelict]]  a derelict it may hold: layout (a blueprint file in derelicts/, without .toml), chance
 #              (0-1), count = [low, high], damage = [low, high] (0 as new, 1 broken: how worn it is, in patches), and
 #              loot = { material = [low kg, high kg] } spread over its containers

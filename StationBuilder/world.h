@@ -233,12 +233,17 @@ public:
 	bool parkHere(vessel& _ship, std::string* _whyNot = nullptr);
 	//lets a parked ship go: it floats free, still, where it was
 	void leaveGrid(vessel& _ship);
-	//an asteroid: a lump of rock tiles about _across tiles across (0: 8-14, from the seed), of the rocks given (solid
-	//items and their shares: the largest share its body, the others in clusters through it, each about its share of the
-	//tiles; none given: plain rock), on its region's grid clear of everything else (two tiles between), as near _aim (an
-	//area point) as it can be, or the region's middle
+	//an asteroid: a floating lump of terrain about _across tiles across (0: 8-14, from the seed), rounded to rough, its
+	//underside hanging below its rim, now and then a cave in it (terrainMaker::asteroid); of the rocks given (grounds,
+	//[ground.<key>], and their shares: the largest share its body, the others in clusters through it, each about its
+	//share of the cells; none given: plain rock); with decks up to its height, on its region's grid clear of everything
+	//else (two tiles between), as near _aim (an area point) as it can be, or the region's middle
 	vessel& addAsteroid(int _region, std::uint32_t _seed, int _across = 0, const std::vector<std::pair<std::string, double>>& _rocks = {},
 		const vec2* _aim = nullptr);
+	//an asteroid from a save from before they were terrain (rock items on one deck): made again as a lump of terrain of
+	//the same rocks in the same shares, about as wide, where it was (or the nearest clear place, if a lump there would touch
+	//something). false if it isn't one
+	bool convertOldAsteroid(vessel& _rock);
 	//a test patch of terrain (terrainMaker::testPatch), _size tiles square, on the region's grid clear of everything (two
 	//tiles between), as near its middle as it can be: decks over it up to its height, all open
 	vessel& addTerrainPatch(int _region, std::uint32_t _seed, int _size = 32);
@@ -338,6 +343,9 @@ public:
 	bool relink(vessel& _ship, int _shipLevel, sf::Vector2i _shipTile, vessel& _host, int _hostLevel, sf::Vector2i _hostTile, int _cargo, int _liquid);
 
 private:
+	//gives an asteroid its terrain (terrainMaker::asteroid, of the rocks that are grounds) and decks up to its height,
+	//their area its lump's tiles
+	void makeAsteroid(vessel& _rock, std::uint32_t _seed, int _across, const std::vector<std::pair<std::string, double>>& _rocks);
 	//where a ship goes to dock with its docking point _own against _dock: its centre of mass, heading, the way out,
 	//its tile offset and deck offset. false if the faces don't meet
 	bool berth(vessel& _ship, const dockPoint& _own, const dockPoint& _dock, vec2& _position, double& _heading, vec2& _outwards,
@@ -371,8 +379,11 @@ private:
 	//a ship arriving in a region, on its edge facing in from where it came (the region made first, if it isn't yet)
 	void arrive(vessel& _ship, int _to, int _from);
 	//puts a body on its region's grid at the nearest place to _aim (an area point) clear of everything, _gap tiles
-	//between, searching outwards
-	void settle(vessel& _body, int _region, vec2 _aim, int _gap);
+	//between, searching outwards; its decks at _deckOffset (its deck + _deckOffset is the grid's height)
+	void settle(vessel& _body, int _region, vec2 _aim, int _gap, int _deckOffset = 0);
+	//the deck offset an asteroid sits at: its rim's deck level with the grid's deck 0 (so seen from a deck 0 it is cut
+	//near its rim, its underside hanging below, more of its top showing from the decks over it)
+	static int asteroidDeckOffset(const vessel& _rock);
 	int viewedIndex = 0;
 	int wantedView = -1;
 	int shipsMade = 0;

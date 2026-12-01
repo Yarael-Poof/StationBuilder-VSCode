@@ -250,14 +250,18 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 				continue;
 			const std::array<int, 4> mine = shownTop(x, y);
 			const float variation = 0.94f + 0.12f * float(smooth(x * 1.7, y * 1.7, 2.2, 21));
-			//its faces in front, down to the neighbour's ground there (or the terrain's foot), in bands a half step high
+			//its faces in front, in bands a half step high: down to the neighbour's ground there (or its own foot, where
+			//nothing is there); and where the neighbour's foot is higher than its own (a floating body's underside, hanging
+			//deeper here), the part of it under the neighbour's foot too
+			const float foot = float(_ground.bottomOf(x, y));
 			auto face = [&](int _a, int _b, int _nx, int _ny, int _na, int _nb, bool _left) {
 				const bool there = shownHas(_nx, _ny);
-				const std::array<int, 4> n = there ? shownTop(_nx, _ny) : std::array<int, 4>{ 0, 0, 0, 0 };
-				const float topA = float(mine[size_t(_a)]), topB = float(mine[size_t(_b)]), lowA = float(n[size_t(_na)]), lowB = float(n[size_t(_nb)]);
+				const std::array<int, 4> n = there ? shownTop(_nx, _ny) : std::array<int, 4>{ int(foot), int(foot), int(foot), int(foot) };
+				const int ia = x - 1 + di[_a], ja = y - 1 + dj[_a], ib = x - 1 + di[_b], jb = y - 1 + dj[_b];
+				//one stretch of face, between heights along its two ends
+				auto bands = [&](float topA, float topB, float lowA, float lowB) {
 				if (topA <= lowA + 1e-3f && topB <= lowB + 1e-3f)
 					return;
-				const int ia = x - 1 + di[_a], ja = y - 1 + dj[_a], ib = x - 1 + di[_b], jb = y - 1 + dj[_b];
 				const int from = int(std::floor(std::min(lowA, lowB))), to = int(std::ceil(std::max(topA, topB)));
 				for (int z = from; z < to; z++)
 				{
@@ -293,6 +297,11 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 					for (const sf::Vertex& v : { q0, q1, q2, q0, q2, q3 })
 						r.normals.push_back(v);
 				}
+				};
+				bands(float(mine[size_t(_a)]), float(mine[size_t(_b)]), float(n[size_t(_na)]), float(n[size_t(_nb)]));
+				const float theirFoot = there ? float(_ground.bottomOf(_nx, _ny)) : foot;
+				if (theirFoot > foot)
+					bands(std::min(theirFoot, float(mine[size_t(_a)])), std::min(theirFoot, float(mine[size_t(_b)])), foot, foot);
 			};
 			face(3, 2, x, y + 1, 0, 1, true);
 			face(2, 1, x + 1, y, 3, 0, false);

@@ -9,6 +9,7 @@ void terrain::create(int _width, int _depth, int _height)
 	d = std::max(_depth, 0);
 	h = std::clamp(_height, 1, 1024);
 	corners.assign(size_t(w + 1) * size_t(d + 1), 0);
+	bottoms.assign(size_t(w) * size_t(d), 0);
 	cells.assign(size_t(w) * size_t(d) * size_t(h), 0);
 	grounds = { "" };
 	rev++;
@@ -79,7 +80,7 @@ std::vector<int> terrain::caveFloors(int _x, int _y) const
 	if (!inside(_x, _y))
 		return floors;
 	const int top = columnTop(_x, _y);
-	int z = 0;
+	int z = bottomOf(_x, _y);   //(under its foot is open space, not a cave)
 	while (z < top)
 	{
 		if (cell(_x, _y, z) != 0)
@@ -166,6 +167,20 @@ bool terrain::solidWithin(int _x, int _y, int _from, int _to) const
 	return false;
 }
 
+int terrain::bottomOf(int _x, int _y) const
+{
+	if (!inside(_x, _y) || bottoms.empty())
+		return 0;
+	return bottoms[size_t(_y - 1) * size_t(w) + size_t(_x - 1)];
+}
+
+void terrain::setBottom(int _x, int _y, int _z)
+{
+	if (!inside(_x, _y))
+		return;
+	bottoms[size_t(_y - 1) * size_t(w) + size_t(_x - 1)] = std::int16_t(std::clamp(_z, 0, h));
+}
+
 void terrain::fillColumn(int _x, int _y, std::uint8_t _ground, int _from)
 {
 	const std::array<int, 4> c = topOf(_x, _y);
@@ -176,7 +191,8 @@ void terrain::fillColumn(int _x, int _y, std::uint8_t _ground, int _from)
 
 namespace
 {
-	const char magic[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '1', '\n' };
+	const char magic[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '2', '\n' };
+	const char magicBefore[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '1', '\n' };   //(before the columns' feet were kept)
 	void putU32(std::ofstream& _out, std::uint32_t _v)
 	{
 		const char b[4] = { char(_v & 0xff), char((_v >> 8) & 0xff), char((_v >> 16) & 0xff), char((_v >> 24) & 0xff) };
@@ -212,6 +228,8 @@ bool terrain::save(const std::string& _file, std::string& _error) const
 	}
 	for (std::int16_t c : corners)
 		putU32(out, std::uint32_t(std::uint16_t(c)));
+	for (std::int16_t b : bottoms)
+		putU32(out, std::uint32_t(std::uint16_t(b)));
 	//the cells as runs: a ground number and how many in a row
 	std::vector<std::pair<std::uint8_t, std::uint32_t>> runs;
 	for (std::uint8_t c : cells)
@@ -244,7 +262,9 @@ bool terrain::load(const std::string& _file, std::string& _error)
 		return false;
 	}
 	char head[8];
-	if (!in.read(head, 8) || !std::equal(head, head + 8, magic))
+	const bool read = bool(in.read(head, 8));
+	const bool before = read && std::equal(head, head + 8, magicBefore);
+	if (!read || (!before && !std::equal(head, head + 8, magic)))
 	{
 		_error = _file + " isn't a terrain file";
 		return false;
@@ -284,6 +304,18 @@ bool terrain::load(const std::string& _file, std::string& _error)
 		}
 		c = std::int16_t(std::uint16_t(v));
 	}
+	std::vector<std::int16_t> newBottoms(size_t(nw) * size_t(nd), 0);
+	if (!before)
+		for (std::int16_t& b : newBottoms)
+		{
+			std::uint32_t v = 0;
+			if (!getU32(in, v))
+			{
+				_error = _file + ": its columns' feet are cut short";
+				return false;
+			}
+			b = std::int16_t(std::uint16_t(v));
+		}
 	std::vector<std::uint8_t> newCells;
 	newCells.reserve(size_t(nw) * size_t(nd) * size_t(nh));
 	std::uint32_t runCount = 0;
@@ -314,6 +346,7 @@ bool terrain::load(const std::string& _file, std::string& _error)
 	h = int(nh);
 	grounds = newGrounds;
 	corners = newCorners;
+	bottoms = newBottoms;
 	cells = newCells;
 	rev++;
 	return true;
@@ -321,7 +354,8 @@ bool terrain::load(const std::string& _file, std::string& _error)
 
 bool terrain::sameAs(const terrain& _other) const
 {
-	return w == _other.w && d == _other.d && h == _other.h && grounds == _other.grounds && corners == _other.corners && cells == _other.cells;
+	return w == _other.w && d == _other.d && h == _other.h && grounds == _other.grounds && corners == _other.corners && bottoms == _other.bottoms &&
+		cells == _other.cells;
 }
 
 namespace
@@ -460,4 +494,152 @@ namespace terrainMaker
 			}
 		_ground.changed();
 	}
+
+	asteroidShape asteroid(terrain& _ground, std::uint32_t _seed, int _across, const std::vector<std::pair<std::string, double>>& _rocks)
+	{
+		asteroidShape shape;
+		const int across = std::clamp(_across, 3, 60);
+		const double radius = across * 0.5;
+		const double pi = 3.14159265358979;
+		//how rough: from a smooth dome to a knobbly lump, about evenly
+		shape.roughness = unit(_seed, 1, 1);
+		const double rough = shape.roughness;
+		//its top over its rim and its underside under it, at the middle (half steps: a tile is 2 m, a half step about 1.5 m,
+		//so a round rock rises and hangs about its radius in half steps)
+		const double above = radius * (0.85 + 0.4 * unit(_seed, 2, 1)) * (1.0 - 0.25 * rough);
+		const double below = radius * (0.75 + 0.3 * unit(_seed, 3, 1));
+		//knobs on the rougher ones: peaks rising out of the dome
+		struct knob { double x, y, spread, rise; };
+		std::vector<knob> knobs;
+		shape.knobs = rough < 0.35 ? 0 : 1 + int(rough * 3.0 * unit(_seed, 4, 1) + rough * 1.5);
+		const int n = across + 4;
+		const double mid = (n + 1) * 0.5;   //(tiles' middles at whole numbers; corner i, j at i + 0.5, j + 0.5)
+		for (int k = 0; k < shape.knobs; k++)
+		{
+			const double angle = 2.0 * pi * unit(_seed, 5, k), out = radius * 0.6 * std::sqrt(unit(_seed, 6, k));
+			knobs.push_back({ mid + std::cos(angle) * out, mid + std::sin(angle) * out, radius * (0.16 + 0.14 * unit(_seed, 7, k)), 2.0 + 3.5 * unit(_seed, 8, k) });
+		}
+		//its edge wanders round it: a few bumps, more and bigger the rougher it is
+		const double p1 = 6.3 * unit(_seed, 9, 1), p2 = 6.3 * unit(_seed, 9, 2), p3 = 6.3 * unit(_seed, 9, 3);
+		const double wander = 0.05 + 0.22 * rough;
+		auto edgeAt = [&](double _angle) {
+			return radius * (1.0 + wander * (0.6 * std::sin(3.0 * _angle + p1) + 0.4 * std::sin(5.0 * _angle + p2)) + 0.1 * rough * std::sin(9.0 * _angle + p3));
+		};
+		//how far out a point on the grid is: 0 its middle, 1 its edge
+		auto out = [&](double _x, double _y) {
+			const double dx = _x - mid, dy = _y - mid;
+			return std::sqrt(dx * dx + dy * dy) / edgeAt(std::atan2(dy, dx));
+		};
+		double highestKnob = 0.0;
+		for (const knob& k : knobs)
+			highestKnob = std::max(highestKnob, k.rise);
+		shape.rim = int(std::ceil(below)) + 2;
+		const int height = shape.rim + int(std::ceil(above + highestKnob + 2.0)) + 2;
+		_ground.create(n, n, height);
+		//the top: the corners over the rim (a dome, its knobs, bumps)
+		for (int j = 0; j <= n; j++)
+			for (int i = 0; i <= n; i++)
+			{
+				const double x = i + 0.5, y = j + 0.5, r = out(x, y);
+				double rise = 0.0;
+				if (r < 1.0)
+				{
+					rise = above * std::sqrt(1.0 - r * r);
+					for (const knob& k : knobs)
+					{
+						const double dx = x - k.x, dy = y - k.y;
+						rise += k.rise * std::exp(-(dx * dx + dy * dy) / (k.spread * k.spread)) * std::min(1.0, (1.0 - r) * 4.0);
+					}
+					rise += rough * (1.6 * (smooth(_seed + 11, x, y, 2.2) - 0.5) + 0.8 * (smooth(_seed + 12, x, y, 1.1) - 0.5));
+				}
+				_ground.setCorner(i, j, shape.rim + std::max(0, int(std::lround(rise))));
+			}
+		//what it is made of: its body the largest share
+		std::vector<std::pair<std::string, double>> rocks;
+		for (const auto& [key, share] : _rocks)
+			if (!key.empty() && share > 0.0)
+				rocks.push_back({ key, share });
+		if (rocks.empty())
+			rocks.push_back({ "rock", 1.0 });
+		std::stable_sort(rocks.begin(), rocks.end(), [](const auto& _a, const auto& _b) { return _a.second > _b.second; });
+		const std::uint8_t body = _ground.groundNumber(rocks[0].first);
+		//the columns: tiles whose middle is inside its edge, each from its foot (the underside, hanging under the rim,
+		//deepest in the middle) up to its top
+		for (int y = 1; y <= n; y++)
+			for (int x = 1; x <= n; x++)
+			{
+				const double r = out(x, y);
+				if (r >= 1.0)
+					continue;
+				double under = below * std::sqrt(1.0 - r * r) + rough * 1.4 * (smooth(_seed + 21, x, y, 2.0) - 0.5);
+				under = std::max(under, 1.0);
+				const int foot = std::max(shape.rim - int(std::lround(under)), 0);
+				_ground.setBottom(x, y, foot);
+				_ground.fillColumn(x, y, body, foot);
+			}
+		//the other grounds: each in clusters through it (seams), about its share of the cells, more or less
+		struct place { int x, y, z; };
+		std::vector<place> solid;
+		for (int y = 1; y <= n; y++)
+			for (int x = 1; x <= n; x++)
+				for (int z = _ground.bottomOf(x, y); z < _ground.columnTop(x, y); z++)
+					if (_ground.cell(x, y, z) != 0)
+						solid.push_back({ x, y, z });
+		double total = 0.0;
+		for (const auto& r : rocks)
+			total += r.second;
+		std::vector<bool> taken(solid.size(), false);
+		for (size_t i = 1; i < rocks.size(); i++)
+		{
+			const std::uint8_t g = _ground.groundNumber(rocks[i].first);
+			const double share = rocks[i].second / total * (0.4 + 1.2 * unit(_seed, 31, int(i)));
+			const size_t count = size_t(std::lround(share * double(solid.size())));
+			std::vector<std::pair<double, size_t>> order;
+			const std::uint32_t s = _seed + 41 * std::uint32_t(i);
+			for (size_t c = 0; c < solid.size(); c++)
+				if (!taken[c])
+					order.push_back({ smooth(s, solid[c].x + solid[c].z * 1.7, solid[c].y - solid[c].z * 1.3, 2.5), c });
+			std::sort(order.begin(), order.end(), [](const auto& _a, const auto& _b) { return _a.first > _b.first; });
+			for (size_t k = 0; k < count && k < order.size(); k++)
+			{
+				const place& c = solid[order[k].second];
+				_ground.setCell(c.x, c.y, c.z, g);
+				taken[order[k].second] = true;
+			}
+		}
+		//now and then a cave: a tunnel a deck high running in from its edge past its middle, at its rim, where there is
+		//rock over it and under it
+		if (across >= 8 && unit(_seed, 51, 1) < 0.15)
+		{
+			const int floor = shape.rim - 1, roof = floor + terrainTuning::headroom;
+			const double angle = 2.0 * pi * unit(_seed, 52, 1);
+			const double sx = mid + std::cos(angle) * radius * 1.1, sy = mid + std::sin(angle) * radius * 1.1;
+			const double ex = mid - std::cos(angle) * radius * 0.25, ey = mid - std::sin(angle) * radius * 0.25;
+			std::vector<std::pair<double, double>> path;
+			for (int k = 0; k <= 30; k++)
+			{
+				const double t = k / 30.0, bend = 1.2 * std::sin(t * pi * (1.0 + unit(_seed, 53, 1)));
+				path.push_back({ sx + (ex - sx) * t - std::sin(angle) * bend, sy + (ey - sy) * t + std::cos(angle) * bend });
+			}
+			int carved = 0;
+			for (int y = 1; y <= n; y++)
+				for (int x = 1; x <= n; x++)
+				{
+					double nearest = 1e9;
+					for (const auto& [px, py] : path)
+						nearest = std::min(nearest, std::hypot(x - px, y - py));
+					if (nearest >= 1.0 || _ground.bottomOf(x, y) >= floor || _ground.columnTop(x, y) <= roof)
+						continue;
+					for (int z = floor; z < roof; z++)
+					{
+						carved += _ground.cell(x, y, z) != 0;
+						_ground.setCell(x, y, z, 0);
+					}
+				}
+			shape.cave = carved > 0;
+		}
+		_ground.changed();
+		return shape;
+	}
+
 }

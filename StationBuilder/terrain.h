@@ -21,6 +21,8 @@ namespace terrainTuning
 //   half steps (a corner higher than that is the top of a cliff: the tile stops at maxRise, and a rock face drops there)
 // - what it is made of: a cell for each half step of each tile's column, holding a ground (content: [ground.<key>]) or
 //   nothing (a cave, or the air above the surface). a column's cells are filled up to the top of its top as drawn
+// - a column's foot (its bottom): the half step its rock starts at. 0 for ground on the body's floor (a planet's, a test
+//   patch); above it for a floating body (an asteroid), whose underside hangs below its rim: under its foot is open space
 //tiles are numbered from 1, as the decks' are: tile x,y has the corners x-1,y-1 (its top on screen), x,y-1 (right),
 //x,y (bottom) and x-1,y (left)
 class terrain
@@ -77,13 +79,16 @@ public:
 	bool hasGround(int _x, int _y) const { return columnTop(_x, _y) > 0; }
 	//(making it) fills a tile's column with a ground up to its top as drawn (topOf), from _from up
 	void fillColumn(int _x, int _y, std::uint8_t _ground, int _from = 0);
+	//a column's foot: the half step its rock starts at (open space under it). 0 outside the terrain
+	int bottomOf(int _x, int _y) const;
+	void setBottom(int _x, int _y, int _z);
 
 	//goes up whenever the shape or the cells change (what is drawn of it is made again)
 	std::uint64_t revision() const { return rev; }
 	void changed() { rev++; }
 
-	//its file: the size, the palette (ground keys), the corners and the cells (each column's runs). false, and why, if it
-	//can't be written or read
+	//its file: the size, the palette (ground keys), the corners, the columns' feet and the cells (each column's runs).
+	//false, and why, if it can't be written or read (a file from before the feet were kept: all on the floor)
 	bool save(const std::string& _file, std::string& _error) const;
 	bool load(const std::string& _file, std::string& _error);
 	//two terrains the same (the tests)
@@ -92,6 +97,7 @@ public:
 private:
 	int w = 0, d = 0, h = 0;
 	std::vector<std::int16_t> corners;   //(w + 1) x (d + 1), by rows
+	std::vector<std::int16_t> bottoms;   //w x d, by rows: each column's foot
 	std::vector<std::uint8_t> cells;     //w x d columns of h, column by column (x along each row, rows by y)
 	std::vector<std::string> grounds = { "" };
 	std::uint64_t rev = 1;
@@ -104,4 +110,18 @@ namespace terrainMaker
 	//a test patch, _size tiles square: rolling hills of rock under a skin of regolith, seams of iron rock, a ridge that
 	//breaks into a cliff, a hollow, and a cave running in under a hill from the cliff's foot. the same seed, the same patch
 	void testPatch(terrain& _ground, int _size, std::uint32_t _seed);
+
+	//what an asteroid was made as (for the tests and the log)
+	struct asteroidShape
+	{
+		double roughness = 0.0;   //0 smooth and rounded .. 1 knobbly, bumpy, its edge ragged
+		int knobs = 0;            //peaks rising out of its top
+		bool cave = false;        //a cave runs into it
+		int rim = 0;              //the half step its rim is at: its top rises over it, its underside hangs under it
+	};
+	//an asteroid: a lump about _across tiles across, floating. its top rises from its rim to a dome, or (rougher) to knobs
+	//and bumps; its underside hangs below the rim, deepest in the middle. made of the grounds given and their shares (the
+	//largest its body, the others in seams and clusters through it, each about its share of the cells, more or less;
+	//none: plain rock). now and then a cave runs in from its edge. the same seed, the same asteroid
+	asteroidShape asteroid(terrain& _ground, std::uint32_t _seed, int _across, const std::vector<std::pair<std::string, double>>& _rocks);
 }
