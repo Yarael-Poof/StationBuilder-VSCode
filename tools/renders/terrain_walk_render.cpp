@@ -3,6 +3,7 @@
 // terrain step 3 on screen: the player walks on a test patch, drawn the way main.cpp draws the deck (its figure among
 // the tiles, the deck it stands on, the cutaway). up the ramp to the highest ground; in through the cave's mouth with its
 // torch on (by day, and at night); the whole patch from its top deck; the cave's mouth close up (a ring on its floor).
+// back at the start, cut and uncut (Ins); the deck buttons with the uncut toggle off and on, as main.cpp draws them.
 // the routes are found and walked by tests/land_route.h. prints where it got to, for checking the pictures against.
 // hidden, 1920 x 1080
 #include <SFML/Graphics.hpp>
@@ -83,12 +84,12 @@ int main(int argc, char** argv)
     std::cout << "routes: up the ramp " << up.size() << " tiles, into the cave " << in.size() << " tiles" << std::endl;
 
     // the game's deck view as main.cpp draws it: the deck, the figure among its tiles, the terrain cut at the deck's top
-    auto drawDeck = [&](int _deck, sf::Vector2f _centre, float _zoom, bool _lit) {
+    auto drawDeck = [&](int _deck, sf::Vector2f _centre, float _zoom, bool _lit, bool _uncut = false) {
         window.setView(sf::View(_centre, sf::Vector2f(float(W), float(H)) * _zoom));
         window.clear(sf::Color::Black);
         patch.layout.setCurrentLevel(_deck);
         isometricLevel& level = *patch.layout.getIsoLevel(float(_deck));
-        patch.groundMesh.update(g, level, _deck);
+        patch.groundMesh.update(g, level, _deck, _uncut);
         // the figure, on the deck it is on (lifted to its surface, as main.cpp does)
         const bool onThisDeck = you.deck == _deck;
         sf::Sprite sprite;
@@ -194,6 +195,52 @@ int main(int argc, char** argv)
     save("mouth");
     for (int i = 0; i < 4; i++) drawDeck(top, mouthAt, 0.5f, true);
     save("mouth_lit");
+    // the view uncut (Ins): the player back at its start, its deck cut at the deck's top, then the same uncut
+    you.placeOnLand(w.numberOf(patch), land);
+    you.torch = false;
+    report("back at the start");
+    for (int i = 0; i < 2; i++) drawDeck(you.deck, atYou(), 1.0f, false, false);
+    save("start_cut");
+    for (int i = 0; i < 2; i++) drawDeck(you.deck, atYou(), 1.0f, false, true);
+    save("start_uncut");
+    // the buttons by the deck buttons as main.cpp draws them (gui::iconButton, gui::iconToggle): up, down, and the uncut
+    // toggle, off on the left, on (lit) on the right
+    {
+        const sf::Texture up = [] { sf::Texture t; t.loadFromFile("up.png"); t.setSmooth(true); return t; }();
+        const sf::Texture down = [] { sf::Texture t; t.loadFromFile("down.png"); t.setSmooth(true); return t; }();
+        const sf::Texture uncutIcon = [] { sf::Texture t; t.loadFromFile("gui/uncut.png"); t.setSmooth(true); return t; }();
+        const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize;
+        const ImVec4 c = uiTheme::text();
+        const sf::Color tint(sf::Uint8(c.x * 255.f), sf::Uint8(c.y * 255.f), sf::Uint8(c.z * 255.f));
+        auto button = [&](const char* _id, const sf::Texture& _icon, ImVec2 _at, bool _on) {
+            ImGui::SetNextWindowPos(_at);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+            ImGui::Begin(_id, nullptr, flags);
+            if (_on)
+                ImGui::PushStyleColor(ImGuiCol_Button, uiTheme::fillActive());
+            ImGui::ImageButton(_id, _icon, sf::Vector2f(48.f, 48.f), sf::Color::Transparent, tint);
+            if (_on)
+                ImGui::PopStyleColor();
+            ImGui::End();
+            ImGui::PopStyleVar();
+        };
+        for (int i = 0; i < 3; i++)
+        {
+            ImGui::SFML::Update(window, sf::seconds(1.f / 60.f));
+            window.setView(window.getDefaultView());
+            window.clear(sf::Color(18, 14, 10));
+            for (int k = 0; k < 2; k++)
+            {
+                const float x = 4.f + 240.f * float(k);
+                button(k ? "up1" : "up0", up, ImVec2(x, 20), false);
+                button(k ? "down1" : "down0", down, ImVec2(x, 90), false);
+                button(k ? "uncut1" : "uncut0", uncutIcon, ImVec2(x + 52.f, 90), k == 1);
+            }
+            ImGui::SFML::Render(window);
+        }
+        save("buttons");
+    }
     ImGui::SFML::Shutdown();
     std::cout << "done" << std::endl;
     return 0;

@@ -57,9 +57,9 @@ namespace
 	}
 }
 
-std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _shownDeck, bool& _has, bool& _cutPlane)
+std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _cutDeck, bool& _has, bool& _cutPlane)
 {
-	const int cut = (_shownDeck + 1) * terrainTuning::stepsPerDeck;
+	const int cut = (_cutDeck + 1) * terrainTuning::stepsPerDeck;
 	_has = _ground.hasGround(_x, _y);
 	_cutPlane = false;
 	std::array<int, 4> t = _ground.topOf(_x, _y);
@@ -99,7 +99,7 @@ std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _shown
 	return { z + 1, z + 1, z + 1, z + 1 };
 }
 
-sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck)
+sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck, bool _uncut)
 {
 	//the drawn top of a tile: its corners on the screen, each at its height, as the mesh draws it (shownTopOf)
 	const float ref = float(_shownDeck * terrainTuning::stepsPerDeck);
@@ -113,7 +113,7 @@ sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground,
 		{
 			const sf::Vector2i t(near.x + dx, near.y + dy);
 			bool has = false, cutPlane = false;
-			const std::array<int, 4> top = shownTopOf(_ground, t.x, t.y, _shownDeck, has, cutPlane);
+			const std::array<int, 4> top = shownTopOf(_ground, t.x, t.y, _uncut ? terrainCut::none : _shownDeck, has, cutPlane);
 			if (!has)
 				continue;
 			sf::Vector2f p[4];
@@ -162,16 +162,17 @@ const sf::Texture& terrainMesh::grain()
 	return texture;
 }
 
-void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, int _shownDeck)
+void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, int _shownDeck, bool _uncut)
 {
 	const sf::Vector2f origin = _level.tileCentreWorld(sf::Vector2f(1.f, 1.f));
-	if (builtFrom == &_ground && builtRevision == _ground.revision() && builtGeneration == catalogueGeneration() && builtDeck == _shownDeck &&
+	if (builtFrom == &_ground && builtRevision == _ground.revision() && builtGeneration == catalogueGeneration() && builtDeck == _shownDeck && builtUncut == _uncut &&
 		builtOrigin == origin && !rows.empty())
 		return;
 	builtFrom = &_ground;
 	builtRevision = _ground.revision();
 	builtGeneration = catalogueGeneration();
 	builtDeck = _shownDeck;
+	builtUncut = _uncut;
 	builtOrigin = origin;
 	build(_ground, _level, _shownDeck);
 	made++;
@@ -185,16 +186,18 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 	if (_ground.empty())
 		return;
 	const int ref = _shownDeck * terrainTuning::stepsPerDeck;   //the shown deck's floor
+	//the deck whose top the cutaway is at: the shown deck, or none (the view uncut: Ins)
+	const int cutDeck = builtUncut ? terrainCut::none : _shownDeck;
 	//the cutaway: everything above the shown deck's top is cut away (shownTopOf). ground above it shows as a cut plane,
 	//shaded darker, or as the floor of a cave the cut goes through; the decks above can't hide the ones seen
 	auto shownHas = [&](int _x, int _y) {
 		bool has = false, cutPlane = false;
-		shownTopOf(_ground, _x, _y, _shownDeck, has, cutPlane);
+		shownTopOf(_ground, _x, _y, cutDeck, has, cutPlane);
 		return has;
 	};
 	auto shownTop = [&](int _x, int _y) {
 		bool has = false, cutPlane = false;
-		return shownTopOf(_ground, _x, _y, _shownDeck, has, cutPlane);
+		return shownTopOf(_ground, _x, _y, cutDeck, has, cutPlane);
 	};
 	//the grounds' colours, by palette number
 	const std::vector<std::string>& palette = _ground.palette();
@@ -300,7 +303,7 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 			//its ground: the cell under its highest corner (as shown). a top cut off by the cutaway: rock cut through,
 			//shaded darker
 			bool has = false, cutPlane = false;
-			shownTopOf(_ground, x, y, _shownDeck, has, cutPlane);
+			shownTopOf(_ground, x, y, cutDeck, has, cutPlane);
 			const int shownHigh = *std::max_element(mine.begin(), mine.end());
 			const std::uint8_t topGround = _ground.cell(x, y, std::max(shownHigh - 1, 0));
 			const float cutShade = cutPlane ? 0.62f : 1.f;

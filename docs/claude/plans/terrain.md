@@ -47,6 +47,10 @@
    column reaches over its roof, and its mouth is carved wider than the tunnel so the scree beside it doesn't hide it.
    Tests walk the player up the ramp to the highest ground and into the cave and out again (tests/land_route.h finds
    the routes over the floors and walks them with player::walk).
+   **2026-12-01, the view uncut (the user asked):** Ins, or a toggle button right of the down-deck button (gui/uncut.png),
+   draws all of the ground with no cutaway (terrainMesh::update and pickOnTerrain take _uncut; shownTopOf takes the cut's
+   deck, terrainCut::none for none). Heights stay drawn from the shown deck, which still follows the player. A toggle,
+   so it is turned off to look at the slices or to build; not saved.
    **Not yet**: cut rock isn't hatched (darker only); the lit figure is dark in a cave at night (only its torch shows);
    no way back from a terrain body to the station once "Walk on it" has moved the player there.
 4. Asteroids as terrain lumps (generator from region kinds' rocks; replace rock items; mass/outline from cells).

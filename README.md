@@ -108,6 +108,7 @@ bases, plus a fleet of spacecraft, and build all of them in the same tile editor
 | H, Tab, 1-5 | The player's torch; its inventory; the hotbar slot in hand |
 | Space, F1, F2, F3 | Pause, and run at 1x, 2x or 4x speed |
 | Page Up, Page Down | The deck above or below |
+| Insert | Terrain uncut (or its button by the deck buttons): all of the ground drawn, with nothing cut away above the deck; again to cut it at the deck's top |
 | R, Shift+R | Turn what you are placing; change a cable's or pipe's shape |
 | Delete | Bulldoze mode |
 | F | Repair tool: click or drag to mark damaged things for repair; Shift+drag calls repairs off |

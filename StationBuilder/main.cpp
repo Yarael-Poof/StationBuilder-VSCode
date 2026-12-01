@@ -325,6 +325,7 @@ int main()
     // white arrows (the copies in gui/ are black and would be invisible on the black buttons)
     const sf::Texture upIcon = gui::loadIcon("up.png");
     const sf::Texture downIcon = gui::loadIcon("down.png");
+    const sf::Texture uncutIcon = gui::loadIcon("gui/uncut.png");
     const sf::Texture buildIcon = gui::loadIcon("gui/build.png");
     const sf::Texture bugIcon = gui::loadIcon("gui/bug.png");
     const sf::Texture saveIcon = gui::loadIcon("gui/save.png");
@@ -352,6 +353,9 @@ int main()
     // the nav map (N): the station and the ships from above, where ships are flown (navView.h)
     navMap nav;
     bool showNav = false;
+    // terrain seen uncut (Ins, or the button by the deck buttons): the whole of the ground drawn, with no cutaway above
+    // the shown deck, so walking about shows the land as it is; off again to look at the slices, or to build
+    bool uncutView = false;
     buildBar.setScale(panelScale, fonts.panel);
     bool showTilePositions = false; // debug option: overlay each tile's index + world position
     bool showPowerNetwork = false;  // debug option: draw the electrical network's links, coloured by network
@@ -724,6 +728,8 @@ int main()
                         setRepairMode(!repairMode);
                     else if (event.key.code == sf::Keyboard::U)
                         subfloor::shown = !subfloor::shown;   // the subfloor view: what runs under the floor
+                    else if (event.key.code == sf::Keyboard::Insert)
+                        uncutView = !uncutView;   // terrain uncut, or cut at the shown deck's top again
                     else if (event.key.code == sf::Keyboard::Delete)
                         setDeleteMode(!deleteMode);
                     else if (event.key.code == sf::Keyboard::PageUp)
@@ -895,6 +901,8 @@ int main()
             HaxelPort.incCurrentLevel();
         if (gui::iconButton("downLayer", downIcon, ImVec2(4, 90)))
             HaxelPort.decCurrentLevel();
+        if (gui::iconToggle("uncutView", uncutIcon, ImVec2(56, 90), uncutView))
+            uncutView = !uncutView;
         if (gui::iconButton("build", buildIcon, ImVec2(4, 160))) {
             showNav = false;
             HaxelPort.toggleBuildMode();
@@ -1040,7 +1048,7 @@ int main()
         // terrain, the one whose drawn surface the cursor is over (its heights lift it up the screen)
         const sf::Vector2i mousePixel = sf::Mouse::getPosition(window);
         const sf::Vector2f mouseWorld = window.mapPixelToCoords(mousePixel, window.getView());
-        const sf::Vector2i hoveredTile = here.ground ? pickOnTerrain(*HaxelPort.getCurrentIsoLevel(), *here.ground, mouseWorld, HaxelPort.getCurrentLevel()) :
+        const sf::Vector2i hoveredTile = here.ground ? pickOnTerrain(*HaxelPort.getCurrentIsoLevel(), *here.ground, mouseWorld, HaxelPort.getCurrentLevel(), uncutView) :
             HaxelPort.getCurrentIsoLevel()->tileAtWorld(mouseWorld);
         const bool hoveredInLevel = !showNav && HaxelPort.getCurrentIsoLevel()->isInLevel(hoveredTile);
         // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
@@ -1335,7 +1343,7 @@ int main()
             // tiles over the ground)
             if (here.ground)
             {
-                here.groundMesh.update(*here.ground, *own.level, deck);
+                here.groundMesh.update(*here.ground, *own.level, deck, uncutView);
                 own.ground = &here.groundMesh;
                 own.builtOnly = true;
             }
@@ -1358,7 +1366,7 @@ int main()
                 d.machines = &b.other->machines;
                 if (b.other->ground)
                 {
-                    b.other->groundMesh.update(*b.other->ground, *theirs, theirDeck);
+                    b.other->groundMesh.update(*b.other->ground, *theirs, theirDeck, uncutView);
                     d.ground = &b.other->groundMesh;
                 }
                 b.other->layout.highlightAllTiles(sf::Color::White);

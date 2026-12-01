@@ -13,20 +13,26 @@ class isometricLevel;
 //row is one draw, in among the decks' sprites as they are drawn row by row (a hill hides what is behind it). two sets:
 //the colours (over the grain picture), and the normals and heights for the lighting (the colours' shapes serve for the
 //passes drawn in one colour by a shader: rooms, the glow's black)
-//the tile whose drawn top a point on the screen is over, seen from _shownDeck (the same cutaway as the mesh): the
-//surface is up to a tile's height above the deck's floor, so the point is moved up the screen by it until it settles
-sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck);
-//a tile's top as drawn from a deck (the cutaway: nothing above the deck's top): its own top, if that is under the deck's
-//top; else cut there: the cut plane where rock is under it (_cutPlane), or the floor of a cave the cut goes through.
-//_has: false where nothing of it is drawn
-std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _shownDeck, bool& _has, bool& _cutPlane);
+//the cutaway's deck when the view is uncut (Ins, or its button): above any ground, so nothing is cut
+namespace terrainCut
+{
+	const int none = 1 << 20;
+}
+//the tile whose drawn top a point on the screen is over, seen from _shownDeck (the same cutaway as the mesh, or none if
+//_uncut): the tile's top is drawn up the screen by its height, so the tops round the point are tried, the front one first
+sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck, bool _uncut = false);
+//a tile's top as drawn with the cutaway at a deck's top (_cutDeck; terrainCut::none for no cut): its own top, if that is
+//under the cut; else cut there: the cut plane where rock is under it (_cutPlane), or the floor of a cave the cut goes
+//through. a cave's mouth is drawn flat at its floor. _has: false where nothing of it is drawn
+std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _cutDeck, bool& _has, bool& _cutPlane);
 
 class terrainMesh
 {
 public:
-	//made again if the terrain, the deck it is seen from, where its tiles are, or the content (the grounds' colours) changed.
-	//_level: one of the body's decks (they share their tiles' places)
-	void update(const terrain& _ground, const isometricLevel& _level, int _shownDeck);
+	//made again if the terrain, the deck it is seen from, where its tiles are, the content (the grounds' colours), or
+	//whether it is uncut changed. _level: one of the body's decks (they share their tiles' places). _uncut: the whole of
+	//the ground drawn (no cutaway), its heights still from _shownDeck's floor
+	void update(const terrain& _ground, const isometricLevel& _level, int _shownDeck, bool _uncut = false);
 	bool ready() const { return !rows.empty(); }
 	//goes up each time it is made again
 	std::uint64_t revision() const { return made; }
@@ -60,6 +66,7 @@ private:
 	std::uint64_t builtRevision = 0;
 	std::uint64_t builtGeneration = 0;
 	int builtDeck = -9999;
+	bool builtUncut = false;
 	sf::Vector2f builtOrigin;
 	std::uint64_t made = 0;
 	void build(const terrain& _ground, const isometricLevel& _level, int _shownDeck);

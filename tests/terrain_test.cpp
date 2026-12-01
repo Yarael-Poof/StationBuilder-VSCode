@@ -422,6 +422,17 @@ int main()
             highCount += high.vertices(y, 1, 32);
         }
         check(lowCount > 0 && highCount > lowCount, "the cutaway: more of the ground shows from the top deck (" + std::to_string(lowCount) + " < " + std::to_string(highCount) + " vertices)");
+        // uncut (Ins): from deck 0, all of the ground, as much as from the top deck, its heights still from deck 0's floor
+        terrainMesh lowUncut;
+        lowUncut.update(*body.ground, lev, 0, true);
+        size_t uncutCount = 0;
+        for (int y = 1; y <= 32; y++)
+            uncutCount += lowUncut.vertices(y, 1, 32);
+        check(uncutCount == highCount && lowUncut.rowBounds(1).top < low.rowBounds(1).top,
+            "uncut: from deck 0 all the ground is drawn (" + std::to_string(uncutCount) + " vertices, as from the top deck), rising above the cut");
+        low.update(*body.ground, lev, 0, false);
+        check(low.revision() > 0 && [&] { size_t n = 0; for (int y = 1; y <= 32; y++) n += low.vertices(y, 1, 32); return n; }() == lowCount,
+            "and cut again when it is turned off");
     }
     // saved and loaded
     fs::current_path(cases);
