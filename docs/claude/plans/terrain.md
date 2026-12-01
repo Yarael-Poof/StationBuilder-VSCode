@@ -18,14 +18,14 @@
 - vessel::ground + groundMesh; bodyKind::surface; world::takenAt (overlap counts terrain); flight mass/outline from cells.
 
 ## Steps (stop after each for testing)
-1. Store, grounds, test patch, drawing (unlit and in the lit passes), saving. **Built 2026-11-29 (uncommitted)**:
+1. Store, grounds, test patch, drawing (unlit and in the lit passes), saving. **Built 2026-11-29**:
    terrain.h/.cpp (+ terrainMaker::testPatch), terrainView.h/.cpp, grounds in content.cpp/tileCatalogue, the row walks in
    isometricLevel.cpp and lighting.cpp (flat shader for rooms/black), world (surface bodies, addTerrainPatch, save/load,
    takenAt), flight (mass/outline), nav panel "Add terrain (test)", main.cpp passes meshes. Tests terrain_test.cpp;
    renders terrain_render.cpp.
 2. Lit + sun: a directional light for terrain bodies/planets; ambient; outdoor rooms (open ground lit with floors on it
    that have no walls between); heights below the shown floor (alpha clamps at 0) for lights.
-   **Built 2026-11-29 (uncommitted)**: lighting::sunlight per region (saved; Shift+F9 panel edits it; default front left,
+   **Built 2026-11-29**: lighting::sunlight per region (saved; Shift+F9 panel edits it; default front left,
    40 deg), a directional mode in the light shader, a pass per outdoor room on decks with terrain; scanOf joins floors
    and open tiles on terrain decks; addTerrainPatch turns the region's sun on. Left for later: heights below the shown
    floor still clamp at 0 (lamps' falloff on low ground is approximate).
@@ -77,3 +77,39 @@
    aren't in the exterior view (O), like the test patch.
 5. Planet landing-site regions (256 x 256: chunk culling, generator, sun, landing/parking on flat ground), building on
    terrain with levelling. Then mining digs cells.
+
+## Step 5 (landing sites + levelling), decided 2026-12-01
+The user chose (against some recommendations): levelling moves rock to and from storage (grounds yield materials);
+each tile levels to its own nearest deck (terraces); a day and night cycle; ships land anywhere flat enough.
+Split: 5a landing sites, 5b day and night, 5c levelling + building on levelled ground (5c put off for later).
+- **5a built 2026-12-01 (local):** terrainMaker::site (siteShape: size, height, hills, plateaus, caves, top/top_depth,
+  rock, seams, flat_radius): rolling ground, two-tier mesas with cliffs, caves into cliffs, flat ground at a whole deck
+  round the middle. Region kinds get `surface = {...}` and `sun = {...}` (content.cpp, regionKindInfo); dusty_moon and
+  ice_moon in regions.toml, a frost ground. world::addSite (the site's flat ground at the grid's deck 0), surfaceOf,
+  landingPlace (nearest place flat at one deck under the ship's lowest-deck tiles), parkHere lands (parkDeck, saved as
+  parking_deck); the nav button reads "Land here". Walking: walking::ground::besideLand (out of a landed ship onto the
+  ground; back in where the ship's deck has something, level with its floor); main.cpp crosses. Size: decks over
+  terrain have bare tiles (no background object: a tile made with "" is bare; bare tiles aren't saved), deck lists move
+  instead of copying, the terrain mesh builds its rows when first drawn, both row walks cull to the screen (tilesSeen,
+  drawMargin), tile::setTileObjectColour makes no list, terrain.cpp/terrainView.cpp build optimised in Debug
+  (cmake/optimised, terrainCode). Debug numbers: site made 1.3 s, a frame 14 ms unlit, save 1.6 s, load 4.7 s; the
+  networks' rebuild over a site ~320 ms (matters for 5c: each placement rebuilds them). Tests site_test; render
+  site_render.
+- **5b built 2026-12-01 (local): day and night.** lighting::sunlight has dayMinutes and phase (time of day at game time
+  0); at(gameSeconds) moves it (azimuth +-90 deg either side of its noon way, elevation x cos, fading below the horizon,
+  warmer low down); clockText. Content `day_minutes` (default 20); a region starts at a time from its seed (morning to
+  afternoon); saved as time_of_day (the game clock isn't saved). renderer::gameSeconds from main; Shift+F9 has the day
+  length and a time-of-day slider; the region label shows "14:20 day". Tests in site_test; render site_render
+  (day_dawn/noon/dusk/night).
+- **Site performance, 2026-12-01 (local).** Asked for after 5b: deck changes and Ins were slow on sites. Done:
+  - the terrain mesh is made in chunks of 32 tiles a row, each the first time it comes on screen; up to 3 variants
+    (deck, uncut) are kept, so going back to a deck or Ins state reuses them;
+  - drawDecksTogether and the lighting's eachThing draw only the tiles in view (tilesSeen, margin + terrain reach);
+  - terrain.cpp/terrainView.cpp build optimised in Debug (terrainCode in cmake/optimised); the small terrain reads are
+    inline in terrain.h; buildChunk uses stack arrays (no vectors per chunk) and asks for cave floors only where a
+    column has a gap; the lighting's room scan has a fast path for a deck with nothing built.
+  - Debug numbers (site_render): first frame on a new deck lit 470 -> 81 ms, unlit 334 -> 46 ms; back to a kept deck
+    or Ins state ~30 ms; steady frames ~11 ms lit, ~9 ms unlit; moving ~12 ms.
+  - Still slow: the networks' rebuild over a site (~70 ms each, ~290 ms in all), load ~4.7 s.
+- **Later (5c):** levelling: cut rock into containers (a cell is 3-16 t, too heavy for the player's slots: confirm with
+  the user), filling from them; floors only on levelled ground; make the networks' rebuild cheap over big bare decks.

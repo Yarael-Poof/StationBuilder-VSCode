@@ -81,6 +81,16 @@ namespace walking
 		//decks' floors, and its deck follows its height (decks: how many it has). nullptr for a body with decks of floors
 		const terrain* land = nullptr;
 		int decks = 0;
+		//bodies with terrain beside it (a planet's surface beside a landed ship): their terrain, their tile + offset is
+		//this deck's tile, and what to add to a height here to have it in theirs (half steps). the player steps onto their
+		//floors where they are within a step of its height
+		struct landBeside
+		{
+			const terrain* land = nullptr;
+			sf::Vector2i offset;
+			double heightOffset = 0.0;
+		};
+		std::vector<landBeside> besideLand;
 		//on terrain, the height the player is at (half steps from deck 0's floor): of a tile's floors, it can go onto the
 		//one nearest this, within terrainTuning::stepUp (terrain::floorNear)
 		double height = 0.0;
@@ -95,6 +105,8 @@ namespace walking
 	//mounted outside, as the docking jetty and collar are), and nothing on it that stops it (or, where the deck has
 	//nothing, the same on a deck beside it)
 	bool walkable(const ground& _ground, sf::Vector2i _tile);
+	//the same, for a point of the tile (on terrain the floor's height varies over a tile)
+	bool walkableAt(const ground& _ground, sf::Vector2i _tile, sf::Vector2f _at);
 	//a wall that stops the player on that edge of the tile (not a door, not broken through), on any of the decks
 	bool wallOn(const ground& _ground, sf::Vector2i _tile, int _side);
 	//a wall that stops the player between a tile and its neighbour on _side (on either tile's edge)
@@ -102,7 +114,8 @@ namespace walking
 	//the player, a circle _radius tiles across the middle, fits there: every tile it is over walkable, and no wall that
 	//stops it within _radius
 	bool fits(const ground& _ground, sf::Vector2f _at, float _radius);
-	//which deck the player stands on at a point: -1 its own, else the number of the deck beside it (in ground::beside)
+	//which deck the player stands on at a point: -1 its own, else the number of the deck beside it (in ground::beside), or
+	//past those, beside.size() + the number of the terrain beside it (in ground::besideLand)
 	int deckUnder(const ground& _ground, sf::Vector2f _at);
 	//the tiles a circle is over, in drawing order (rows, then along them)
 	std::vector<sf::Vector2i> tilesUnder(const isometricLevel& _level, sf::Vector2f _at, float _radius);

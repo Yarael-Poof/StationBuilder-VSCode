@@ -37,7 +37,7 @@ bool gameManager::loadStationFromDisc(station* _stationToRestoreInto, std::strin
 			std::cout << "[ERROR] could not load level " << currentLevel << ", the station is unchanged\n";
 			return false;
 		}
-		loadedLevels.push_back(level);
+		loadedLevels.push_back(std::move(level));   //(moved, not copied: a site's decks are big)
 	}
 	if (loadedLevels.empty())
 	{
@@ -48,7 +48,7 @@ bool gameManager::loadStationFromDisc(station* _stationToRestoreInto, std::strin
 	_stationToRestoreInto->deleteAllLevels();
 	for (int i = 0; i < int(loadedLevels.size()); i++)
 	{
-		_stationToRestoreInto->addIsoLevel(loadedLevels[i], i);
+		_stationToRestoreInto->addIsoLevel(std::move(loadedLevels[i]), i);
 	}
 	_stationToRestoreInto->setStationName(_stationName);
 	_stationToRestoreInto->setCurrentLevel(0);
@@ -82,7 +82,9 @@ void gameManager::saveLevelToDisc(isometricLevel* _levelToSave, std::string _lev
 			if (!settings.empty())
 				textureKeys += "{" + settings + "}";
 		}
-		toSave.tileTypes.emplace(i, textureKeys);
+		//(a bare tile with nothing on it, over terrain, isn't written: loading makes it bare again)
+		if (!textureKeys.empty())
+			toSave.tileTypes.emplace(i, textureKeys);
 	}
 	std::ofstream saveFile(_levelName + ".level");
 	boost::archive::text_oarchive saveArchive(saveFile);
@@ -128,13 +130,17 @@ bool gameManager::loadLevelFromDisc(isometricLevel& _levelToRestoreInto, std::st
 	_levelToRestoreInto.setTileSize(toLoad.tileSize);
 	_levelToRestoreInto.setTextureManager(_textureManager);
 	_levelToRestoreInto.levelTiles.clear();
-
+	_levelToRestoreInto.levelTiles.reserve(size_t(toLoad.sizeW) * size_t(toLoad.sizeH));
+	static const std::string bare;
 	for (int y = 0; y < toLoad.sizeH; y++)
 	{
 		for (int x = 0; x < toLoad.sizeW; x++)
 		{
-			//tiles were saved row by row, so tile x,y is at index x + y * width (same order as fillFloors and appendNewIsoLevel)
-			_levelToRestoreInto.levelTiles.push_back(tile(cartToIso(sf::Vector2f(toLoad.tileSize / 2 * x, toLoad.tileSize / 2 * y)), _textureManager, toLoad.tileTypes[x + y * toLoad.sizeW]));
+			//tiles were saved row by row, so tile x,y is at index x + y * width (same order as fillFloors and appendNewIsoLevel).
+			//one that wasn't saved is bare (nothing on it, over terrain)
+			const auto saved = toLoad.tileTypes.find(x + y * toLoad.sizeW);
+			_levelToRestoreInto.levelTiles.emplace_back(cartToIso(sf::Vector2f(toLoad.tileSize / 2 * x, toLoad.tileSize / 2 * y)), _textureManager,
+				saved == toLoad.tileTypes.end() ? bare : saved->second);
 		}
 	}
 	//its area, if it was saved with one (an older save has none: all of it)

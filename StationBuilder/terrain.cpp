@@ -15,41 +15,11 @@ void terrain::create(int _width, int _depth, int _height)
 	rev++;
 }
 
-int terrain::corner(int _i, int _j) const
-{
-	if (corners.empty())
-		return 0;
-	const int i = std::clamp(_i, 0, w), j = std::clamp(_j, 0, d);
-	return corners[size_t(j) * size_t(w + 1) + size_t(i)];
-}
-
 void terrain::setCorner(int _i, int _j, int _height)
 {
 	if (_i < 0 || _j < 0 || _i > w || _j > d)
 		return;
 	corners[size_t(_j) * size_t(w + 1) + size_t(_i)] = std::int16_t(std::clamp(_height, 0, h));
-}
-
-std::array<int, 4> terrain::cornersOf(int _x, int _y) const
-{
-	if (!inside(_x, _y))
-		return { 0, 0, 0, 0 };
-	return { corner(_x - 1, _y - 1), corner(_x, _y - 1), corner(_x, _y), corner(_x - 1, _y) };
-}
-
-int terrain::baseOf(int _x, int _y) const
-{
-	const std::array<int, 4> c = cornersOf(_x, _y);
-	return *std::min_element(c.begin(), c.end());
-}
-
-std::array<int, 4> terrain::topOf(int _x, int _y) const
-{
-	std::array<int, 4> c = cornersOf(_x, _y);
-	const int base = *std::min_element(c.begin(), c.end());
-	for (int& v : c)
-		v = base + std::min(v - base, terrainTuning::maxRise);
-	return c;
 }
 
 bool terrain::standable(int _x, int _y) const
@@ -80,17 +50,18 @@ std::vector<int> terrain::caveFloors(int _x, int _y) const
 	if (!inside(_x, _y))
 		return floors;
 	const int top = columnTop(_x, _y);
+	const std::uint8_t* column = cells.data() + cellIndex(_x, _y, 0);
 	int z = bottomOf(_x, _y);   //(under its foot is open space, not a cave)
 	while (z < top)
 	{
-		if (cell(_x, _y, z) != 0)
+		if (column[z] != 0)
 		{
 			z++;
 			continue;
 		}
 		//an empty run from z: it has rock over it (it is under the column's top)
 		const int from = z;
-		while (z < top && cell(_x, _y, z) == 0)
+		while (z < top && column[z] == 0)
 			z++;
 		if (z - from >= terrainTuning::headroom)
 			floors.push_back(from);
@@ -172,13 +143,6 @@ std::vector<char> terrain::caveAround(int _x, int _y, double _height) const
 	return mask;
 }
 
-std::uint8_t terrain::cell(int _x, int _y, int _z) const
-{
-	if (!inside(_x, _y) || _z < 0 || _z >= h)
-		return 0;
-	return cells[cellIndex(_x, _y, _z)];
-}
-
 void terrain::setCell(int _x, int _y, int _z, std::uint8_t _ground)
 {
 	if (!inside(_x, _y) || _z < 0 || _z >= h)
@@ -203,30 +167,12 @@ const std::string& terrain::groundKey(std::uint8_t _number) const
 	return _number < grounds.size() ? grounds[_number] : none;
 }
 
-int terrain::columnTop(int _x, int _y) const
-{
-	if (!inside(_x, _y))
-		return 0;
-	const size_t start = cellIndex(_x, _y, 0);
-	for (int z = h - 1; z >= 0; z--)
-		if (cells[start + size_t(z)] != 0)
-			return z + 1;
-	return 0;
-}
-
 bool terrain::solidWithin(int _x, int _y, int _from, int _to) const
 {
 	for (int z = std::max(_from, 0); z < std::min(_to, h); z++)
 		if (cell(_x, _y, z) != 0)
 			return true;
 	return false;
-}
-
-int terrain::bottomOf(int _x, int _y) const
-{
-	if (!inside(_x, _y) || bottoms.empty())
-		return 0;
-	return bottoms[size_t(_y - 1) * size_t(w) + size_t(_x - 1)];
 }
 
 void terrain::setBottom(int _x, int _y, int _z)
@@ -695,6 +641,130 @@ namespace terrainMaker
 		}
 		_ground.changed();
 		return shape;
+	}
+
+	siteMade site(terrain& _ground, std::uint32_t _seed, const siteShape& _shape)
+	{
+		siteMade made;
+		const int n = std::max(_shape.size, 24);
+		const int height = std::max(_shape.height, 8);
+		_ground.create(n, n, height);
+		const std::uint8_t top = _ground.groundNumber(_shape.top.empty() ? "regolith" : _shape.top);
+		const std::uint8_t rock = _ground.groundNumber(_shape.rock.empty() ? "rock" : _shape.rock);
+		const double hills = std::clamp(_shape.hills, 0.0, 1.0), plateaus = std::clamp(_shape.plateaus, 0.0, 1.0);
+		const double middle = n * 0.5;
+		const int flatR = std::clamp(_shape.flatRadius, 0, n / 3);
+		//the lie of the land at a corner: rolling noise over a few scales, scaled by how hilly it is
+		auto rolling = [&](double _x, double _y) {
+			const double f = 0.5 * smooth(_seed + 1, _x, _y, 26.0) + 0.25 * smooth(_seed + 2, _x, _y, 12.0) + 0.15 * smooth(_seed + 3, _x, _y, 6.0) +
+				0.1 * smooth(_seed + 4, _x, _y, 3.0);
+			return std::clamp((f - 0.2) / 0.6, 0.0, 1.0);
+		};
+		//the mesas: where a slow noise runs high, raised with a cliff round it; where it runs higher still, a second tier
+		auto mesa = [&](double _x, double _y) {
+			const double m = 0.75 * smooth(_seed + 9, _x, _y, 34.0) + 0.25 * smooth(_seed + 10, _x, _y, 9.0);
+			const double first = 1.0 - plateaus * 0.55, second = 1.0 - plateaus * 0.25;
+			return (m > first ? 7 : 0) + (m > second ? 6 : 0);
+		};
+		const double rise = 2.0 + hills * height * 0.4;
+		//the flat ground's height: the land at the middle, to a whole deck
+		const int flatAt = [&] {
+			const int h = 2 + int(std::lround(rolling(middle, middle) * rise)) + mesa(middle, middle);
+			return std::clamp((h / terrainTuning::stepsPerDeck) * terrainTuning::stepsPerDeck, terrainTuning::stepsPerDeck, height - 4);
+		}();
+		made.flatHeight = flatAt;
+		for (int j = 0; j <= n; j++)
+			for (int i = 0; i <= n; i++)
+			{
+				double h = 2.0 + rolling(i, j) * rise + mesa(i, j);
+				//round the middle: flat, then easing back to the land over a few tiles
+				const double d = std::hypot(i - middle, j - middle);
+				if (d <= flatR)
+					h = flatAt;
+				else if (d < flatR + 8.0)
+				{
+					const double t = (d - flatR) / 8.0;
+					h = flatAt + (h - flatAt) * t * t * (3.0 - 2.0 * t);
+				}
+				_ground.setCorner(i, j, std::clamp(int(std::lround(h)), 1, height - 2));
+			}
+		//every column: rock, its top's skin over it, seams of the other grounds through the rock
+		std::vector<std::pair<std::uint8_t, double>> seams;
+		for (const auto& [key, share] : _shape.seams)
+			if (share > 0.0)
+				seams.push_back({ _ground.groundNumber(key), share });
+		for (int y = 1; y <= n; y++)
+			for (int x = 1; x <= n; x++)
+			{
+				const int base = _ground.baseOf(x, y);
+				_ground.fillColumn(x, y, rock);
+				for (int z = 0; z < base - _shape.topDepth; z++)
+					for (size_t k = 0; k < seams.size(); k++)
+						if (smooth(_seed + 31 + std::uint32_t(k) * 7, x + z * 3.7, y - z * 2.3, 3.5) > 1.0 - seams[k].second * 0.9)
+						{
+							_ground.setCell(x, y, z, seams[k].first);
+							break;
+						}
+				for (int z = std::max(base - _shape.topDepth, 0); z < height; z++)
+					if (_ground.cell(x, y, z) != 0)
+						_ground.setCell(x, y, z, top);
+			}
+		//caves: in from the foot of a cliff, under the higher ground, a deck high, ending in a chamber. a cliff tile: one
+		//whose corners are more than maxRise apart, beside lower ground it can be walked in from
+		std::vector<std::pair<int, int>> cliffs;
+		for (int y = 3; y <= n - 2; y++)
+			for (int x = 3; x <= n - 2; x++)
+			{
+				if (std::hypot(x - middle, y - middle) < flatR + 10.0)
+					continue;
+				const std::array<int, 4> c = _ground.cornersOf(x, y);
+				if (*std::max_element(c.begin(), c.end()) - *std::min_element(c.begin(), c.end()) > terrainTuning::maxRise + 2)
+					cliffs.push_back({ x, y });
+			}
+		for (int k = 0; k < _shape.caves && !cliffs.empty(); k++)
+		{
+			const auto [cx, cy] = cliffs[size_t(unit(_seed, 41, k) * double(cliffs.size())) % cliffs.size()];
+			//the way in: towards the higher side; the floor: the lower side's top there
+			const int ways[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+			int best = -1, bestRise = 0;
+			for (int w = 0; w < 4; w++)
+			{
+				const int r = _ground.baseOf(cx + ways[w][0], cy + ways[w][1]) - _ground.baseOf(cx - ways[w][0], cy - ways[w][1]);
+				if (r > bestRise)
+				{
+					bestRise = r;
+					best = w;
+				}
+			}
+			if (best < 0)
+				continue;
+			const int dx = ways[best][0], dy = ways[best][1];
+			const std::array<int, 4> front = _ground.topOf(cx - dx, cy - dy);
+			const int floor = *std::max_element(front.begin(), front.end());
+			const int roof = floor + terrainTuning::headroom;
+			const int length = 8 + int(unit(_seed, 43, k) * 9.0);
+			bool carved = false;
+			double px = cx, py = cy;
+			for (int s = 0; s <= length; s++)
+			{
+				const double wiggle = 0.6 * std::sin(s * 0.7 + k);
+				px = cx + dx * s + (dy != 0 ? wiggle : 0.0);
+				py = cy + dy * s + (dx != 0 ? wiggle : 0.0);
+				const double radius = s == length ? 2.3 : 1.0;
+				for (int y = int(py - radius) - 1; y <= int(py + radius) + 1; y++)
+					for (int x = int(px - radius) - 1; x <= int(px + radius) + 1; x++)
+					{
+						if (!_ground.inside(x, y) || std::hypot(x - px, y - py) > radius || _ground.baseOf(x, y) <= roof)
+							continue;
+						for (int z = floor; z < roof; z++)
+							_ground.setCell(x, y, z, 0);
+						carved = true;
+					}
+			}
+			made.caves += carved;
+		}
+		_ground.changed();
+		return made;
 	}
 
 }

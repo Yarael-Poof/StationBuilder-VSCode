@@ -105,8 +105,6 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/textDecode.cpp
     ${SRC_DIR}/flight.cpp
     ${SRC_DIR}/world.cpp
-    ${SRC_DIR}/terrain.cpp
-    ${SRC_DIR}/terrainView.cpp
     ${SRC_DIR}/navView.cpp
     ${SRC_DIR}/docking.cpp
     ${SRC_DIR}/lighting.cpp
@@ -124,6 +122,7 @@ target_link_libraries(stationCode PUBLIC
     ImGui-SFML::ImGui-SFML OpenGL::GL
     Boost::serialization Boost::filesystem
     nodalSolver
+    terrainCode
     toml_headers
 )
 

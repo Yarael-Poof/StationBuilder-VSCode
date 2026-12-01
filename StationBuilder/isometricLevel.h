@@ -34,6 +34,14 @@ struct gridDeck
 };
 //draws decks together, row by row of the grid they share, so their sprites overlap as one deck's do
 void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks);
+//(culling) the tiles of a deck that can show in a world rectangle, as tiles of the grid it is drawn on (its tile +
+//_offset): a box round them, _margin world px wider all round for what is drawn up or down from its tile (raised
+//ground, tall things, ground under the floor). the deck is drawn moved by _moved
+void tilesSeen(const isometricLevel& _level, const sf::Transform& _moved, sf::Vector2i _offset, sf::FloatRect _rect, float _margin, int& _left,
+	int& _top, int& _right, int& _bottom);
+//how far past the screen's edges things on a tile can be drawn from it: tall sprites; terrain adds how far its ground
+//rises above or falls below the deck it is seen from (terrainMesh::reachPx)
+const float drawMargin = 160.f;
 
 //direction chars: 0 = UL, 1 = UR, 2 = LL, 3 = LR
 class isometricLevel
@@ -43,6 +51,11 @@ public:
 	isometricLevel();
 	isometricLevel(textureManager* _textureMaster,float _levelSizeW = 1.f, float _levelSizeH = 1.f, float _tileSize = 10.f);
 	~isometricLevel();
+	//(moved, not copied, when the station's list of decks grows: a site's decks are big)
+	isometricLevel(const isometricLevel&) = default;
+	isometricLevel& operator=(const isometricLevel&) = default;
+	isometricLevel(isometricLevel&&) noexcept = default;
+	isometricLevel& operator=(isometricLevel&&) noexcept = default;
 	void addFloor(sf::Vector2f _atWorldPosition);
 	void addFloor(float _worldX, float _worldY);
 	void addWall(sf::Vector2f _atWorldPosition, char _direction);

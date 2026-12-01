@@ -870,9 +870,20 @@ int main()
                     // on a body with terrain, the player walks on its surface, and the deck goes with the height
                     under.land = here.ground.get();
                     under.decks = here.layout.getLayerListSize();
-                    std::vector<besideVessel> nextTo;
+                    // (off terrain, its height is its deck's floor)
+                    if (!here.ground)
+                        you.height = double(you.deck * terrainTuning::stepsPerDeck);
+                    under.height = you.height;
+                    std::vector<besideVessel> nextTo, nextToLand;
                     for (const besideVessel& b : universe.beside(here))
                     {
+                        // a body with terrain beside it (the ground a ship has landed on): its floors, at its heights
+                        if (b.other->ground && !here.ground)
+                        {
+                            under.besideLand.push_back({ b.other->ground.get(), b.offset, -double(b.deckOffset * terrainTuning::stepsPerDeck) });
+                            nextToLand.push_back(b);
+                            continue;
+                        }
                         const int theirDeck = you.deck - b.deckOffset;
                         if (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
                             continue;
@@ -885,9 +896,24 @@ int main()
                     const int onto = walking::deckUnder(under, you.position);
                     if (onto >= 0)
                     {
-                        const besideVessel& b = nextTo[size_t(onto)];
+                        const bool ontoLand = onto >= int(nextTo.size());
+                        const besideVessel& b = ontoLand ? nextToLand[size_t(onto) - nextTo.size()] : nextTo[size_t(onto)];
                         you.position -= sf::Vector2f(b.offset);
                         you.deck -= b.deckOffset;
+                        // its height in the other body's heights: onto terrain, the floor it stepped onto there; onto decks, the
+                        // deck's floor
+                        you.height -= double(b.deckOffset * terrainTuning::stepsPerDeck);
+                        if (ontoLand)
+                        {
+                            walking::ground there(*b.other->layout.getIsoLevel(0.f));
+                            there.land = b.other->ground.get();
+                            there.decks = b.other->layout.getLayerListSize();
+                            there.height = you.height;
+                            you.height = walking::heightAt(there, you.position);
+                            you.deck = you.deckAt(there);
+                        }
+                        else
+                            you.height = double(you.deck * terrainTuning::stepsPerDeck);
                         you.vessel = universe.numberOf(*b.other);
                         universe.updateActive();
                         goSeamlessly(here, *b.other, b.offset, b.deckOffset);
@@ -1006,7 +1032,9 @@ int main()
         }
         nav.readControls(universe, showNav && window.hasFocus() && !ImGui::GetIO().WantTextInput);
         // which vessel is on screen
-        gui::label(ImVec2(60, 26), ImVec2(260, 18), here.name + (here.region >= 0 ? "  (" + universe.regionAt(here.region).name + ")" :
+        // (and on a world with a day, its time of day)
+        gui::label(ImVec2(60, 26), ImVec2(380, 18), here.name + (here.region >= 0 ? "  (" + universe.regionAt(here.region).name + ")" +
+            (universe.regionAt(here.region).sun.moves() ? "  " + universe.regionAt(here.region).sun.clockText(simulation.getSimTime()) : std::string()) :
             "  (in transit to " + universe.regionAt(std::max(here.travel.to, 0)).name + ")"));
         // the subfloor view: cables, pipes and tubes under the floor shown, and built and bulldozed there
         if (subfloor::shown && !showExterior && !showNav)
@@ -1210,6 +1238,7 @@ int main()
         editor.draw(HaxelPort, textureMaster, contentWindow, panelScale, fonts.panel);
         // the sun of the region on screen (the panel can change it)
         lighting.sun = universe.viewed().region >= 0 ? &universe.regionAt(universe.viewed().region).sun : nullptr;
+        lighting.gameSeconds = simulation.getSimTime();
         lighting.drawPanel(showLightingPanel, panelScale, fonts.panel);
 
         // the electrical network: catch up straight away if anything was built, bulldozed or set this frame (the

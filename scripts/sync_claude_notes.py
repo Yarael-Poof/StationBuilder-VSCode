@@ -2,7 +2,8 @@
 
 - The memory notes (~/.claude/projects/<this project>/memory/*.md) go to docs/claude/notes/, as plain Markdown: the
   frontmatter becomes a title and a one-line summary. CLAUDE.md imports them.
-- The plans named in PLANS (~/.claude/plans/*.md) go to docs/claude/plans/.
+- The plans named in PLANS (~/.claude/plans/*.md) go to docs/claude/plans/, the first time only: after that the repo's copy
+  is the plan (edit it there).
 - Paths to the local plans are rewritten to the copies in the repo.
 
 Run it from anywhere on the machine that has the notes:  python scripts/sync_claude_notes.py
@@ -59,7 +60,8 @@ for note in sorted(memory.glob('*.md')):
 
 for local, name in PLANS.items():
     src = home / 'plans' / local
-    if src.exists():
+    # a plan already in the repo is the one kept up to date there (by cloud and local sessions alike): never overwritten
+    if src.exists() and not (plans_out / name).exists():
         (plans_out / name).write_text(local_paths(src.read_text(encoding='utf-8')), encoding='utf-8', newline='\n')
         written.append('plans/' + name)
 

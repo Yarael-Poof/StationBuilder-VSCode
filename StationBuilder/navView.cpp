@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <string>
 
 namespace
@@ -659,11 +660,40 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 		}
 		else
 		{
-			//its decks from above: each tile a square turned with it
-			for (const outlineCell& c : f.outline())
+			//its decks from above: each tile a square turned with it. a big body (a planet's surface: 65,000 tiles) in blocks
+			//of tiles instead, a few thousand squares at most (an ImGui draw list holds at most 65,535 vertices); and only
+			//the squares on screen
+			const std::vector<outlineCell>& tiles = f.outline();
+			int stride = 1;
+			while (tiles.size() / size_t(stride * stride) > 3000)
+				stride++;
+			std::vector<outlineCell> blocks;
+			if (stride > 1)
 			{
-				const ImVec2 a = toScreen(f.toArea(c.local + vec2(-T / 2, -T / 2))), b = toScreen(f.toArea(c.local + vec2(T / 2, -T / 2)));
-				const ImVec2 cc = toScreen(f.toArea(c.local + vec2(T / 2, T / 2))), d = toScreen(f.toArea(c.local + vec2(-T / 2, T / 2)));
+				std::map<std::pair<int, int>, outlineCell::kind> seen;
+				for (const outlineCell& c : tiles)
+				{
+					const std::pair<int, int> at(int(std::floor(c.local.x / (T * stride))), int(std::floor(c.local.y / (T * stride))));
+					auto found = seen.find(at);
+					if (found == seen.end() || int(c.what) < int(found->second))
+						seen[at] = c.what;
+				}
+				for (const auto& [at, what] : seen)
+				{
+					outlineCell c;
+					c.local = vec2((at.first + 0.5) * T * stride, (at.second + 0.5) * T * stride);
+					c.what = what;
+					blocks.push_back(c);
+				}
+			}
+			const double half = T * stride * 0.5;
+			for (const outlineCell& c : stride > 1 ? blocks : tiles)
+			{
+				const ImVec2 a = toScreen(f.toArea(c.local + vec2(-half, -half))), b = toScreen(f.toArea(c.local + vec2(half, -half)));
+				const ImVec2 cc = toScreen(f.toArea(c.local + vec2(half, half))), d = toScreen(f.toArea(c.local + vec2(-half, half)));
+				if (std::max({ a.x, b.x, cc.x, d.x }) < 0.f || std::min({ a.x, b.x, cc.x, d.x }) > display.x ||
+					std::max({ a.y, b.y, cc.y, d.y }) < 0.f || std::min({ a.y, b.y, cc.y, d.y }) > display.y)
+					continue;
 				switch (c.what)
 				{
 				case outlineCell::kind::floor:
@@ -806,7 +836,8 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		else if (v.kind == bodyKind::derelict)
 			ImGui::TextDisabled("a derelict");
 		else if (v.kind == bodyKind::surface)
-			ImGui::TextDisabled("terrain: hills, a cliff, a cave");
+			ImGui::TextDisabled(&v == _world.surfaceOf(v.region) && v.ground && v.ground->width() > 64 ? "a planet's surface: land on its flat ground" :
+				"terrain: hills, a cliff, a cave");
 		else
 			ImGui::TextDisabled("the station: it keeps still");
 		ImGui::Text("mass %s", tonnes(st.mass).c_str());
@@ -881,7 +912,7 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		}
 		else if (!(_world.linkOf(v) && _world.linkOf(v)->docked))
 		{
-			if (ImGui::Button("Park here"))
+			if (ImGui::Button(_world.surfaceOf(v.region) ? "Land here" : "Park here"))
 			{
 				std::string why;
 				parkMessage = _world.parkHere(v, &why) ? "" : why;

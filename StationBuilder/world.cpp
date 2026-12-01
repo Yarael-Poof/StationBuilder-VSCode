@@ -89,6 +89,11 @@ void world::setTicking(vessel& _body, bool _on)
 	}
 }
 
+double world::gameSeconds() const
+{
+	return sim->getSimTime();
+}
+
 vessel& world::add(const std::string& _name, bool _ship)
 {
 	vessels.push_back(std::make_unique<vessel>(*textures, _name, _ship));
@@ -247,7 +252,7 @@ void world::holdGrounded()
 			f.berthHeading = 0.0;
 			f.berthOutwards = vec2(0.0, 0.0);
 			if (f.readyToLatch())
-				placeOnGrid(*v, v->parkOffset, 0);
+				placeOnGrid(*v, v->parkOffset, v->parkDeck);
 		}
 	}
 }
@@ -327,17 +332,111 @@ bool world::parkHere(vessel& _ship, std::string* _whyNot)
 		return refuse("it is parked already");
 	if (const dockLink* link = linkOf(_ship); link && link->docked)
 		return refuse("it is docked: undock first");
-	const sf::Vector2i offset = nearestGridOffset(_ship);
+	sf::Vector2i offset = nearestGridOffset(_ship);
+	int deck = 0;
+	if (surfaceOf(_ship.region))
+	{
+		//a planet's surface: down onto the nearest flat ground
+		if (!landingPlace(_ship, offset, offset, deck))
+			return refuse("no flat ground near enough to land on: fly over flatter ground, or level some");
+	}
 	//(it may park flush against something, touching: the player can walk across where their floors meet)
-	if (const vessel* in = overlapping(_ship, offset, 0, 0))
+	else if (const vessel* in = overlapping(_ship, offset, 0, 0))
 		return refuse("it would overlap " + in->name + ": fly it clear first");
 	if (const dockLink* link = linkOf(_ship))
 		dropLinks(_ship);   //(on its way to a dock: that is off)
 	_ship.parking = true;
 	_ship.parkOffset = offset;
+	_ship.parkDeck = deck;
 	_ship.flight.update();
 	_ship.flight.dockAt(gridCorner(_ship.region) + vec2(offset.x, offset.y) * shipTuning::tileMetres + _ship.flight.gridCentreMetres(), 0.0, vec2(0.0, 0.0));
 	return true;
+}
+
+const vessel* world::surfaceOf(int _region) const
+{
+	for (const std::unique_ptr<vessel>& v : vessels)
+		if (v->region == _region && v->kind == bodyKind::surface && v->ground && v->onGrid)
+			return v.get();
+	return nullptr;
+}
+
+bool world::landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach) const
+{
+	const vessel* site = surfaceOf(_ship.region);
+	if (!site || const_cast<station&>(_ship.layout).getLayerListSize() == 0)
+		return false;
+	const terrain& g = *site->ground;
+	//its footprint: the tiles of its lowest deck with something on them
+	station& decks = const_cast<station&>(_ship.layout);
+	const isometricLevel& low = *decks.getIsoLevel(0.f);
+	std::vector<sf::Vector2i> feet;
+	for (int y = 1; y <= int(low.getSizeH()); y++)
+		for (int x = 1; x <= int(low.getSizeW()); x++)
+			if (low.levelTiles[size_t(low.coords2TileIndex(x, y))].hasAnything())
+				feet.push_back({ x, y });
+	if (feet.empty())
+		return false;
+	//would it stand at this offset: every foot over the site's ground, flat at one whole deck. that deck, or -1
+	auto flatAt = [&](sf::Vector2i _at) {
+		int height = -1;
+		for (const sf::Vector2i& f : feet)
+		{
+			const sf::Vector2i t = f + _at - site->gridOffset;
+			if (!g.inside(t.x, t.y) || !g.standable(t.x, t.y))
+				return -1;
+			const std::array<int, 4> c = g.cornersOf(t.x, t.y);
+			if (c[0] != c[1] || c[1] != c[2] || c[2] != c[3] || c[0] % terrainTuning::stepsPerDeck != 0 || (height >= 0 && c[0] != height))
+				return -1;
+			height = c[0];
+		}
+		return height;
+	};
+	for (int ring = 0; ring <= _reach; ring++)
+		for (int dy = -ring; dy <= ring; dy++)
+			for (int dx = -ring; dx <= ring; dx++)
+			{
+				if (std::max(std::abs(dx), std::abs(dy)) != ring)
+					continue;
+				const sf::Vector2i at = _near + sf::Vector2i(dx, dy);
+				const int height = flatAt(at);
+				if (height < 0)
+					continue;
+				const int deck = height / terrainTuning::stepsPerDeck + site->deckOffset;
+				if (overlapping(_ship, at, deck, 0))
+					continue;
+				_offset = at;
+				_deckOffset = deck;
+				return true;
+			}
+	return false;
+}
+
+vessel& world::addSite(int _region, std::uint32_t _seed, const terrainMaker::siteShape& _shape)
+{
+	vessel& site = add(regions[size_t(_region)].name + " surface", false);
+	site.kind = bodyKind::surface;
+	site.owned = false;
+	site.region = _region;
+	site.onGrid = false;
+	terrain& ground = *site.makeGround();
+	const terrainMaker::siteMade made = terrainMaker::site(ground, _seed, _shape);
+	const int size = ground.width();
+	const int deckCount = (ground.height() + terrainTuning::stepsPerDeck - 1) / terrainTuning::stepsPerDeck;
+	for (int k = 0; k < deckCount; k++)
+	{
+		site.layout.appendNewIsoLevel(float(size), float(size), 64.f, "");   //(bare tiles: decks over terrain draw only what is built)
+		decks::addArea(*site.layout.getIsoLevel(float(k)), sf::Vector2i(1, 1), sf::Vector2i(size, size));
+	}
+	site.layout.setCurrentLevel(0);
+	site.flight.update();
+	//its middle on the region's middle, its flat ground at the grid's deck 0
+	const vec2 corner = gridCorner(_region);
+	const vec2 want = (regions[size_t(_region)].middle - corner) / shipTuning::tileMetres - vec2((size + 1) * 0.5, (size + 1) * 0.5);
+	placeOnGrid(site, sf::Vector2i(int(std::lround(want.x)), int(std::lround(want.y))), -made.flatHeight / terrainTuning::stepsPerDeck);
+	std::cout << "[INFO] made " << site.name << ": " << size << " x " << size << " tiles, flat ground at half step " << made.flatHeight << ", " << made.caves << " caves" << std::endl;
+	updateActive();
+	return site;
 }
 
 void world::leaveGrid(vessel& _ship)
@@ -485,6 +584,11 @@ int world::addRegionOfKind(const regionKindInfo& _kind, std::uint32_t _seed, vec
 	r.radius = _kind.radius;
 	r.sector = _sector;
 	r.generated = false;
+	r.sun.strength = float(_kind.sunStrength);
+	r.sun.azimuth = float(_kind.sunAzimuth);
+	r.sun.elevation = float(_kind.sunElevation);
+	r.sun.dayMinutes = float(_kind.dayMinutes);
+	r.sun.setTimeOfDay(0.3 + 0.4 * unit(_seed, 61), gameSeconds());   //(morning to afternoon when first seen, each region its own)
 	return index;
 }
 
@@ -515,6 +619,9 @@ void world::generateRegion(int _region)
 			derelicts += addDerelict(_region, rule, seed, &aim) != nullptr;
 		}
 	}
+	//a planet's surface: its landing site, first (the rest keeps clear of it)
+	if (kind->hasSurface)
+		addSite(_region, mixed(r.seed, 51), kind->surface);
 	//asteroids scattered round it
 	const int asteroids = between(r.seed, 43, 0, kind->asteroidsMin, kind->asteroidsMax);
 	for (int n = 0; n < asteroids; n++)
@@ -748,7 +855,7 @@ void world::makeAsteroid(vessel& _rock, std::uint32_t _seed, int _across, const 
 	const int deckCount = (ground.height() + terrainTuning::stepsPerDeck - 1) / terrainTuning::stepsPerDeck;
 	for (int k = 0; k < deckCount; k++)
 	{
-		_rock.layout.appendNewIsoLevel(float(size), float(size), 64.f);
+		_rock.layout.appendNewIsoLevel(float(size), float(size), 64.f, "");   //(bare tiles: decks over terrain draw only what is built)
 		decks::setArea(*_rock.layout.getIsoLevel(float(k)), lump);
 	}
 	_rock.layout.setCurrentLevel(0);
@@ -822,7 +929,7 @@ vessel& world::addTerrainPatch(int _region, std::uint32_t _seed, int _size)
 	const int deckCount = (ground.height() + terrainTuning::stepsPerDeck - 1) / terrainTuning::stepsPerDeck;
 	for (int k = 0; k < deckCount; k++)
 	{
-		patch.layout.appendNewIsoLevel(float(size), float(size), 64.f);
+		patch.layout.appendNewIsoLevel(float(size), float(size), 64.f, "");   //(bare tiles: decks over terrain draw only what is built)
 		decks::addArea(*patch.layout.getIsoLevel(float(k)), sf::Vector2i(1, 1), sf::Vector2i(size, size));
 	}
 	settle(patch, _region, regions[size_t(_region)].middle, 2);
@@ -1154,7 +1261,8 @@ namespace worldFiles
 				out << "generated = false   # charted, not visited: its bodies are made when a ship first arrives\n";
 			if (at.sun.on())
 				out << "sun = { strength = " << num(at.sun.strength) << ", azimuth = " << num(at.sun.azimuth) << ", elevation = " << num(at.sun.elevation) <<
-					", colour = [" << num(at.sun.colour.x) << ", " << num(at.sun.colour.y) << ", " << num(at.sun.colour.z) << "] }\n";
+					", colour = [" << num(at.sun.colour.x) << ", " << num(at.sun.colour.y) << ", " << num(at.sun.colour.z) << "], day_minutes = " <<
+					num(at.sun.dayMinutes) << ", time_of_day = " << num(at.sun.timeOfDay(_world.gameSeconds())) << " }\n";
 		}
 		for (int i = 1; i < _world.count(); i++)
 		{
@@ -1189,7 +1297,7 @@ namespace worldFiles
 				out << "deck_offset = " << v.deckOffset << "\n";
 			}
 			if (v.parking)
-				out << "parking_at = [" << v.parkOffset.x << ", " << v.parkOffset.y << "]\n";
+				out << "parking_at = [" << v.parkOffset.x << ", " << v.parkOffset.y << "]\nparking_deck = " << v.parkDeck << "\n";
 			out << "position = [" << num(f.position.x) << ", " << num(f.position.y) << "]\n";
 			out << "velocity = [" << num(f.velocity.x) << ", " << num(f.velocity.y) << "]\n";
 			out << "heading = " << num(f.heading) << "\n";
@@ -1297,6 +1405,8 @@ namespace worldFiles
 					if (const toml::array* c = (*sun)["colour"].as_array(); c && c->size() == 3)
 						r.sun.colour = sf::Vector3f(float((*c)[0].value<double>().value_or(1.0)), float((*c)[1].value<double>().value_or(1.0)),
 							float((*c)[2].value<double>().value_or(1.0)));
+					r.sun.dayMinutes = float((*sun)["day_minutes"].value<double>().value_or(0.0));
+					r.sun.setTimeOfDay((*sun)["time_of_day"].value<double>().value_or(0.5), _world.gameSeconds());
 				}
 				if ((*t)["grid_corner"].as_array())
 				{
@@ -1366,6 +1476,7 @@ namespace worldFiles
 				{
 					v.parking = true;
 					v.parkOffset = sf::Vector2i(int((*g)[0].value<int64_t>().value_or(0)), int((*g)[1].value<int64_t>().value_or(0)));
+					v.parkDeck = int((*t)["parking_deck"].value<int64_t>().value_or(0));
 				}
 				flightSystem& f = v.flight;
 				f.update();

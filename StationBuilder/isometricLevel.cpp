@@ -527,6 +527,31 @@ void isometricLevel::draw(sf::RenderWindow& _window, const deckFigure* _figure)
 	}
 }
 
+void tilesSeen(const isometricLevel& _level, const sf::Transform& _moved, sf::Vector2i _offset, sf::FloatRect _rect, float _margin, int& _left,
+	int& _top, int& _right, int& _bottom)
+{
+	//a point on the deck's own picture -> its tile, fractional: undoing tileCentreWorld's two steps along x and y
+	const sf::Transform back = _moved.getInverse();
+	const sf::Vector2f c0 = _level.tileCentreWorld(sf::Vector2f(1.f, 1.f));
+	const sf::Vector2f ex = _level.tileCentreWorld(sf::Vector2f(2.f, 1.f)) - c0, ey = _level.tileCentreWorld(sf::Vector2f(1.f, 2.f)) - c0;
+	const float det = ex.x * ey.y - ex.y * ey.x;
+	float u0 = 1e9f, v0 = 1e9f, u1 = -1e9f, v1 = -1e9f;
+	const float l = _rect.left - _margin, t = _rect.top - _margin, r = _rect.left + _rect.width + _margin, b = _rect.top + _rect.height + _margin;
+	for (const sf::Vector2f corner : { sf::Vector2f(l, t), sf::Vector2f(r, t), sf::Vector2f(l, b), sf::Vector2f(r, b) })
+	{
+		const sf::Vector2f d = back.transformPoint(corner) - c0;
+		const float u = (d.x * ey.y - d.y * ey.x) / det, v = (ex.x * d.y - ex.y * d.x) / det;
+		u0 = std::min(u0, u);
+		u1 = std::max(u1, u);
+		v0 = std::min(v0, v);
+		v1 = std::max(v1, v);
+	}
+	_left = 1 + int(std::floor(u0)) - 1 + _offset.x;
+	_right = 1 + int(std::ceil(u1)) + 1 + _offset.x;
+	_top = 1 + int(std::floor(v0)) - 1 + _offset.y;
+	_bottom = 1 + int(std::ceil(v1)) + 1 + _offset.y;
+}
+
 void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks)
 {
 	if (_decks.empty())
@@ -541,11 +566,31 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 		right = k == 0 ? r : std::max(right, r);
 		bottom = k == 0 ? b : std::max(bottom, b);
 	}
+	//only what can be on screen (a big site's grid is mostly off it)
+	{
+		const sf::View& view = _window.getView();
+		const sf::FloatRect screen(view.getCenter() - view.getSize() * 0.5f, view.getSize());
+		int sl = 0, st = 0, sr = -1, sb = -1;
+		for (size_t k = 0; k < _decks.size(); k++)
+		{
+			int l, t, r, b;
+			tilesSeen(*_decks[k].level, _decks[k].moved, _decks[k].offset, screen, drawMargin + (_decks[k].ground ? _decks[k].ground->reachPx() : 0.f), l, t, r, b);
+			sl = k == 0 ? l : std::min(sl, l);
+			st = k == 0 ? t : std::min(st, t);
+			sr = k == 0 ? r : std::max(sr, r);
+			sb = k == 0 ? b : std::max(sb, b);
+		}
+		left = std::max(left, sl);
+		top = std::max(top, st);
+		right = std::min(right, sr);
+		bottom = std::min(bottom, sb);
+	}
 	//each deck's terrain drawn so far along the row (its own x)
 	std::vector<int> groundDone(_decks.size(), 0);
 	for (int gy = top; gy <= bottom; gy++)
 	{
-		std::fill(groundDone.begin(), groundDone.end(), 0);
+		for (size_t k = 0; k < _decks.size(); k++)
+			groundDone[k] = left - 1 - _decks[k].offset.x;
 		//every deck's terrain in this row up to the grid's column _gx (each tile's before anything on that tile)
 		auto groundUpTo = [&](int _gx) {
 			for (size_t k = 0; k < _decks.size(); k++)

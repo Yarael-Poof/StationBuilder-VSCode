@@ -37,7 +37,9 @@ public:
 	//goes up each time it is made again
 	std::uint64_t revision() const { return made; }
 	int width() const { return w; }
-	int depth() const { return int(rows.size()); }
+	//how far up or down the screen its ground is drawn from the floor of the deck it is seen from, at most (px)
+	float reachPx() const { return reach; }
+	int depth() const { return depthRows; }
 
 	//(the cave view) fades every tile not in _keep (a mask as terrain::caveAround gives it; empty: none kept back) to black
 	//by _amount, 0..1. only the colours change, so it is cheap to change every frame of a fade
@@ -46,8 +48,9 @@ public:
 	enum class set { colours, normals };
 	//tiles _x0.._x1 of row _y (from 1). the colours need the grain picture: it is set in _states here
 	void draw(sf::RenderTarget& _target, sf::RenderStates _states, set _set, int _y, int _x0, int _x1) const;
-	//the area a row covers on its own grid (before the deck is moved onto the screen's grid)
+	//the area a row covers on its own grid (before the deck is moved onto the screen's grid); or tiles _x0.._x1 of it
 	sf::FloatRect rowBounds(int _y) const;
+	sf::FloatRect rowBounds(int _y, int _x0, int _x1) const;
 	//whether a row has anything to draw from _x0 to _x1
 	bool anything(int _y, int _x0, int _x1) const { return vertices(_y, _x0, _x1) > 0; }
 	//how many vertices tiles _x0.._x1 of row _y have (6 for each triangle pair: a top, or a band of a face)
@@ -62,10 +65,11 @@ private:
 	{
 		std::vector<sf::Vertex> colours, normals;
 		std::vector<sf::Color> plain;   //the colours as built, before any fade
+		bool built = false;             //(built when first asked for: a big site is mostly off screen)
 		std::vector<size_t> start;   //each tile's first vertex (w + 1 of them: the last is the row's end)
 		sf::FloatRect bounds;
 	};
-	std::vector<row> rows;
+	mutable std::vector<row> rows;
 	int w = 0;
 	const terrain* builtFrom = nullptr;
 	std::uint64_t builtRevision = 0;
@@ -76,6 +80,22 @@ private:
 	std::uint64_t made = 0;
 	std::vector<char> fadeKeep;
 	float fadeAmount = 0.f;
-	void build(const terrain& _ground, const isometricLevel& _level, int _shownDeck);
-	void applyFade();
+	const isometricLevel* builtLevel = nullptr;
+	std::vector<sf::Color> tops, faces;   //the grounds' colours, by palette number
+	int highest = 0;                      //the highest any corner reaches
+	float reach = 0.f;
+	sf::Vector2f cornerBase, cornerX, cornerY;   //corner i,j's place on the screen (at the floor): base + i x + j y
+	std::vector<float> shades;            //by height (half steps): darker the further below the highest corner
+	//the rows as built for other decks or cut/uncut lately (the view goes back and forth): kept so going back is instant
+	struct kept { int deck; bool uncut; std::vector<row> rows; };
+	std::vector<kept> keptRows;
+	//each row of tiles is kept in chunks of chunkTiles tiles (rows[]: row by row, chunk by chunk), each made the first time
+	//it is asked for: on a big site only what comes on screen is made
+	static const int chunkTiles = 32;
+	int chunks = 1;   //a row's
+	int depthRows = 0;
+	row& chunkAt(int _y, int _c) const { return rows[size_t(_y - 1) * size_t(chunks) + size_t(_c)]; }
+	void ensureChunk(int _y, int _c) const { if (!chunkAt(_y, _c).built) const_cast<terrainMesh*>(this)->buildChunk(_y, _c); }
+	void buildChunk(int _y, int _c);
+	void applyFade(int _y, int _c);
 };

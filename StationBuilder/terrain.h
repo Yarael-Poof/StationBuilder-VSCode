@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -57,6 +58,9 @@ public:
 	//the floors of caves in a column: each run of empty cells under rock, at least headroom high, with rock (or the
 	//terrain's foot) under it. their heights, from the lowest
 	std::vector<int> caveFloors(int _x, int _y) const;
+	//any open cell in the column between its foot and its top (a cave there, or the start of one): a quick look before
+	//asking for caveFloors
+	bool hasGap(int _x, int _y) const;
 	//where the player can stand on a tile at a point (moved into the tile if it is outside it), coming from _height: of
 	//its floors (the surface, if it is standable, and its caves' floors), the one nearest _height, if that is within
 	//stepUp of it. false if there is none
@@ -110,6 +114,72 @@ private:
 	size_t cellIndex(int _x, int _y, int _z) const { return (size_t(_y - 1) * size_t(w) + size_t(_x - 1)) * size_t(h) + size_t(_z); }
 };
 
+//(the small reads, here so they inline: drawing a big site reads them millions of times)
+inline int terrain::corner(int _i, int _j) const
+{
+	if (corners.empty())
+		return 0;
+	const int i = std::clamp(_i, 0, w), j = std::clamp(_j, 0, d);
+	return corners.data()[size_t(j) * size_t(w + 1) + size_t(i)];
+}
+
+inline std::array<int, 4> terrain::cornersOf(int _x, int _y) const
+{
+	if (!inside(_x, _y))
+		return { 0, 0, 0, 0 };
+	return { corner(_x - 1, _y - 1), corner(_x, _y - 1), corner(_x, _y), corner(_x - 1, _y) };
+}
+
+inline int terrain::baseOf(int _x, int _y) const
+{
+	const std::array<int, 4> c = cornersOf(_x, _y);
+	return std::min(std::min(c[0], c[1]), std::min(c[2], c[3]));
+}
+
+inline std::array<int, 4> terrain::topOf(int _x, int _y) const
+{
+	std::array<int, 4> c = cornersOf(_x, _y);
+	const int base = std::min(std::min(c[0], c[1]), std::min(c[2], c[3]));
+	for (int& v : c)
+		v = base + std::min(v - base, terrainTuning::maxRise);
+	return c;
+}
+
+inline std::uint8_t terrain::cell(int _x, int _y, int _z) const
+{
+	if (!inside(_x, _y) || _z < 0 || _z >= h)
+		return 0;
+	return cells.data()[cellIndex(_x, _y, _z)];
+}
+
+inline int terrain::columnTop(int _x, int _y) const
+{
+	if (!inside(_x, _y))
+		return 0;
+	const std::uint8_t* column = cells.data() + cellIndex(_x, _y, 0);
+	for (int z = h - 1; z >= 0; z--)
+		if (column[z] != 0)
+			return z + 1;
+	return 0;
+}
+
+inline bool terrain::hasGap(int _x, int _y) const
+{
+	const int top = columnTop(_x, _y);
+	const std::uint8_t* column = top > 0 ? cells.data() + cellIndex(_x, _y, 0) : nullptr;
+	for (int z = bottomOf(_x, _y); z < top; z++)
+		if (column[z] == 0)
+			return true;
+	return false;
+}
+
+inline int terrain::bottomOf(int _x, int _y) const
+{
+	if (!inside(_x, _y) || bottoms.empty())
+		return 0;
+	return bottoms.data()[size_t(_y - 1) * size_t(w) + size_t(_x - 1)];
+}
+
 //terrain made for a purpose
 namespace terrainMaker
 {
@@ -130,4 +200,28 @@ namespace terrainMaker
 	//largest its body, the others in seams and clusters through it, each about its share of the cells, more or less;
 	//none: plain rock). now and then a cave runs in from its edge. the same seed, the same asteroid
 	asteroidShape asteroid(terrain& _ground, std::uint32_t _seed, int _across, const std::vector<std::pair<std::string, double>>& _rocks);
+
+	//a landing site on a planet's surface (content: a kind of region's surface = {...})
+	struct siteShape
+	{
+		int size = 256;                 //tiles square
+		int height = 24;                //half steps the terrain reaches up to (its decks: half as many)
+		double hills = 0.5;             //0 flat plains .. 1 rugged hills
+		double plateaus = 0.35;         //how much of it is raised into mesas with cliffs round them (two tiers)
+		int caves = 3;                  //tunnels running into the cliffs
+		std::string top = "regolith";   //its surface's skin
+		int topDepth = 1;               //cells of it
+		std::string rock = "rock";      //what lies under it
+		std::vector<std::pair<std::string, double>> seams;   //grounds in seams through the rock, and their shares
+		int flatRadius = 12;            //tiles: the flat ground left round its middle, where a ship can always land
+	};
+	//what a site was made as (for the tests and the log)
+	struct siteMade
+	{
+		int flatHeight = 0;             //the half step (a whole deck's) the flat ground round the middle is at
+		int caves = 0;                  //how many caves it has
+	};
+	//a landing site: hills and hollows, mesas with cliffs, caves into the cliffs, a skin of its top ground over its rock
+	//with seams through it, and flat ground at a whole deck round its middle. the same seed, the same site
+	siteMade site(terrain& _ground, std::uint32_t _seed, const siteShape& _shape);
 }

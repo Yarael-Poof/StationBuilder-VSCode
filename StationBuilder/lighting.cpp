@@ -486,6 +486,26 @@ namespace lighting
 		//rooms: tiles joined to their neighbours where no wall stands between them, floors with floors and open tiles with
 		//open tiles (walls: 0 UL the -x side, 1 UR -y, 2 LL +y, 3 LR +x)
 		s.rooms.assign(_level.levelTiles.size(), 0);
+		//(a deck with nothing built on it, as a big site's decks over the ground mostly are: one open room, nothing that
+		//lights; no need to flood through it tile by tile)
+		bool anything = false;
+		for (const tile& t : _level.levelTiles)
+			if (t.hasAnything())
+			{
+				anything = true;
+				break;
+			}
+		if (!anything)
+		{
+			for (int y = 1; y <= h; y++)
+				for (int x = 1; x <= w; x++)
+					if (_level.inArea(sf::Vector2i(x, y)))
+						s.rooms[size_t(_level.coords2TileIndex(x, y))] = 1;
+			s.roomCount = 1;
+			s.outdoor.assign(2, 0);
+			s.outdoor[1] = 1;
+			return s;
+		}
 		for (int y0 = 1; y0 <= h; y0++)
 			for (int x0 = 1; x0 <= w; x0++)
 			{
@@ -627,6 +647,54 @@ namespace lighting
 		randomSparksWanted = true;
 	}
 
+	double sunlight::timeOfDay(double _gameSeconds) const
+	{
+		if (!moves())
+			return 0.5;
+		const double t = phase + _gameSeconds / (double(dayMinutes) * 60.0);
+		return t - std::floor(t);
+	}
+
+	void sunlight::setTimeOfDay(double _timeOfDay, double _gameSeconds)
+	{
+		if (!moves())
+			return;
+		const double p = _timeOfDay - _gameSeconds / (double(dayMinutes) * 60.0);
+		phase = p - std::floor(p);
+	}
+
+	sunlight sunlight::at(double _gameSeconds) const
+	{
+		if (!moves())
+			return *this;
+		sunlight now = *this;
+		const double h = (timeOfDay(_gameSeconds) - 0.5) * 6.283185307;   //0 at noon, -pi/2 at sunrise
+		const float height = elevation * float(std::cos(h));
+		now.azimuth = azimuth + float(h * 180.0 / 3.14159265);
+		//fading out as it sets, gone at night; low, it grazes the ground
+		auto smooth = [](float _a, float _b, float _x) { const float t = std::clamp((_x - _a) / (_b - _a), 0.f, 1.f); return t * t * (3.f - 2.f * t); };
+		now.strength = strength * smooth(-4.f, 6.f, height);
+		now.elevation = std::max(height, 2.f);
+		//near the horizon, warmer
+		const float warm = 0.7f * (1.f - smooth(0.f, 18.f, height));
+		now.colour = colour + (sf::Vector3f(1.f, 0.55f, 0.3f) - colour) * warm;
+		return now;
+	}
+
+	std::string sunlight::clockText(double _gameSeconds) const
+	{
+		const double t = timeOfDay(_gameSeconds);
+		const int minutes = int(t * 24.0 * 60.0) % (24 * 60);
+		const sunlight now = at(_gameSeconds);
+		const double h = (t - 0.5) * 6.283185307;
+		const float height = elevation * float(std::cos(h));
+		const char* part = height > 10.f ? "day" : height > -4.f ? (t < 0.5 ? "dawn" : "dusk") : "night";
+		(void)now;
+		char text[32];
+		std::snprintf(text, sizeof(text), "%02d:%02d %s", minutes / 60, minutes % 60, part);
+		return text;
+	}
+
 	bool renderer::draw(sf::RenderWindow& _window, const std::vector<deck>& _decks, float _dt, bool _paused, bool _viewOn)
 	{
 		//(the subfloor view is a builder's view: drawn as the art is, see-through, not lit)
@@ -696,10 +764,29 @@ namespace lighting
 		//(the terrain: a row's in runs, each tile's before anything on that tile of the row; _visitGround(deck, row, from x,
 		//to x) in the deck's own tiles)
 		auto eachThing = [&](auto&& _visit, auto&& _visitFigure, auto&& _visitGround, const sf::FloatRect& _within, bool _withFigures) {
-			std::vector<int> groundDone(_decks.size(), 0);
-			for (int gy = gridTop; gy <= gridBottom; gy++)
+			//only the tiles that can show in _within (a big site's grid is mostly off it)
+			int left = gridLeft, top = gridTop, right = gridRight, bottom = gridBottom;
 			{
-				std::fill(groundDone.begin(), groundDone.end(), 0);
+				int sl = 0, st = 0, sr = -1, sb = -1;
+				for (size_t k = 0; k < _decks.size(); k++)
+				{
+					int l, t, r, b;
+					tilesSeen(*_decks[k].level, _decks[k].moved, _decks[k].offset, _within, drawMargin + (_decks[k].ground ? _decks[k].ground->reachPx() : 0.f), l, t, r, b);
+					sl = k == 0 ? l : std::min(sl, l);
+					st = k == 0 ? t : std::min(st, t);
+					sr = k == 0 ? r : std::max(sr, r);
+					sb = k == 0 ? b : std::max(sb, b);
+				}
+				left = std::max(left, sl);
+				top = std::max(top, st);
+				right = std::min(right, sr);
+				bottom = std::min(bottom, sb);
+			}
+			std::vector<int> groundDone(_decks.size(), 0);
+			for (int gy = top; gy <= bottom; gy++)
+			{
+				for (size_t k = 0; k < _decks.size(); k++)
+					groundDone[k] = left - 1 - _decks[k].offset.x;
 				auto groundUpTo = [&](int _gx) {
 					for (size_t k = 0; k < _decks.size(); k++)
 					{
@@ -709,12 +796,12 @@ namespace lighting
 						const int y = gy - d.offset.y, x1 = std::min(_gx - d.offset.x, d.ground->width());
 						if (y < 1 || y > d.ground->depth() || x1 <= groundDone[k])
 							continue;
-						if (d.ground->anything(y, groundDone[k] + 1, x1) && d.moved.transformRect(d.ground->rowBounds(y)).intersects(_within))
+						if (d.ground->anything(y, groundDone[k] + 1, x1) && d.moved.transformRect(d.ground->rowBounds(y, groundDone[k] + 1, x1)).intersects(_within))
 							_visitGround(k, y, groundDone[k] + 1, x1);
 						groundDone[k] = x1;
 					}
 				};
-				for (int gx = gridLeft; gx <= gridRight; gx++)
+				for (int gx = left; gx <= right; gx++)
 					for (size_t k = 0; k < _decks.size(); k++)
 					{
 						const deck& d = _decks[k];
@@ -755,7 +842,7 @@ namespace lighting
 							}
 						}
 					}
-				groundUpTo(gridRight);
+				groundUpTo(right);
 			}
 		};
 		auto noGround = [](size_t, int, int, int) {};
@@ -1242,8 +1329,10 @@ namespace lighting
 			lightMap.draw(quad, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &lightPass));
 		}
 		//the sun: over the whole screen, a pass for each room out in the open
-		if (sun && sun->on())
+		const sunlight sunNow = sun ? sun->at(gameSeconds) : sunlight();
+		if (sun && sunNow.on())
 		{
+			const sunlight* sun = &sunNow;
 			const float az = sun->azimuth * 3.14159265f / 180.f, el = sun->elevation * 3.14159265f / 180.f;
 			//the way to it along the floor on the screen, in the floor's frame (y doubled), then up
 			sf::Vector2f way(std::sin(az), -std::cos(az) * 2.f);
@@ -1466,7 +1555,14 @@ namespace lighting
 				ImGui::TextColored(uiTheme::bright(), "Sun (this region)");
 				ImGui::SliderFloat("strength", &sun->strength, 0.f, 2.f, "%.2f");
 				ImGui::SliderFloat("way to it", &sun->azimuth, 0.f, 360.f, "%.0f deg clockwise from up");
-				ImGui::SliderFloat("height", &sun->elevation, 5.f, 85.f, "%.0f deg");
+				ImGui::SliderFloat("height", &sun->elevation, 5.f, 85.f, "%.0f deg at noon");
+				ImGui::SliderFloat("day", &sun->dayMinutes, 0.f, 120.f, sun->moves() ? "%.0f game minutes" : "none: it stays put");
+				if (sun->moves())
+				{
+					float t = float(sun->timeOfDay(gameSeconds));
+					if (ImGui::SliderFloat("time of day", &t, 0.f, 1.f, sun->clockText(gameSeconds).c_str()))
+						sun->setTimeOfDay(t, gameSeconds);
+				}
 				ImGui::ColorEdit3("colour", &sun->colour.x, ImGuiColorEditFlags_NoInputs);
 				ImGui::TextDisabled("lights what is out in the open: terrain, and floors on it with no walls round them");
 			}

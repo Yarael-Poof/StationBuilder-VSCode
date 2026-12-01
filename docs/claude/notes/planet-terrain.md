@@ -22,8 +22,23 @@ Decisions 2026-11-29 (the user put mining aside to do terrain first):
   terrain + cave cutaway; 4 asteroids as lumps; 5 planet regions (generator, sun, landing, building/levelling).
   Mining (step 5 of [[regions-exploration]]) comes after, digging cells.
 
+Decisions 2026-12-01 for step 5 (landing sites + levelling), several against my recommendation:
+- **Levelling cost: rock moves to and from storage** (cutting yields the ground's material into storage, filling takes
+  it) — so grounds need a material they yield now, not with mining.
+- **Levelling height: each tile to its own nearest deck** (a slope becomes terraces), not one pad at the drag's deck.
+- **Day and night cycle** on sites (the sun moves and sets), not a fixed sun.
+- **Ships land anywhere flat enough** at one deck height under the whole ship (generator leaves a flat area).
+- Site = new region kind in regions.toml with a surface generator; 256x256 needs draw culling and light decks.
+- Split agreed: 5a landing sites (built and committed 2026-12-01 with 5b and the site speed-ups: dusty_moon/ice_moon, Land here, walk out of the ship),
+  5b day and night, 5c levelling (rock to/from containers: a cell is tonnes, too heavy for the player's slots — confirm
+  with the user before 5c) + building only on levelled ground. Details in docs/claude/plans/terrain.md.
+
 **Why:** the user wants non-flat planet surfaces with caves, for planetary exploration, and one system for asteroids.
 
 **How to apply:** follow the steps above; stop after each for in-game testing. Plan and progress:
 `docs/claude/plans/terrain.md` (step 1 built 2026-11-29: terrain.h/.cpp, terrainView.h/.cpp, grounds,
-drawn unlit and lit, test patch from the nav panel).
+drawn unlit and lit, test patch from the nav panel). Step 2 (sun) built locally 2026-11-29. Steps 3 (walking,
+cutaway, picking, caves, ramp, Ins = uncut view) and 4 (asteroids as floating lumps with hanging undersides; user
+decided: varied rounded/rough types, caves rare, old saves converted) were built in a cloud session 2026-11-30/12-01 on
+branch `claude/fervent-meitner-dwzm0z`, merged to master 2026-12-01 with the local cave view (fade to the cave); details in
+`docs/claude/plans/terrain.md` on that branch. Next: step 5 (planet regions, building/levelling).

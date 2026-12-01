@@ -11,7 +11,11 @@ Set up 2026-11-30 at the user's request, so cloud sessions (claude.ai/code, Linu
 
 **Why:** cloud sessions can't see local memory; the user asked for a way to carry it over.
 
-**How to apply:** after changing a memory note or plan, run the sync script so the repo copy matches (and include
+**Plans live in the repo now** (`docs/claude/plans/`): edit them there, not in `~/.claude/plans` — the sync script
+only copies a plan the first time (on 2026-12-01 it overwrote the cloud's terrain plan notes from a stale local copy;
+restored from git).
+
+**How to apply:** after changing a memory note, run the sync script so the repo copy matches (and include
 `docs/claude/` in the next commit the user asks for). After pulling cloud work, check `docs/claude/` for notes a cloud
 session changed and bring them back into memory. Add new tests to `tests/`, new renders to `tools/renders/`. See
 [[vscode-cmake-only]].

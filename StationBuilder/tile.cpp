@@ -41,9 +41,12 @@ bool tile::hasFrame() const
 }
 
 tile::tile(sf::Vector2f _worldPosition, textureManager* _textureMaster, std::string _tileObjectCSVList)
-{	//every tile gets the blank background sprite, then each comma separated key in _tileObjectCSVList is
-	//placed in its slot in the order it was saved (background, floor, walls, fixtures), using the normal rules.
-	backgroundSlot = new tileObject(_textureMaster, "empty", _worldPosition);
+{	//the blank background sprite (unless the tile is bare: see tile.h), then each comma separated key in
+	//_tileObjectCSVList is placed in its slot in the order it was saved (background, floor, walls, fixtures), using the
+	//normal rules.
+	root = _worldPosition;
+	if (!_tileObjectCSVList.empty())
+		backgroundSlot = new tileObject(_textureMaster, "empty", _worldPosition);
 	//keys are normally comma separated, but saves made before the save fix put the commas in the wrong
 	//places (e.g. "emptywallUR,floor,"). so rather than splitting on commas, read the string as a run of
 	//registered texture keys, always taking the longest key that matches at the current position.
@@ -401,15 +404,11 @@ void tile::printAllObjectsInTile()
 
 sf::Vector2f tile::getRootObjectCoords()
 {
-	if (!backgroundSlot)
-		return sf::Vector2f(0.f, 0.f);
-	return backgroundSlot->getPosition();
+	return backgroundSlot ? backgroundSlot->getPosition() : root;
 }
 
 void tile::setTileObjectColour(sf::Color _colour)
 {
-	for (tileObject* object : allObjects())
-	{
-		object->setColor(_colour);
-	}
+	//(no list made: this runs over every tile of a deck each frame, and a site's decks are big and mostly bare)
+	forEachObject([&](tileObject* _object) { _object->setColor(_colour); });
 }

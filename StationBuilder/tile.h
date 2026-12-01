@@ -19,6 +19,8 @@ class tile
 {
 public:
 	tile();
+	//_tileObjectCSVList "": a bare tile, with no background object (decks over terrain: thousands of tiles drawn
+	//built-only); anything else: the blank background, then what the list names
 	tile(sf::Vector2f _worldPosition, textureManager* _textureMaster,std::string _tileObjectCSVList = "empty");
 	~tile();
 	float tileSize = 64;
@@ -87,6 +89,7 @@ public:
 protected:
 	bool hasAnyWall() const;
 	tileObject* backgroundSlot = nullptr;
+	sf::Vector2f root;                 //where its objects' sprites are placed (the background's place)
 	tileObject* floorSlot = nullptr;
 	tileObject* wallSlots[4] = { nullptr, nullptr, nullptr, nullptr };
 	std::list<tileObject*> fixtureSlots;

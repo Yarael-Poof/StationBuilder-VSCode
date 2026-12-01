@@ -137,6 +137,7 @@ int station::appendNewIsoLevel(float _levelSizeW, float _levelSizeH, float _tile
 {	
 	isoLayerList.push_back(isometricLevel(textureMaster, _levelSizeW, _levelSizeH, _tileSize));
 	currentLevel = (isoLayerList.size() - 1);
+	isoLayerList[currentLevel].levelTiles.reserve(size_t(_levelSizeW) * size_t(_levelSizeH));   //(no growing as it fills: a site's decks are big)
 	//fill the newly made level with empty tile textures
 	for (int y = 0; y < isoLayerList[currentLevel].getSizeH(); y++)
 	{
@@ -144,7 +145,7 @@ int station::appendNewIsoLevel(float _levelSizeW, float _levelSizeH, float _tile
 		for (int x = 0; x < isoLayerList[currentLevel].getSizeW(); x++)
 		{
 			
-			isoLayerList[currentLevel].levelTiles.push_back(tile(cartToIso(sf::Vector2f(isoLayerList[currentLevel].getTileSize() / 2 * x, isoLayerList[currentLevel].getTileSize() / 2 * y)), textureMaster, _tileBaseTextureKey));
+			isoLayerList[currentLevel].levelTiles.emplace_back(cartToIso(sf::Vector2f(isoLayerList[currentLevel].getTileSize() / 2 * x, isoLayerList[currentLevel].getTileSize() / 2 * y)), textureMaster, _tileBaseTextureKey);
 		}
 
 	}
@@ -177,7 +178,7 @@ void station::addIsoLevel(isometricLevel _LevelToAdd, float _atWhichStackLayer)
 {	
 	try {
 		isoLayerList.at(int(_atWhichStackLayer));
-		isoLayerList[int(_atWhichStackLayer)] = _LevelToAdd;
+		isoLayerList[int(_atWhichStackLayer)] = std::move(_LevelToAdd);
 	}
 	catch (...)
 	{
@@ -186,7 +187,7 @@ void station::addIsoLevel(isometricLevel _LevelToAdd, float _atWhichStackLayer)
 		isoLayerList.resize(int(_atWhichStackLayer) + 1);
 		
 		try {
-			isoLayerList[int(_atWhichStackLayer)] = _LevelToAdd;
+			isoLayerList[int(_atWhichStackLayer)] = std::move(_LevelToAdd);
 		}
 		catch (...)
 		{

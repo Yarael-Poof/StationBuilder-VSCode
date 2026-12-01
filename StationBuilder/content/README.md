@@ -447,6 +447,36 @@ Each `[[region.<key>.derelict]]` is a derelict it may hold:
 | `damage` | `[low, high]`, 0 as new to 1 broken: how worn it is, in patches. Floors break through, walls are breached and things are broken where it is worst, more of them the higher `high` is. Its docks stay whole, with a way in from them |
 | `loot` | `{ iron = [300, 800] }`: kg of solid materials spread over its containers (not its docks, nothing mounted outside). Its tanks keep at most a quarter of what they held |
 
+A kind of region can be a planet's **landing site** instead: `surface = {...}` makes one big terrain (see "Terrain and
+grounds") in the middle of the region the first time a ship arrives, its flat ground level with the grid's deck 0.
+Park here over it becomes **Land here**: the ship sets down on the nearest ground flat at one whole deck under all of it.
+Walk out of the ship's door onto the ground, and back in the same way.
+
+| `surface` field | Meaning |
+|---|---|
+| `size` | Tiles square, 32-512. Default 256 |
+| `height` | Half steps the ground can reach, 8-60 (its decks: half as many). Default 24 |
+| `hills` | 0 flat plains to 1 rugged hills. Default 0.5 |
+| `plateaus` | 0-1: how much is raised into mesas with cliffs round them (two tiers). Default 0.35 |
+| `caves` | Tunnels running into the cliffs. Default 3 |
+| `top`, `top_depth` | The ground of its skin, and how many cells deep. Default regolith, 1 |
+| `rock` | The ground under the skin. Default rock |
+| `seams` | `{ ironRock = 0.12 }`: grounds in seams through the rock, and their shares |
+| `flat_radius` | Tiles of flat ground round its middle, where a ship can always land. Default 12 |
+
+`sun = { strength, azimuth, elevation, day_minutes }` gives the region its sun (strength 0-3; azimuth: degrees clockwise
+from up the screen, the way to the sun at noon; elevation: degrees over the horizon at noon). Without it, a region has
+none. `day_minutes` (default 20; 0: it stays put) is its day in game minutes: the sun rises a quarter turn before its
+noon way, peaks at noon, sets on the other side, warmer near the horizon, and is gone at night. Each region starts at
+its own time of day, shown by its name in the corner; Shift+F9 changes the region's sun, its day and the time of day.
+
+```toml
+[region.dusty_moon]
+name = "Dusty moon"
+surface = { size = 256, height = 24, hills = 0.55, plateaus = 0.4, caves = 4, top = "regolith", rock = "rock", seams = { ironRock = 0.12 } }
+sun = { strength = 1.0, azimuth = 235, elevation = 40 }
+```
+
 ```toml
 [region.asteroid_field]
 name = "Asteroid field"

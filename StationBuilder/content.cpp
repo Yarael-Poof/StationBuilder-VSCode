@@ -1639,6 +1639,51 @@ namespace content
 						kind.derelicts.push_back(rule);
 				}
 			}
+			//surface = { size, height, hills, plateaus, caves, top, top_depth, rock, seams = { ironRock = 0.1 }, flat_radius }
+			if (const toml::table* t = r.subTable("surface"))
+			{
+				fieldReader q(*t, entry.where, "surface.", result.messages);
+				terrainMaker::siteShape& s = kind.surface;
+				kind.hasSurface = true;
+				s.size = int(q.number("size", s.size, false, 32.0, 512.0));
+				s.height = int(q.number("height", s.height, false, 8.0, 60.0));
+				s.hills = q.number("hills", s.hills, false, 0.0, 1.0);
+				s.plateaus = q.number("plateaus", s.plateaus, false, 0.0, 1.0);
+				s.caves = int(q.number("caves", s.caves, false, 0.0, 50.0));
+				s.topDepth = int(q.number("top_depth", s.topDepth, false, 0.0, 6.0));
+				s.flatRadius = int(q.number("flat_radius", s.flatRadius, false, 0.0, 60.0));
+				auto groundField = [&](const std::string& _field, std::string& _into) {
+					const std::string key = q.text(_field, _into);
+					if (!findGround(key))
+						q.fieldError(_field, "\"" + key + "\" isn't a ground ([ground.<key>]): left as " + _into);
+					else
+						_into = key;
+				};
+				groundField("top", s.top);
+				groundField("rock", s.rock);
+				if (const toml::table* seams = q.subTable("seams"))
+					for (auto&& [seamKey, share] : *seams)
+					{
+						const std::string key(seamKey.str());
+						if (!findGround(key))
+							q.fieldError("seams." + key, "\"" + key + "\" isn't a ground ([ground.<key>]): left out");
+						else if (!share.is_number() || share.value<double>().value_or(0.0) <= 0.0 || share.value<double>().value_or(0.0) > 1.0)
+							q.fieldError("seams." + key, "must be a number above 0, at most 1 (the share of the rock)");
+						else
+							s.seams.push_back({ key, share.value<double>().value_or(0.1) });
+					}
+				q.finish();
+			}
+			//sun = { strength, azimuth, elevation }
+			if (const toml::table* t = r.subTable("sun"))
+			{
+				fieldReader q(*t, entry.where, "sun.", result.messages);
+				kind.sunStrength = q.number("strength", 1.0, false, 0.0, 3.0);
+				kind.sunAzimuth = q.number("azimuth", kind.sunAzimuth, false, 0.0, 360.0);
+				kind.sunElevation = q.number("elevation", kind.sunElevation, false, 1.0, 90.0);
+				kind.dayMinutes = q.number("day_minutes", kind.dayMinutes, false, 0.0, 1440.0);
+				q.finish();
+			}
 			r.finish();
 			newRegions.push_back(kind);
 		}

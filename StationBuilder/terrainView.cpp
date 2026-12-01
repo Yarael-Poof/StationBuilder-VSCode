@@ -68,6 +68,8 @@ std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _cutDe
 	//a cave's mouth: a cave whose open space reaches above the tile's lowest corner opens out at its foot, so the tile is
 	//drawn flat at the cave's floor (where it is walked), and the face behind it shows the opening
 	const int base = *std::min_element(t.begin(), t.end());
+	//(only a column with a gap in it can have one: most have none, and asking makes a list)
+	if (_ground.hasGap(_x, _y))
 	for (int f : _ground.caveFloors(_x, _y))
 	{
 		int roof = f;
@@ -168,20 +170,72 @@ void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, i
 	if (builtFrom == &_ground && builtRevision == _ground.revision() && builtGeneration == catalogueGeneration() && builtDeck == _shownDeck && builtUncut == _uncut &&
 		builtOrigin == origin && !rows.empty())
 		return;
+	//only the deck or the cut changed (the same ground, as it was): the rows built for this view put by, to come back to;
+	//rows kept for the view wanted, taken out again. anything else: none kept
+	const bool sameGround = builtFrom == &_ground && builtRevision == _ground.revision() && builtGeneration == catalogueGeneration() &&
+		builtOrigin == origin && !rows.empty();
+	std::vector<row> reuse;
+	if (sameGround)
+	{
+		keptRows.push_back({ builtDeck, builtUncut, std::move(rows) });
+		for (size_t i = 0; i < keptRows.size(); i++)
+			if (keptRows[i].deck == _shownDeck && keptRows[i].uncut == _uncut)
+			{
+				reuse = std::move(keptRows[i].rows);
+				keptRows.erase(keptRows.begin() + std::ptrdiff_t(i));
+				break;
+			}
+		while (keptRows.size() > 3)
+			keptRows.erase(keptRows.begin());
+	}
+	else
+		keptRows.clear();
 	builtFrom = &_ground;
 	builtRevision = _ground.revision();
 	builtGeneration = catalogueGeneration();
 	builtDeck = _shownDeck;
 	builtUncut = _uncut;
 	builtOrigin = origin;
-	build(_ground, _level, _shownDeck);
-	for (row& r : rows)
-	{
-		r.plain.resize(r.colours.size());
-		for (size_t i = 0; i < r.colours.size(); i++)
-			r.plain[i] = r.colours[i].color;
-	}
-	applyFade();
+	builtLevel = &_level;
+	//the rows are made again as they are asked for; what every row needs, now
+	w = _ground.width();
+	depthRows = _ground.depth();
+	chunks = std::max(1, (w + chunkTiles - 1) / chunkTiles);
+	if (reuse.size() == size_t(depthRows) * size_t(chunks))
+		rows = std::move(reuse);
+	else
+		rows.assign(size_t(depthRows) * size_t(chunks), row());
+	//(a corner's place is linear in i, j: three places give every one)
+	cornerBase = _level.tileCentreWorld(sf::Vector2f(0.5f, 0.5f));
+	cornerX = _level.tileCentreWorld(sf::Vector2f(1.5f, 0.5f)) - cornerBase;
+	cornerY = _level.tileCentreWorld(sf::Vector2f(0.5f, 1.5f)) - cornerBase;
+	const std::vector<std::string>& palette = _ground.palette();
+	tops.assign(palette.size(), sf::Color(140, 124, 104));
+	faces.assign(palette.size(), sf::Color(112, 98, 84));
+	for (size_t i = 0; i < palette.size(); i++)
+		if (const groundInfo* g = findGround(palette[i]))
+		{
+			tops[i] = g->top;
+			faces[i] = g->face;
+		}
+	highest = 0;
+	for (int j = 0; j <= _ground.depth(); j++)
+		for (int i = 0; i <= _ground.width(); i++)
+			highest = std::max(highest, _ground.corner(i, j));
+	int lowest = _ground.height();
+	for (int y = 1; y <= _ground.depth(); y++)
+		for (int x = 1; x <= _ground.width(); x++)
+			if (_ground.hasGround(x, y))
+				lowest = std::min(lowest, _ground.bottomOf(x, y));
+	const int ref = _shownDeck * terrainTuning::stepsPerDeck;
+	reach = float(std::max({ highest - ref, ref - lowest, 0 })) * H;
+	shades.resize(size_t(_ground.height() + 2));
+	for (size_t z = 0; z < shades.size(); z++)
+		shades[z] = std::pow(0.97f, std::max(float(highest) - float(z), 0.f));
+	//(rows taken out of keeping: faded as the view is now)
+	for (int y = 1; y <= depthRows; y++)
+		for (int c = 0; c < chunks; c++)
+			applyFade(y, c);
 	made++;
 }
 
@@ -192,21 +246,24 @@ void terrainMesh::setFade(const std::vector<char>& _keep, float _amount)
 		return;
 	fadeKeep = _keep;
 	fadeAmount = _amount;
-	applyFade();
+	for (int y = 1; y <= depthRows; y++)
+		for (int c = 0; c < chunks; c++)
+			applyFade(y, c);
 }
 
-void terrainMesh::applyFade()
+void terrainMesh::applyFade(int _y, int _c)
 {
-	const bool masked = fadeAmount > 0.f && fadeKeep.size() == size_t(w) * rows.size();
-	for (size_t y = 0; y < rows.size(); y++)
+	const bool masked = fadeAmount > 0.f && fadeKeep.size() == size_t(w) * size_t(depthRows);
+	const size_t y = size_t(_y - 1);
 	{
-		row& r = rows[y];
-		if (r.plain.size() != r.colours.size())
-			continue;
-		for (int x = 1; x <= w; x++)
+		row& r = chunkAt(_y, _c);
+		if (!r.built || r.plain.size() != r.colours.size())
+			return;
+		const int xFrom = _c * chunkTiles + 1, xTo = std::min(w, xFrom + chunkTiles - 1);
+		for (int x = xFrom; x <= xTo; x++)
 		{
 			const float k = masked && !fadeKeep[y * size_t(w) + size_t(x - 1)] ? 1.f - fadeAmount : 1.f;
-			for (size_t i = r.start[size_t(x - 1)]; i < r.start[size_t(x)]; i++)
+			for (size_t i = r.start[size_t(x - xFrom)]; i < r.start[size_t(x - xFrom + 1)]; i++)
 			{
 				const sf::Color c = r.plain[i];
 				r.colours[i].color = sf::Color(sf::Uint8(c.r * k), sf::Uint8(c.g * k), sf::Uint8(c.b * k), c.a);
@@ -215,46 +272,54 @@ void terrainMesh::applyFade()
 	}
 }
 
-void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, int _shownDeck)
+void terrainMesh::buildChunk(int _row, int _chunk)
 {
-	const int W = _ground.width(), D = _ground.depth();
-	w = W;
-	rows.assign(size_t(D), row());
-	if (_ground.empty())
+	row& built = chunkAt(_row, _chunk);
+	built.built = true;
+	if (!builtFrom || !builtLevel || builtFrom->empty())
 		return;
+	const terrain& _ground = *builtFrom;
+	const isometricLevel& _level = *builtLevel;
+	const int _shownDeck = builtDeck;
+	const int W = _ground.width();
 	const int ref = _shownDeck * terrainTuning::stepsPerDeck;   //the shown deck's floor
 	//the deck whose top the cutaway is at: the shown deck, or none (the view uncut: Ins)
 	const int cutDeck = builtUncut ? terrainCut::none : _shownDeck;
+	(void)_level;
 	//the cutaway: everything above the shown deck's top is cut away (shownTopOf). ground above it shows as a cut plane,
-	//shaded darker, or as the floor of a cave the cut goes through; the decks above can't hide the ones seen
-	auto shownHas = [&](int _x, int _y) {
-		bool has = false, cutPlane = false;
-		shownTopOf(_ground, _x, _y, cutDeck, has, cutPlane);
-		return has;
-	};
-	auto shownTop = [&](int _x, int _y) {
-		bool has = false, cutPlane = false;
-		return shownTopOf(_ground, _x, _y, cutDeck, has, cutPlane);
-	};
-	//the grounds' colours, by palette number
-	const std::vector<std::string>& palette = _ground.palette();
-	std::vector<sf::Color> tops(palette.size(), sf::Color(140, 124, 104)), faces(palette.size(), sf::Color(112, 98, 84));
-	for (size_t i = 0; i < palette.size(); i++)
-		if (const groundInfo* g = findGround(palette[i]))
+	//shaded darker, or as the floor of a cave the cut goes through; the decks above can't hide the ones seen. worked out
+	//once for each tile of this row and the next (the faces look at the tiles in front)
+	struct shownTile { bool has = false, cutPlane = false; std::array<int, 4> top{}; };
+	const int xFrom = _chunk * chunkTiles + 1, xTo = std::min(W, xFrom + chunkTiles - 1);
+	//(this chunk's tiles and the one past its end, by x - xFrom; on the stack: no heap per chunk)
+	std::array<shownTile, size_t(chunkTiles) + 1> here{}, front{};
+	for (int x = xFrom; x <= std::min(W, xTo + 1); x++)
+	{
+		shownTile& a = here[size_t(x - xFrom)];
+		a.top = shownTopOf(_ground, x, _row, cutDeck, a.has, a.cutPlane);
+		if (_row + 1 <= _ground.depth())
 		{
-			tops[i] = g->top;
-			faces[i] = g->face;
+			shownTile& b = front[size_t(x - xFrom)];
+			b.top = shownTopOf(_ground, x, _row + 1, cutDeck, b.has, b.cutPlane);
 		}
+	}
+	auto shownAt = [&](int _x, int _y) -> const shownTile& {
+		static const shownTile none;
+		if (_x < xFrom || _x > std::min(W, xTo + 1))
+			return none;
+		return _y == _row ? here[size_t(_x - xFrom)] : _y == _row + 1 ? front[size_t(_x - xFrom)] : none;
+	};
+	auto shownHas = [&](int _x, int _y) { return shownAt(_x, _y).has; };
+	auto shownTop = [&](int _x, int _y) { return shownAt(_x, _y).top; };
 	const float brighten = 255.f / grainLevel;
-	//the highest any corner reaches: the ground is darker the further below it
-	int highest = 0;
-	for (int j = 0; j <= D; j++)
-		for (int i = 0; i <= W; i++)
-			highest = std::max(highest, _ground.corner(i, j));
-	auto depthShade = [&](float _z) { return std::pow(0.97f, std::max(float(highest) - _z, 0.f)); };
+	//(the ground is darker the further below the highest corner)
+	auto depthShade = [&](float _z) {
+		const int z = int(_z);
+		return float(z) == _z && z >= 0 && z < int(shades.size()) ? shades[size_t(z)] : std::pow(0.97f, std::max(float(highest) - _z, 0.f));
+	};
 	//a corner's place on the screen at a height (half steps)
 	auto at = [&](int _i, int _j, float _z) {
-		sf::Vector2f p = _level.tileCentreWorld(sf::Vector2f(float(_i) + 0.5f, float(_j) + 0.5f));
+		sf::Vector2f p = cornerBase + cornerX * float(_i) + cornerY * float(_j);
 		p.y -= (_z - float(ref)) * H;
 		return p;
 	};
@@ -276,13 +341,24 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 	};
 	const int di[4] = { 0, 1, 1, 0 }, dj[4] = { 0, 0, 1, 1 };   //a tile's corners from its top-left corner (x - 1, y - 1)
 	const sf::Vector2f texTop[4] = { { 32.f, 0.f }, { 64.f, 16.f }, { 32.f, 32.f }, { 0.f, 16.f } };
-	for (int y = 1; y <= D; y++)
+	for (int y = _row; y <= _row; y++)
 	{
-		row& r = rows[size_t(y - 1)];
-		r.start.assign(size_t(W + 1), 0);
-		for (int x = 1; x <= W; x++)
+		row& r = built;
+		r.start.assign(size_t(xTo - xFrom + 2), 0);
+		r.colours.reserve(size_t(xTo - xFrom + 1) * 12);
+		r.normals.reserve(size_t(xTo - xFrom + 1) * 12);
+		//the slope at each corner of the chunk's tiles, worked out once (each is shared by the tiles round it)
+		const int cornersAcross = xTo - xFrom + 2;
+		std::vector<sf::Vector3f> slopes(size_t(cornersAcross) * 2);
+		for (int j = 0; j < 2; j++)
+			for (int i = 0; i < cornersAcross; i++)
+			{
+				sf::Vector3f& n = slopes[size_t(j) * size_t(cornersAcross) + size_t(i)];
+				slopeAt(xFrom - 1 + i, _row - 1 + j, n.x, n.y, n.z);
+			}
+		for (int x = xFrom; x <= xTo; x++)
 		{
-			r.start[size_t(x - 1)] = r.colours.size();
+			r.start[size_t(x - xFrom)] = r.colours.size();
 			if (!shownHas(x, y))
 				continue;
 			const std::array<int, 4> mine = shownTop(x, y);
@@ -348,8 +424,7 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 			const int tris[2][2][3] = { { { 0, 1, 2 }, { 0, 2, 3 } }, { { 3, 0, 1 }, { 3, 1, 2 } } };
 			//its ground: the cell under its highest corner (as shown). a top cut off by the cutaway: rock cut through,
 			//shaded darker
-			bool has = false, cutPlane = false;
-			shownTopOf(_ground, x, y, cutDeck, has, cutPlane);
+			const bool cutPlane = shownAt(x, y).cutPlane;
 			const int shownHigh = *std::max_element(mine.begin(), mine.end());
 			const std::uint8_t topGround = _ground.cell(x, y, std::max(shownHigh - 1, 0));
 			const float cutShade = cutPlane ? 0.62f : 1.f;
@@ -359,7 +434,12 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 					const int c = t[k];
 					const int ci = x - 1 + di[c], cj = y - 1 + dj[c];
 					float nx = 0.f, ny = 0.f, nz = 1.f;
-					slopeAt(ci, cj, nx, ny, nz);
+					{
+						const sf::Vector3f& n = slopes[size_t(cj - (_row - 1)) * size_t(cornersAcross) + size_t(ci - (xFrom - 1))];
+						nx = n.x;
+						ny = n.y;
+						nz = n.z;
+					}
 					//(a little of the slope baked into the colour, so the shape reads in the dark between lights)
 					const float shade = depthShade(float(low)) * variation * cutShade * (0.85f + 0.15f * std::clamp(0.6f + ny * 0.8f - nx * 0.2f, 0.f, 1.f)) * brighten;
 					const sf::Vector2f p = at(ci, cj, float(mine[size_t(c)]));
@@ -367,7 +447,7 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 					r.normals.push_back(sf::Vertex(p, normalColour(nx, ny, nz, heightPx(float(mine[size_t(c)])))));
 				}
 		}
-		r.start[size_t(W)] = r.colours.size();
+		r.start[size_t(xTo - xFrom + 1)] = r.colours.size();
 		//the row's area
 		if (!r.colours.empty())
 		{
@@ -381,42 +461,77 @@ void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, in
 			}
 			r.bounds = sf::FloatRect(left, top, right - left, bottom - top);
 		}
+		r.plain.resize(r.colours.size());
+		for (size_t i = 0; i < r.colours.size(); i++)
+			r.plain[i] = r.colours[i].color;
 	}
+	applyFade(_row, _chunk);
 }
 
 void terrainMesh::draw(sf::RenderTarget& _target, sf::RenderStates _states, set _set, int _y, int _x0, int _x1) const
 {
-	if (_y < 1 || _y > int(rows.size()))
+	if (_y < 1 || _y > depthRows)
 		return;
-	const row& r = rows[size_t(_y - 1)];
 	const int x0 = std::clamp(_x0, 1, w), x1 = std::clamp(_x1, 1, w);
 	if (x1 < x0)
 		return;
-	const size_t from = r.start[size_t(x0 - 1)], to = r.start[size_t(x1)];
-	if (to <= from)
-		return;
-	if (_set == set::colours)
+	if (_set == set::colours && !_states.texture)
+		_states.texture = &grain();
+	for (int c = (x0 - 1) / chunkTiles; c <= (x1 - 1) / chunkTiles; c++)
 	{
-		if (!_states.texture)
-			_states.texture = &grain();
-		_target.draw(&r.colours[from], to - from, sf::Triangles, _states);
+		ensureChunk(_y, c);
+		const row& r = chunkAt(_y, c);
+		const int xFrom = c * chunkTiles + 1, xTo = std::min(w, xFrom + chunkTiles - 1);
+		const size_t from = r.start[size_t(std::max(x0, xFrom) - xFrom)], to = r.start[size_t(std::min(x1, xTo) - xFrom + 1)];
+		if (to <= from)
+			continue;
+		if (_set == set::colours)
+			_target.draw(&r.colours[from], to - from, sf::Triangles, _states);
+		else
+			_target.draw(&r.normals[from], to - from, sf::Triangles, _states);
 	}
-	else
-		_target.draw(&r.normals[from], to - from, sf::Triangles, _states);
 }
 
 sf::FloatRect terrainMesh::rowBounds(int _y) const
 {
-	if (_y < 1 || _y > int(rows.size()))
+	return rowBounds(_y, 1, w);
+}
+
+sf::FloatRect terrainMesh::rowBounds(int _y, int _x0, int _x1) const
+{
+	if (_y < 1 || _y > depthRows || w == 0)
 		return sf::FloatRect();
-	return rows[size_t(_y - 1)].bounds;
+	const int x0 = std::clamp(_x0, 1, w), x1 = std::clamp(_x1, 1, w);
+	bool any = false;
+	float left = 0.f, top = 0.f, right = 0.f, bottom = 0.f;
+	for (int c = (x0 - 1) / chunkTiles; c <= (x1 - 1) / chunkTiles; c++)
+	{
+		ensureChunk(_y, c);
+		const row& r = chunkAt(_y, c);
+		if (r.colours.empty())
+			continue;
+		const sf::FloatRect b = r.bounds;
+		left = any ? std::min(left, b.left) : b.left;
+		top = any ? std::min(top, b.top) : b.top;
+		right = any ? std::max(right, b.left + b.width) : b.left + b.width;
+		bottom = any ? std::max(bottom, b.top + b.height) : b.top + b.height;
+		any = true;
+	}
+	return any ? sf::FloatRect(left, top, right - left, bottom - top) : sf::FloatRect();
 }
 
 size_t terrainMesh::vertices(int _y, int _x0, int _x1) const
 {
-	if (_y < 1 || _y > int(rows.size()) || w == 0)
+	if (_y < 1 || _y > depthRows || w == 0)
 		return 0;
-	const row& r = rows[size_t(_y - 1)];
 	const int x0 = std::clamp(_x0, 1, w), x1 = std::clamp(_x1, 1, w);
-	return x1 >= x0 ? r.start[size_t(x1)] - r.start[size_t(x0 - 1)] : 0;
+	size_t n = 0;
+	for (int c = (x0 - 1) / chunkTiles; x1 >= x0 && c <= (x1 - 1) / chunkTiles; c++)
+	{
+		ensureChunk(_y, c);
+		const row& r = chunkAt(_y, c);
+		const int xFrom = c * chunkTiles + 1, xTo = std::min(w, xFrom + chunkTiles - 1);
+		n += r.start[size_t(std::min(x1, xTo) - xFrom + 1)] - r.start[size_t(std::max(x0, xFrom) - xFrom)];
+	}
+	return n;
 }

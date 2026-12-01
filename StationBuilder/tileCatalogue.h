@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "tileObject.h"
+#include "terrain.h"
 
 //what an item does in the electrical network. everything false = not electrical.
 //every circuit returns through the station ground (the hull), so sources and loads sit between their tile's
@@ -478,6 +479,12 @@ struct regionKindInfo
 	int acrossMin = 6, acrossMax = 12;      //tiles across an asteroid
 	std::vector<std::pair<std::string, double>> rocks;   //what its asteroids are made of: rock items and their shares
 	std::vector<derelictRule> derelicts;
+	//a landing site on a planet's surface (content: surface = {...}): its ground, made when a ship first arrives
+	bool hasSurface = false;
+	terrainMaker::siteShape surface;
+	//its sun (content: sun = {...}): strength 0 for none; degrees clockwise from up the screen, and over the horizon
+	double sunStrength = 0.0, sunAzimuth = 235.0, sunElevation = 40.0;
+	double dayMinutes = 20.0;   //game minutes a day (0: the sun stays put)
 };
 //every kind of region in the content files
 const std::vector<regionKindInfo>& regionKindCatalogue();

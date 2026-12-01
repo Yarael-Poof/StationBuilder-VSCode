@@ -165,6 +165,7 @@ struct vessel
 	//flying to a place on the grid to park there (the dock autopilot, with a berth on the grid)
 	bool parking = false;
 	sf::Vector2i parkOffset;
+	int parkDeck = 0;            //the grid's deck it parks at (landing on a planet's surface: the deck of the ground there)
 	bool ticking = false;        //its simulations are on the clock (its region is active)
 	travelPlan travel;           //on its way to another region (region is -1 while in transit)
 	station layout;              //its decks
@@ -229,8 +230,17 @@ public:
 	//the nearest whole place on the grid to where a body is now
 	sf::Vector2i nearestGridOffset(const vessel& _body);
 	//sends a ship to park at the nearest place on the grid to it (the autopilot flies it in square, as docking does). false
-	//and why if it can't (another body is there, it is docked)
+	//and why if it can't (another body is there, it is docked). in a region with a planet's surface it lands: the nearest
+	//place where the ground under the whole ship is flat at one deck (landingPlace)
 	bool parkHere(vessel& _ship, std::string* _whyNot = nullptr);
+	//(landing) the nearest place to _near on the grid where a ship fits on flat ground: under every tile of its lowest deck
+	//the surface flat at the same whole deck, nothing in its way. its offset and deck offset; false if none within reach
+	bool landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach = 80) const;
+	//the region's planet surface (a body of kind surface with terrain), or nullptr
+	const vessel* surfaceOf(int _region) const;
+	//a landing site: the region's planet surface, made from its kind (terrainMaker::site), in the middle of the region's
+	//grid with its flat ground at the grid's deck 0 (where ships park): decks up through its height, all open
+	vessel& addSite(int _region, std::uint32_t _seed, const terrainMaker::siteShape& _shape);
 	//lets a parked ship go: it floats free, still, where it was
 	void leaveGrid(vessel& _ship);
 	//an asteroid: a floating lump of terrain about _across tiles across (0: 8-14, from the seed), rounded to rough, its
@@ -288,6 +298,8 @@ public:
 	//where a region's edge is, on the side facing another region (an area point)
 	vec2 edgeTowards(int _region, int _other) const;
 
+	//game seconds so far (the simulation's clock: where each region's sun is in its day)
+	double gameSeconds() const;
 	//adds a vessel (and its simulations to the clock). it lives as long as the world, or until clearShips
 	vessel& add(const std::string& _name, bool _ship);
 	//a new ship with the starter layout (shipLayout::starter), a little way from the others, facing up the map

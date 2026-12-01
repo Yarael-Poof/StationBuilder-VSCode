@@ -262,6 +262,27 @@ namespace
 	}
 	//on a body with terrain: a floor at a point of the tile within a step of the height it is at (terrain::floorNear),
 	//with nothing on this deck that stops it
+	//a terrain beside it has a floor within a step of the player's height at a point of the tile (in its own heights)
+	int landBesideAt(const walking::ground& _ground, sf::Vector2i _tile, sf::Vector2f _at)
+	{
+		for (size_t i = 0; i < _ground.besideLand.size(); i++)
+		{
+			const walking::ground::landBeside& l = _ground.besideLand[i];
+			const sf::Vector2i t = _tile - l.offset;
+			const sf::Vector2f at = _at - sf::Vector2f(l.offset);
+			double floor = 0.0;
+			if (l.land && l.land->floorNear(t.x, t.y, at.x, at.y, _ground.height + l.heightOffset, floor))
+				return int(i);
+		}
+		return -1;
+	}
+	//(walking on terrain) a deck beside it it can step onto here: standing level with its own deck's floor (decks beside
+	//it are given at its deck), and the deck beside walkable there
+	bool deckBesideFromLand(const walking::ground& _ground, sf::Vector2i _tile)
+	{
+		const double deckFloor = std::floor(_ground.height / terrainTuning::stepsPerDeck + 1e-9) * terrainTuning::stepsPerDeck;
+		return std::abs(_ground.height - deckFloor) <= terrainTuning::stepUp + 1e-9;
+	}
 	bool walkableLand(const walking::ground& _ground, sf::Vector2i _tile, sf::Vector2f _at)
 	{
 		double floor = 0.0;
@@ -339,8 +360,20 @@ namespace walking
 
 	bool walkable(const ground& _ground, sf::Vector2i _tile)
 	{
+		return walkableAt(_ground, _tile, sf::Vector2f(_tile));
+	}
+
+	bool walkableAt(const ground& _ground, sf::Vector2i _tile, sf::Vector2f _at)
+	{
 		if (_ground.land)
-			return walkableLand(_ground, _tile, sf::Vector2f(_tile));
+		{
+			//where a deck beside it has something (a landed ship standing on the ground), that deck decides: onto it,
+			//level with its floor, where it can be walked on
+			for (const auto& [level, offset] : _ground.beside)
+				if (takenOn(*level, _tile - offset))
+					return deckBesideFromLand(_ground, _tile) && walkableOn(*level, _tile - offset);
+			return walkableLand(_ground, _tile, _at);
+		}
 		if (walkableOn(*_ground.own, _tile))
 			return true;
 		if (takenOn(*_ground.own, _tile))
@@ -348,7 +381,8 @@ namespace walking
 		for (const auto& [level, offset] : _ground.beside)
 			if (walkableOn(*level, _tile - offset))
 				return true;
-		return false;
+		//onto the terrain of a body beside it (out of a landed ship onto the ground)
+		return landBesideAt(_ground, _tile, _at) >= 0;
 	}
 
 	bool wallOn(const ground& _ground, sf::Vector2i _tile, int _side)
@@ -369,12 +403,21 @@ namespace walking
 	int deckUnder(const ground& _ground, sf::Vector2f _at)
 	{
 		const sf::Vector2i t = nearestTile(_at);
+		if (_ground.land)
+		{
+			//on terrain: a deck beside it it has stepped onto (one with something there), else its own ground
+			for (size_t i = 0; i < _ground.beside.size(); i++)
+				if (takenOn(*_ground.beside[i].first, t - _ground.beside[i].second))
+					return deckBesideFromLand(_ground, t) && walkableOn(*_ground.beside[i].first, t - _ground.beside[i].second) ? int(i) : -1;
+			return -1;
+		}
 		if (walkableOn(*_ground.own, t) || takenOn(*_ground.own, t))
 			return -1;
 		for (size_t i = 0; i < _ground.beside.size(); i++)
 			if (walkableOn(*_ground.beside[i].first, t - _ground.beside[i].second))
 				return int(i);
-		return -1;
+		const int land = landBesideAt(_ground, t, _at);
+		return land >= 0 ? int(_ground.beside.size()) + land : -1;
 	}
 
 	bool fits(const ground& _ground, sf::Vector2f _at, float _radius)
@@ -389,7 +432,7 @@ namespace walking
 				const float nx = std::clamp(_at.x, t.x - 0.5f, t.x + 0.5f), ny = std::clamp(_at.y, t.y - 0.5f, t.y + 0.5f);
 				const float near2 = (_at.x - nx) * (_at.x - nx) + (_at.y - ny) * (_at.y - ny);
 				//(on terrain, a floor near its height where it would be over the tile)
-				if (near2 < r2 && !(_ground.land ? walkableLand(_ground, t, sf::Vector2f(nx, ny)) : walkable(_ground, t)))
+				if (near2 < r2 && !walkableAt(_ground, t, sf::Vector2f(nx, ny)))
 					return false;
 				//a wall on one of its edges within reach
 				for (int side = 0; side < 4; side++)

@@ -45,10 +45,24 @@ namespace lighting
 	struct sunlight
 	{
 		float strength = 0.f;                     //0: none; 1: full sun
-		float azimuth = 235.f;                    //degrees clockwise from up the screen: the way to the sun (front left)
-		float elevation = 40.f;                   //degrees over the horizon
+		float azimuth = 235.f;                    //degrees clockwise from up the screen: the way to the sun (front left) at noon
+		float elevation = 40.f;                   //degrees over the horizon at noon
 		sf::Vector3f colour = sf::Vector3f(1.f, 0.93f, 0.82f);
+		//its day: game minutes from one noon to the next (0: it stays where it is), and the time of day (0 midnight, 0.5
+		//noon) at game time 0. it rises a quarter turn before noon from one side of its noon way, sets on the other
+		float dayMinutes = 0.f;
+		double phase = 0.5;
 		bool on() const { return strength > 0.001f; }
+		bool moves() const { return dayMinutes > 0.01f; }
+		//the time of day at a game time: 0..1, 0 midnight, 0.5 noon
+		double timeOfDay(double _gameSeconds) const;
+		//the time of day it should be now: sets phase so
+		void setTimeOfDay(double _timeOfDay, double _gameSeconds);
+		//where it is at a game time: its way and height along its day; fading out as it sets (none at night), warmer
+		//near the horizon
+		sunlight at(double _gameSeconds) const;
+		//"14:20 day", "05:40 dawn", "22:10 night": a 24-hour clock of its day
+		std::string clockText(double _gameSeconds) const;
 	};
 
 	struct settings
@@ -113,8 +127,10 @@ namespace lighting
 	{
 	public:
 		settings options;
-		//the sun of the region on screen (the game points it at the region's; the panel changes it), or nullptr
+		//the sun of the region on screen (the game points it at the region's; the panel changes it), or nullptr; and the game
+		//time, for where it is in its day
 		sunlight* sun = nullptr;
+		double gameSeconds = 0.0;
 
 		//shaders and render textures work here
 		bool available();

@@ -22,6 +22,12 @@ top = "#946450"
 face = "#8a5440"
 kg = 16000
 
+[ground.frost]
+name = "Frost"              # rime and packed snow over an icy world's rock: bright, light
+top = "#d8e2ea"
+face = "#b8c8d6"
+kg = 3000
+
 [ground.iceRock]
 name = "Ice rock"            # rock packed with ice: pale, light
 top = "#b4c8dc"
