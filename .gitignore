@@ -374,3 +374,7 @@ build/
 # stray files: crash dumps, and a notification hook's signal files written to a mangled path
 *.stackdump
 *claude-notify-signals*
+
+# written by save_load_test where it runs (test output, not project files)
+/testStation/
+/testStation2/
