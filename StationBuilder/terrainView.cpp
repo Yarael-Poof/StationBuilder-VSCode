@@ -175,7 +175,44 @@ void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, i
 	builtUncut = _uncut;
 	builtOrigin = origin;
 	build(_ground, _level, _shownDeck);
+	for (row& r : rows)
+	{
+		r.plain.resize(r.colours.size());
+		for (size_t i = 0; i < r.colours.size(); i++)
+			r.plain[i] = r.colours[i].color;
+	}
+	applyFade();
 	made++;
+}
+
+void terrainMesh::setFade(const std::vector<char>& _keep, float _amount)
+{
+	_amount = std::clamp(_amount, 0.f, 1.f);
+	if (_amount == fadeAmount && _keep == fadeKeep)
+		return;
+	fadeKeep = _keep;
+	fadeAmount = _amount;
+	applyFade();
+}
+
+void terrainMesh::applyFade()
+{
+	const bool masked = fadeAmount > 0.f && fadeKeep.size() == size_t(w) * rows.size();
+	for (size_t y = 0; y < rows.size(); y++)
+	{
+		row& r = rows[y];
+		if (r.plain.size() != r.colours.size())
+			continue;
+		for (int x = 1; x <= w; x++)
+		{
+			const float k = masked && !fadeKeep[y * size_t(w) + size_t(x - 1)] ? 1.f - fadeAmount : 1.f;
+			for (size_t i = r.start[size_t(x - 1)]; i < r.start[size_t(x)]; i++)
+			{
+				const sf::Color c = r.plain[i];
+				r.colours[i].color = sf::Color(sf::Uint8(c.r * k), sf::Uint8(c.g * k), sf::Uint8(c.b * k), c.a);
+			}
+		}
+	}
 }
 
 void terrainMesh::build(const terrain& _ground, const isometricLevel& _level, int _shownDeck)

@@ -51,6 +51,11 @@
    draws all of the ground with no cutaway (terrainMesh::update and pickOnTerrain take _uncut; shownTopOf takes the cut's
    deck, terrainCut::none for none). Heights stay drawn from the shown deck, which still follows the player. A toggle,
    so it is turned off to look at the slices or to build; not saved.
+   **2026-12-01 (local), the cave view (the user asked):** walking into a cave (terrain::inCave: on a cave floor, rock
+   over it) turns the uncut view off and fades the rest of the ground to black over 0.45 s (terrainMesh::setFade, only
+   the colours change), leaving the cave: terrain::caveAround, its floors joined as the player walks them and the tiles
+   round them. Walking out (onto the mouth, open above) fades it back and puts the uncut view back as it was (main.cpp,
+   `cave`). Also fixed locally: the lit view skipped the player on a bare tile of a built-only deck (open ground).
    **Not yet**: cut rock isn't hatched (darker only); the lit figure is dark in a cave at night (only its torch shows);
    no way back from a terrain body to the station once "Walk on it" has moved the player there.
 4. Asteroids as terrain lumps (generator from region kinds' rocks; replace rock items; mass/outline from cells).

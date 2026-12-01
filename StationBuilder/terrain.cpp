@@ -117,6 +117,61 @@ bool terrain::floorNear(int _x, int _y, double _px, double _py, double _height, 
 	return found;
 }
 
+bool terrain::inCave(int _x, int _y, double _height) const
+{
+	for (int f : caveFloors(_x, _y))
+		if (std::abs(double(f) - _height) <= terrainTuning::stepUp + 1e-9)
+			return true;
+	return false;
+}
+
+std::vector<char> terrain::caveAround(int _x, int _y, double _height) const
+{
+	std::vector<char> mask;
+	if (!inCave(_x, _y, _height))
+		return mask;
+	mask.assign(size_t(w) * size_t(d), 0);
+	auto at = [&](int _tx, int _ty) -> char& { return mask[size_t(_ty - 1) * size_t(w) + size_t(_tx - 1)]; };
+	//its floors, tile to tile: each step onto a cave floor of the next tile within stepUp of this one's
+	std::vector<char> floorSeen(size_t(w) * size_t(d), 0);
+	struct step { int x, y; int floor; };
+	std::vector<step> todo;
+	int start = 0;
+	for (int f : caveFloors(_x, _y))
+		if (std::abs(double(f) - _height) <= terrainTuning::stepUp + 1e-9)
+			start = f;
+	todo.push_back({ _x, _y, start });
+	floorSeen[size_t(_y - 1) * size_t(w) + size_t(_x - 1)] = 1;
+	std::vector<std::pair<int, int>> floors;
+	while (!todo.empty())
+	{
+		const step s = todo.back();
+		todo.pop_back();
+		floors.push_back({ s.x, s.y });
+		const int ways[4][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } };
+		for (const auto& way : ways)
+		{
+			const int nx = s.x + way[0], ny = s.y + way[1];
+			if (!inside(nx, ny) || floorSeen[size_t(ny - 1) * size_t(w) + size_t(nx - 1)])
+				continue;
+			for (int f : caveFloors(nx, ny))
+				if (std::abs(f - s.floor) <= int(terrainTuning::stepUp + 1e-9))
+				{
+					floorSeen[size_t(ny - 1) * size_t(w) + size_t(nx - 1)] = 1;
+					todo.push_back({ nx, ny, f });
+					break;
+				}
+		}
+	}
+	//its floors, and the rock round them (its walls)
+	for (const auto& [fx, fy] : floors)
+		for (int dy = -1; dy <= 1; dy++)
+			for (int dx = -1; dx <= 1; dx++)
+				if (inside(fx + dx, fy + dy))
+					at(fx + dx, fy + dy) = 1;
+	return mask;
+}
+
 std::uint8_t terrain::cell(int _x, int _y, int _z) const
 {
 	if (!inside(_x, _y) || _z < 0 || _z >= h)

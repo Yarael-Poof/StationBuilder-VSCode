@@ -39,6 +39,10 @@ public:
 	int width() const { return w; }
 	int depth() const { return int(rows.size()); }
 
+	//(the cave view) fades every tile not in _keep (a mask as terrain::caveAround gives it; empty: none kept back) to black
+	//by _amount, 0..1. only the colours change, so it is cheap to change every frame of a fade
+	void setFade(const std::vector<char>& _keep, float _amount);
+
 	enum class set { colours, normals };
 	//tiles _x0.._x1 of row _y (from 1). the colours need the grain picture: it is set in _states here
 	void draw(sf::RenderTarget& _target, sf::RenderStates _states, set _set, int _y, int _x0, int _x1) const;
@@ -57,6 +61,7 @@ private:
 	struct row
 	{
 		std::vector<sf::Vertex> colours, normals;
+		std::vector<sf::Color> plain;   //the colours as built, before any fade
 		std::vector<size_t> start;   //each tile's first vertex (w + 1 of them: the last is the row's end)
 		sf::FloatRect bounds;
 	};
@@ -69,5 +74,8 @@ private:
 	bool builtUncut = false;
 	sf::Vector2f builtOrigin;
 	std::uint64_t made = 0;
+	std::vector<char> fadeKeep;
+	float fadeAmount = 0.f;
 	void build(const terrain& _ground, const isometricLevel& _level, int _shownDeck);
+	void applyFade();
 };

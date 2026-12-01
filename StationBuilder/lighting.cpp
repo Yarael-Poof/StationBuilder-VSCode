@@ -723,8 +723,9 @@ namespace lighting
 						if (!level.isInLevel(sf::Vector2i(x, y)) || !level.inArea(sf::Vector2i(x, y)))
 							continue;
 						tile& t = level.levelTiles[size_t(level.coords2TileIndex(x, y))];
-						if (d.builtOnly && !t.hasAnything())
-							continue;
+						//(a bare tile of a deck drawn built-only has nothing to draw, but whoever stands there still is: the
+						//player out on open ground)
+						if (!d.builtOnly || t.hasAnything())
 						t.forEachObject([&](tileObject* _o) {
 							//(what runs under the floor is hidden by it)
 							if (!_o->getTexture() || _o->isPart() || (d.builtOnly && _o->layer == tileLayer::background) || subfloor::under(*_o))

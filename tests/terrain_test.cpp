@@ -359,6 +359,17 @@ int main()
             const int floorHeight = int(std::lround(caver.height));
             check(has && !cutPlane && shown[0] == floorHeight && shown[1] == floorHeight && shown[2] == floorHeight && shown[3] == floorHeight,
                 "the cutaway in the cave: its tile is drawn at the cave's floor from the cave's deck");
+            // the cave view: in a cave there; the cave's tiles are its floors and the rock round them, not the open ground
+            {
+                const std::vector<char> keep = g.caveAround(t.x, t.y, caver.height);
+                auto kept = [&](sf::Vector2i _t) { return !keep.empty() && keep[size_t(_t.y - 1) * size_t(g.width()) + size_t(_t.x - 1)] != 0; };
+                const sf::Vector2i outside = in.front().tile;
+                const int count = int(std::count(keep.begin(), keep.end(), 1));
+                check(g.inCave(t.x, t.y, caver.height) && !g.inCave(outside.x, outside.y, in.front().height) && kept(t) && !kept(outside) &&
+                    count > 4 && count < g.width() * g.depth() / 3, "the cave view: in a cave there, not at the start; the cave is " + std::to_string(count) +
+                    " tiles (its floors and walls), the start not among them");
+                check(g.caveAround(outside.x, outside.y, in.front().height).empty(), "out on the ground: no cave");
+            }
             // and back out the way it came
             std::vector<landRoute::place> out(in.rbegin(), in.rend());
             check(landRoute::walk(caver, land, lev0, out) && std::abs(caver.height - in.front().height) < 0.5, "and back out to the start");
@@ -366,7 +377,8 @@ int main()
     }
     // the cutaway: seen from deck 0, nothing above the deck's top is drawn; from the top deck, everything standable is
     {
-        const isometricLevel& lev = *body.layout.getIsoLevel(0.f);
+        // (any deck still there gives the tiles' places: `body` went with the load above)
+        const isometricLevel& lev = *w.home().layout.getIsoLevel(0.f);
         terrainMesh low, high;
         low.update(*body.ground, lev, 0);
         high.update(*body.ground, lev, int(body.layout.getLayerListSize()) - 1);
@@ -506,7 +518,8 @@ int main()
         check(a.save(cases + "/asteroid.dat", error) && back.load(cases + "/asteroid.dat", error) && back.sameAs(a) && back.bottomOf(m, m) == a.bottomOf(m, m),
             "saved and read back: its feet too " + error);
         // drawn: the faces at its front go down to its feet (its underside shows), lower than they would from its rim
-        const isometricLevel& lev = *body.layout.getIsoLevel(0.f);
+        // (any deck still there gives the tiles' places: `body` went with the load above)
+        const isometricLevel& lev = *w.home().layout.getIsoLevel(0.f);
         terrainMesh am, flatFoot;
         am.update(a, lev, 0, true);
         terrain level = a;

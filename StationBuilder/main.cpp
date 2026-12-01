@@ -356,6 +356,19 @@ int main()
     // terrain seen uncut (Ins, or the button by the deck buttons): the whole of the ground drawn, with no cutaway above
     // the shown deck, so walking about shows the land as it is; off again to look at the slices, or to build
     bool uncutView = false;
+    // the cave view: walking into a cave turns the uncut view off and fades the rest of the ground to black, leaving the
+    // cave (its floors and the rock round them); walking out fades it back and puts the uncut view back as it was
+    struct
+    {
+        bool in = false;              // the player is in a cave
+        bool uncutBefore = false;     // the uncut view as it was before going in
+        float fade = 0.f;             // 0 nothing faded .. 1 all but the cave black
+        const vessel* body = nullptr; // the body the cave is in
+        std::vector<char> keep;       // the cave's tiles (terrain::caveAround)
+        sf::Vector2i tile{ -1, -1 };  // where the cave was last found from
+        double height = -1.0;
+    } cave;
+    const float caveFadeSeconds = 0.45f;
     buildBar.setScale(panelScale, fonts.panel);
     bool showTilePositions = false; // debug option: overlay each tile's index + world position
     bool showPowerNetwork = false;  // debug option: draw the electrical network's links, coloured by network
@@ -1333,6 +1346,37 @@ int main()
             // the deck, and the deck level with it on each vessel beside it (moved onto its grid): those behind the dock
             // first, those in front after. lit (F9), or as the art is drawn
             const int deck = HaxelPort.getCurrentLevel();
+            // in a cave or not: the uncut view off going in and back as it was coming out; the fade towards the cave
+            {
+                const vessel* on = you.placed && you.vessel >= 0 && you.vessel < universe.count() ? &universe.at(you.vessel) : nullptr;
+                const bool inCave = on && on->ground && on->ground->inCave(you.tile().x, you.tile().y, you.height);
+                if (inCave && !cave.in)
+                {
+                    cave.uncutBefore = uncutView;
+                    uncutView = false;
+                }
+                else if (!inCave && cave.in)
+                    uncutView = cave.uncutBefore;
+                cave.in = inCave;
+                if (inCave && (cave.body != on || cave.tile != you.tile() || std::abs(cave.height - you.height) > 0.25))
+                {
+                    cave.body = on;
+                    cave.tile = you.tile();
+                    cave.height = you.height;
+                    cave.keep = on->ground->caveAround(you.tile().x, you.tile().y, you.height);
+                }
+                const float step = frameTime.asSeconds() / caveFadeSeconds;
+                cave.fade = inCave ? std::min(1.f, cave.fade + step) : std::max(0.f, cave.fade - step);
+                if (cave.fade <= 0.f)
+                    cave.body = nullptr;
+            }
+            static const std::vector<char> keepAll;
+            auto caveFadeOf = [&](vessel& _body) {
+                if (&_body == cave.body && cave.fade > 0.f)
+                    _body.groundMesh.setFade(cave.keep, cave.fade);
+                else
+                    _body.groundMesh.setFade(keepAll, 0.f);
+            };
             // the deck, and each body beside it at this height, on one grid (drawn row by row of it together)
             std::vector<lighting::deck> shown;
             std::vector<vessel*> shownBodies;
@@ -1346,6 +1390,7 @@ int main()
             if (here.ground)
             {
                 here.groundMesh.update(*here.ground, *own.level, deck, uncutView);
+                caveFadeOf(here);
                 own.ground = &here.groundMesh;
                 own.builtOnly = true;
             }
@@ -1369,6 +1414,7 @@ int main()
                 if (b.other->ground)
                 {
                     b.other->groundMesh.update(*b.other->ground, *theirs, theirDeck, uncutView);
+                    caveFadeOf(*b.other);
                     d.ground = &b.other->groundMesh;
                 }
                 b.other->layout.highlightAllTiles(sf::Color::White);

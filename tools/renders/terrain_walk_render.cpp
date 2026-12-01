@@ -161,6 +161,21 @@ int main(int argc, char** argv)
     w.regionAt(0).sun.strength = 0.f;   // (the sun off, so the torch shows)
     for (int i = 0; i < 4; i++) drawDeck(you.deck, atYou(), 1.0f, true);
     save("in_cave_lit");
+    // the cave view: the rest of the ground faded to black, half way and all the way (main.cpp fades it in as the player
+    // walks in)
+    {
+        const std::vector<char> keep = g.caveAround(you.tile().x, you.tile().y, you.height);
+        std::cout << "in a cave: " << g.inCave(you.tile().x, you.tile().y, you.height) << ", its tiles " << std::count(keep.begin(), keep.end(), 1) << std::endl;
+        patch.groundMesh.setFade(keep, 0.5f);
+        for (int i = 0; i < 4; i++) drawDeck(you.deck, atYou(), 1.0f, true);
+        save("in_cave_fading_lit");
+        patch.groundMesh.setFade(keep, 1.f);
+        for (int i = 0; i < 4; i++) drawDeck(you.deck, atYou(), 1.0f, true);
+        save("in_cave_faded_lit");
+        for (int i = 0; i < 2; i++) drawDeck(you.deck, atYou(), 1.0f, false);
+        save("in_cave_faded");
+        patch.groundMesh.setFade({}, 0.f);
+    }
     w.regionAt(0).sun.strength = 1.f;
     // the whole patch from its top deck: the ramp up the plateau's cliff, the cave's mouth in it
     const int top = int(patch.layout.getLayerListSize()) - 1;

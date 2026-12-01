@@ -61,6 +61,12 @@ public:
 	//its floors (the surface, if it is standable, and its caves' floors), the one nearest _height, if that is within
 	//stepUp of it. false if there is none
 	bool floorNear(int _x, int _y, double _px, double _py, double _height, double& _floor) const;
+	//(the cave view) whether someone at a height on a tile is in a cave: on one of its caves' floors (within stepUp),
+	//with rock over their head. a cave's mouth, open above, isn't
+	bool inCave(int _x, int _y, double _height) const;
+	//the cave someone there is in: its floors joined tile to tile as the player walks them (within stepUp), and the tiles
+	//round them (its walls). a mask of width x depth, by rows (tile x,y at (y - 1) * width + x - 1); empty if not in a cave
+	std::vector<char> caveAround(int _x, int _y, double _height) const;
 
 	//---- what it is made of ----
 	//a cell's ground, by its number in the palette (0: nothing)
