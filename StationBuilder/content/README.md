@@ -586,13 +586,17 @@ The F7 editor has all of these under **Light: its light, its glow, steam or smok
 
 ### The art's maps: making the textures for the lighting
 
-Every item's art can have two more pictures beside it. Both are optional, the same size as the art, and lined up with
+Every item's art can have three more pictures beside it. All are optional, the same size as the art, and lined up with
 it pixel for pixel:
 
 | File | What it says |
 | --- | --- |
 | `tiles/<art>_normal.png` | The normal map: the way each pixel's surface faces. This is what lights a side facing a lamp and leaves the far side dark. |
 | `tiles/<art>_glow.png` | The glow map: what glows, painted in the colour it glows, and clear everywhere else. |
+| `tiles/<art>_height.png` | The height map: how high each pixel's surface is above the floor, in screen pixels, as its red (0-255). It matters for art that isn't a box, such as sloping hull plates: a lamp lights what is near its own height. |
+
+`tiles/templates/` has grey shapes to paint over (walls, corners, ramps, wings), each with its normal and height maps
+(see its README.md).
 
 For example, `tiles/heater.png` has `tiles/heater_normal.png` and `tiles/heater_glow.png`. Art with its own picture
 for each turn (the pump, the docking collar) has maps for each of those files.

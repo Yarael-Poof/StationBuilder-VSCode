@@ -302,6 +302,7 @@ namespace lighting
 {
 	std::string normalMapFile(const std::string& _artFile) { return besideArt(_artFile, "_normal"); }
 	std::string glowMapFile(const std::string& _artFile) { return besideArt(_artFile, "_glow"); }
+	std::string heightMapFile(const std::string& _artFile) { return besideArt(_artFile, "_height"); }
 
 	sf::Image madeNormalMap(const sf::Image& _art)
 	{
@@ -398,7 +399,8 @@ namespace lighting
 		artMaps& m = maps[key];
 		const sf::Image art = texture->copyToImage();
 		const sf::Vector2u size = art.getSize();
-		//the normals: hand-made (tiles/<art>_normal.png) or made from the outline; the heights always from the outline
+		//the normals: hand-made (tiles/<art>_normal.png) or made from the outline; the heights hand-made
+		//(tiles/<art>_height.png, red = px above the floor) or from the outline
 		sf::Image normalImage;
 		std::vector<float> heights;
 		readOutline(art, normalImage, heights);
@@ -410,6 +412,17 @@ namespace lighting
 				normalImage = handMade;
 			else
 				std::cout << "[LIGHTING] " << normalMapFile(artFile) << " isn't the size of its art: left out" << std::endl;
+		}
+		if (!artFile.empty() && std::filesystem::exists(heightMapFile(artFile)) && handMade.loadFromFile(heightMapFile(artFile)))
+		{
+			if (handMade.getSize() == size)
+			{
+				for (unsigned y = 0; y < size.y; y++)
+					for (unsigned x = 0; x < size.x; x++)
+						heights[size_t(y) * size.x + x] = float(handMade.getPixel(x, y).r);
+			}
+			else
+				std::cout << "[LIGHTING] " << heightMapFile(artFile) << " isn't the size of its art: left out" << std::endl;
 		}
 		for (unsigned y = 0; y < size.y; y++)
 			for (unsigned x = 0; x < size.x; x++)

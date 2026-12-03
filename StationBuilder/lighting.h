@@ -113,9 +113,11 @@ namespace lighting
 		                                            //between them (a lamp out on the ground lights the ground)
 	};
 
-	//the files the lighting looks for beside an item's art: "tiles/heater.png" -> "tiles/heater_normal.png", "_glow.png"
+	//the files the lighting looks for beside an item's art: "tiles/heater.png" -> "tiles/heater_normal.png", "_glow.png",
+	//"_height.png"
 	std::string normalMapFile(const std::string& _artFile);
 	std::string glowMapFile(const std::string& _artFile);
+	std::string heightMapFile(const std::string& _artFile);
 	//the normal map the lighting makes from a picture's outline (rgb: the way each pixel faces; alpha: the picture's
 	//own, so it lines up with it in a paint program)
 	sf::Image madeNormalMap(const sf::Image& _art);
