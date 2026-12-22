@@ -6,7 +6,7 @@
 [item.largeTank]
 name = "Large tank"
 tab = "Tanks"
-art = "tiles/largeTank.png"
+art = ["tiles/blackworks/largeTank_0.png", "tiles/blackworks/largeTank_1.png", "tiles/blackworks/largeTank_2.png", "tiles/blackworks/largeTank_3.png", "tiles/blackworks/largeTank_4.png", "tiles/blackworks/largeTank_5.png", "tiles/blackworks/largeTank_6.png", "tiles/blackworks/largeTank_7.png"]
 footprint = [2, 2]
 blocked = "cannot place a large tank here, it needs 2 x 2 clear floor"
 fluid.tank = { litres = 16000, conductance = 5, liquid = "water" }
@@ -19,7 +19,7 @@ ports = [
 [item.largeGenerator]
 name = "Large generator"
 tab = "Power"
-art = "tiles/largeGenerator.png"   # drawn mirrored when it is turned a quarter
+art = ["tiles/blackworks/largeGenerator_0.png", "tiles/blackworks/largeGenerator_1.png", "tiles/blackworks/largeGenerator_2.png", "tiles/blackworks/largeGenerator_3.png", "tiles/blackworks/largeGenerator_4.png", "tiles/blackworks/largeGenerator_5.png", "tiles/blackworks/largeGenerator_6.png", "tiles/blackworks/largeGenerator_7.png"]
 footprint = [2, 1]
 blocked = "cannot place a large generator here, it needs 2 x 1 clear floor"
 electrical.generator = { volts = 230, hz = 50, va = 20000, ohms = 0.025, henries = 0.15e-3, efficiency = 0.8 }
@@ -37,7 +37,7 @@ settings = [
 [item.plateExchanger]
 name = "Plate heat exchanger"
 tab = "Cooling"
-art = "tiles/plateExchanger.png"
+art = ["tiles/blackworks/plateExchanger_0.png", "tiles/blackworks/plateExchanger_1.png", "tiles/blackworks/plateExchanger_2.png", "tiles/blackworks/plateExchanger_3.png", "tiles/blackworks/plateExchanger_4.png", "tiles/blackworks/plateExchanger_5.png", "tiles/blackworks/plateExchanger_6.png", "tiles/blackworks/plateExchanger_7.png"]
 footprint = [2, 1]
 blocked = "cannot place a plate heat exchanger here, it needs 2 x 1 clear floor"
 fluid.exchanger = { watts_per_kelvin = 1200, conductance = 1, litres = 60 }

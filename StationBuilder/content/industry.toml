@@ -8,7 +8,7 @@
 [item.miningIntake]
 name = "Mining intake"
 tab = "Industry"
-art = "tiles/miningIntake.png"
+art = ["tiles/blackworks/miningIntake_0.png", "tiles/blackworks/miningIntake_1.png", "tiles/blackworks/miningIntake_2.png", "tiles/blackworks/miningIntake_3.png", "tiles/blackworks/miningIntake_4.png", "tiles/blackworks/miningIntake_5.png", "tiles/blackworks/miningIntake_6.png", "tiles/blackworks/miningIntake_7.png"]
 footprint = [2, 2]
 blocked = "cannot place a mining intake here, it needs 2 x 2 clear floor"
 electrical.load = { watts = 2500 }
@@ -66,7 +66,7 @@ out = { ice = 20 }
 [item.recycler]
 name = "Recycler"
 tab = "Industry"
-art = "tiles/recycler.png"
+art = ["tiles/blackworks/recycler_0.png", "tiles/blackworks/recycler_1.png", "tiles/blackworks/recycler_2.png", "tiles/blackworks/recycler_3.png", "tiles/blackworks/recycler_4.png", "tiles/blackworks/recycler_5.png", "tiles/blackworks/recycler_6.png", "tiles/blackworks/recycler_7.png"]
 footprint = [2, 1]
 blocked = "cannot place a recycler here, it needs 2 x 1 clear floor"
 electrical.load = { watts = 1500 }
@@ -99,7 +99,7 @@ out = { water = 10 }
 [item.crusher]
 name = "Crusher"
 tab = "Industry"
-art = ["tiles/crusher.png", "tiles/crusherUR.png", "tiles/crusherLR.png", "tiles/crusherLL.png"]
+art = ["tiles/blackworks/crusher_0.png", "tiles/blackworks/crusher_1.png", "tiles/blackworks/crusher_2.png", "tiles/blackworks/crusher_3.png", "tiles/blackworks/crusher_4.png", "tiles/blackworks/crusher_5.png", "tiles/blackworks/crusher_6.png", "tiles/blackworks/crusher_7.png"]
 light = { colour = "#ff5a3c", brightness = 0.35, reach = 3, height = 20 }
 footprint = [2, 1]
 blocked = "Crusher needs a 2 x 1 space"
@@ -126,7 +126,7 @@ heat = 300
 [item.magsep]
 name = "Magnetic Seperator"
 tab = "Industry"
-art = ["tiles/magsep.png", "tiles/magsepUR.png", "tiles/magsepLR.png", "tiles/magsepLL.png"]
+art = ["tiles/blackworks/magsep_0.png", "tiles/blackworks/magsep_1.png", "tiles/blackworks/magsep_2.png", "tiles/blackworks/magsep_3.png", "tiles/blackworks/magsep_4.png", "tiles/blackworks/magsep_5.png", "tiles/blackworks/magsep_6.png", "tiles/blackworks/magsep_7.png"]
 light = { colour = "#ff5a3c", brightness = 0.35, reach = 3, height = 20 }
 footprint = [2, 2]
 blocked = "Magnetic Seperator needs a 2 x 2 space"
@@ -152,7 +152,7 @@ heat = 400
 [item.smelter]
 name = "Smelter"
 tab = "Industry"
-art = "tiles/smelter.png"
+art = ["tiles/blackworks/smelter_0.png", "tiles/blackworks/smelter_1.png", "tiles/blackworks/smelter_2.png", "tiles/blackworks/smelter_3.png", "tiles/blackworks/smelter_4.png", "tiles/blackworks/smelter_5.png", "tiles/blackworks/smelter_6.png", "tiles/blackworks/smelter_7.png"]
 footprint = [2, 2]
 blocked = "Smelter needs a 2 x 2 space"
 electrical.load = { watts = 10000 }

@@ -14,7 +14,8 @@ struct ImFont;
 //of the GUI) in place of the deck view.
 //mouse: the wheel zooms, a right drag moves the map, a left click picks a vessel, a right click (without dragging)
 //sends the picked ship there on the autopilot. its panel lists the vessels, makes new ships, and shows and flies the
-//picked one (autopilot orders, or manual: W thrust, S back, A and D turn, Q and E slide)
+//picked one (autopilot orders, or manual: W thrust, S back, A and D turn, Q and E slide). sending a ship somewhere closes
+//the map and shows the ship (shipView.h)
 class navMap
 {
 public:
@@ -30,6 +31,9 @@ public:
 	bool isFlyingKey(sf::Keyboard::Key _key) const;
 	//true once after "Go inside" was pressed: main switches the screen to that vessel and closes the map
 	bool takeGoInside() { const bool g = goInside; goInside = false; return g; }
+	//the ship just sent somewhere (a point, a dock, a parking place, another region), once: main closes the map and shows
+	//it on its way. -1 if none
+	int takeSent() { const int n = sent; sent = -1; return n; }
 	//after "Walk on it": the terrain's vessel number, once (main puts the player on it); -1 if none
 	int takeWalkOn() { const int w = walkOn; walkOn = -1; return w; }
 
@@ -70,4 +74,5 @@ private:
 	sf::Vector2i dragLast;
 	bool goInside = false;
 	int walkOn = -1;
+	int sent = -1;
 };

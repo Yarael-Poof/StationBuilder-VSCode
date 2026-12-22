@@ -2,6 +2,7 @@
 #include "station.h"
 #include "tileCatalogue.h"
 #include "tileNetwork.h"
+#include "turning.h"
 #include <SFML/Graphics/Image.hpp>
 #include <cmath>
 
@@ -49,7 +50,7 @@ namespace
 
 	//the four-way art with the arms not in _mask cleared: everything outside the middle (and a riser's upright
 	//conduit) belongs to the arm of its quarter
-	sf::Image cutArms(const sf::Image& _cross, int _mask, bool _keepConduit)
+	sf::Image cutArms(const sf::Image& _cross, int _mask, bool _keepConduit, bool _diagonal)
 	{
 		sf::Image cut = _cross;
 		const sf::Vector2u size = _cross.getSize();
@@ -64,7 +65,9 @@ namespace
 				const bool conduit = _keepConduit && std::abs(dx) <= 6.f && dy < 0.f;
 				if (middle || conduit)
 					continue;
-				const int side = dy < 0.f ? (dx < 0.f ? 0 : 1) : (dx < 0.f ? 2 : 3);
+				//(on a deck turned an eighth the arms are upright and level: the quarters lie between its corners)
+				const int side = !_diagonal ? (dy < 0.f ? (dx < 0.f ? 0 : 1) : (dx < 0.f ? 2 : 3)) :
+					std::abs(dy) * 2.f > std::abs(dx) ? (dy < 0.f ? 0 : 3) : (dx < 0.f ? 2 : 1);
 				if (!(_mask & (1 << side)))
 					cut.setPixel(x, y, sf::Color::Transparent);
 			}
@@ -85,23 +88,23 @@ namespace lineArt
 		return _object.type && (_object.type->electrical.conductor || _object.type->items.tube || isPlainPipe(*_object.type));
 	}
 
-	void makeVariants(textureManager& _textures, const std::string& _key, const std::string& _file, bool _keepConduit)
+	void makeVariants(textureManager& _textures, const std::string& _key, const std::string& _file, bool _keepConduit, bool _diagonal)
 	{
 		sf::Image cross;
 		if (!cross.loadFromFile(_file))
 			return;
 		for (int mask = 0; mask <= connections::all; mask++)
-			_textures.addTexture(variantKey(_key, mask), cutArms(cross, mask, _keepConduit));
+			_textures.addTexture(variantKey(_key, mask), cutArms(cross, mask, _keepConduit, _diagonal));
 	}
 
-	void makeDeviceVariants(textureManager& _textures, const std::string& _key, const std::string& _file, const std::string& _pipeFile)
+	void makeDeviceVariants(textureManager& _textures, const std::string& _key, const std::string& _file, const std::string& _pipeFile, bool _diagonal)
 	{
 		sf::Image device, cross;
 		if (!device.loadFromFile(_file) || !cross.loadFromFile(_pipeFile))
 			return;
 		for (int mask = 0; mask <= connections::all; mask++)
 		{
-			sf::Image combined = cutArms(cross, mask, false);
+			sf::Image combined = cutArms(cross, mask, false, _diagonal);
 			combined.copy(device, 0, 0, sf::IntRect(), true);   //the device drawn over its pipe stubs
 			_textures.addTexture(variantKey(_key, mask), combined);
 		}
@@ -173,7 +176,13 @@ namespace lineArt
 					//variants, like tanks, keep their art; parts of big machines draw nothing)
 					if (!_object->type || _object->isPart() || !mediumOf(*_object->type) || !_textures.hasTexture(variantKey(_object->artKey(), 0)))
 						return;
-					const std::string key = variantKey(_object->artKey(), linkedSides(_station, lv, tile, *_object));
+					//(the sides as they lie on the screen)
+					const int linked = linkedSides(_station, lv, tile, *_object);
+					int arms = 0;
+					for (int side = 0; side < 4; side++)
+						if (linked & (1 << side))
+							arms |= 1 << turning::screenSide(side, level->getHeading());
+					const std::string key = variantKey(_object->artKey(), arms);
 					if (_textures.hasTexture(key))
 						_object->setTexture(*_textures.getTexture(key));
 				});

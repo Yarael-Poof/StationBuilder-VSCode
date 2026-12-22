@@ -5,7 +5,7 @@
 [item.riser]
 name = "Cable riser"
 tab = "Risers"
-art = "tiles/riser.png"
+art = ["tiles/blackworks/riser_0.png", "tiles/blackworks/riser_1.png", "tiles/blackworks/riser_0.png", "tiles/blackworks/riser_1.png", "tiles/blackworks/riser_0.png", "tiles/blackworks/riser_1.png", "tiles/blackworks/riser_0.png", "tiles/blackworks/riser_1.png"]
 draw_arms = "cross_upright"   # four-way art with an upright conduit that stays
 shape = true
 blocked = "cannot place a riser here, it needs a floor or wall"
@@ -13,7 +13,7 @@ electrical.riser = { ohms = 0.01, henries = 0.5e-6, amps = 32 }
 
 [item.riserPipe]
 name = "Pipe riser"
-art = "tiles/riserPipe.png"
+art = ["tiles/blackworks/riserPipe_0.png", "tiles/blackworks/riserPipe_1.png", "tiles/blackworks/riserPipe_0.png", "tiles/blackworks/riserPipe_1.png", "tiles/blackworks/riserPipe_0.png", "tiles/blackworks/riserPipe_1.png", "tiles/blackworks/riserPipe_0.png", "tiles/blackworks/riserPipe_1.png"]
 draw_arms = "cross_upright"
 shape = true
 blocked = "cannot place a pipe riser here, it needs a floor or wall"
@@ -21,13 +21,13 @@ fluid.riser = { conductance = 0.5, litres = 10 }
 
 [item.riserDuct]
 name = "Air duct riser"
-art = "tiles/riserDuct.png"
+art = ["tiles/blackworks/riserDuct_0.png", "tiles/blackworks/riserDuct_1.png", "tiles/blackworks/riserDuct_2.png", "tiles/blackworks/riserDuct_3.png", "tiles/blackworks/riserDuct_4.png", "tiles/blackworks/riserDuct_5.png", "tiles/blackworks/riserDuct_6.png", "tiles/blackworks/riserDuct_7.png"]
 blocked = "cannot place an air duct riser here, it needs a floor or wall"
 thermal = { duct = 200 }      # W/K of air between its tile and a duct riser's above or below
 
 [item.riserTube]
 name = "Tube riser"
-art = "tiles/riserTube.png"
+art = ["tiles/blackworks/riserTube_0.png", "tiles/blackworks/riserTube_1.png", "tiles/blackworks/riserTube_0.png", "tiles/blackworks/riserTube_1.png", "tiles/blackworks/riserTube_0.png", "tiles/blackworks/riserTube_1.png", "tiles/blackworks/riserTube_0.png", "tiles/blackworks/riserTube_1.png"]
 draw_arms = "cross_upright"
 shape = true
 blocked = "cannot place a tube riser here, it needs a floor or wall"

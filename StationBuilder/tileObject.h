@@ -57,11 +57,15 @@ public:
 	const tileObject& machine() const { return owner ? *owner : *this; }
 	//a part of _machine for one of its other tiles
 	static tileObject* makePart(tileObject* _machine, sf::Vector2i _cell);
-	//the texture key of its art at its turn: "pump", or "pump@2" when the item has art of its own for that turn
+	//the heading its deck is drawn at (turning.h), as it was last fitted
+	int heading = 0;
+	//the texture key of its art at its turn and heading: "pump", or "pump@2" when the item has art of its own for that
 	std::string artKey() const;
 	//puts its picture on its front tile (whose sprite's top left is _frontRoot): a big machine's art reaches back over
 	//its other tiles, and a non-square one with no art of its own for the turn is drawn mirrored on a quarter turn
 	void fitSprite(textureManager* _textures, sf::Vector2f _frontRoot);
+	//the same on a turned deck: _middle is the middle of its tiles on the screen
+	void fitTurned(textureManager* _textures, sf::Vector2f _middle);
 
 	//what this object holds: a tank's liquid, in litres. one entry per material (by its key). it starts with its
 	//type's default (a tank: full of its liquid) and is saved with the settings when it differs: "tank{@coolant=850}",

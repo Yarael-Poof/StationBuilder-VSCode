@@ -1,6 +1,7 @@
 #include "player.h"
 #include "isometricLevel.h"
 #include "terrain.h"
+#include "turning.h"
 #include "tileCatalogue.h"
 #include <algorithm>
 #include <cmath>
@@ -460,7 +461,10 @@ namespace walking
 					if (_level.isInLevel(t))
 						under.push_back(t);
 			}
-		return under;   //(the loops go row by row, as the tiles are drawn)
+		//(the loops go row by row, as the tiles are drawn on a deck that isn't turned)
+		if (const int heading = _level.getHeading())
+			std::sort(under.begin(), under.end(), [&](sf::Vector2i _a, sf::Vector2i _b) { return turning::before(_a, _b, heading); });
+		return under;
 	}
 
 	sf::Vector2i startTile(const isometricLevel& _level)
@@ -512,11 +516,12 @@ namespace walking
 		return best;
 	}
 
-	sf::Vector2f screenToGrid(sf::Vector2f _screen)
+	sf::Vector2f screenToGrid(sf::Vector2f _screen, int _heading)
 	{
 		//screen right is the grid's (1, -1), screen down its (1, 1): the tiles are twice as wide as they are tall
 		const float k = 0.70710678f;
-		return sf::Vector2f((_screen.x + _screen.y) * k, (_screen.y - _screen.x) * k);
+		const sf::Vector2f way((_screen.x + _screen.y) * k, (_screen.y - _screen.x) * k);
+		return _heading == 0 ? way : turning::unturned(way, _heading);
 	}
 }
 
@@ -556,7 +561,7 @@ int player::deckAt(const walking::ground& _ground) const
 
 bool player::walk(const walking::ground& _level, sf::Vector2f _screenWay, float _seconds)
 {
-	sf::Vector2f way = walking::screenToGrid(_screenWay);
+	sf::Vector2f way = walking::screenToGrid(_screenWay, _level.own ? _level.own->getHeading() : 0);
 	const float length = std::sqrt(way.x * way.x + way.y * way.y);
 	if (length < 1e-4f || !(_seconds > 0.f))
 		return false;

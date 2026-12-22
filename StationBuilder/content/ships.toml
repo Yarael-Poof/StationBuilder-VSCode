@@ -8,7 +8,7 @@
 [item.mainEngine]
 name = "Main engine"
 tab = "Ship"
-art = ["tiles/mainEngineUL.png", "tiles/mainEngineUR.png", "tiles/mainEngineLR.png", "tiles/mainEngineLL.png"]
+art = ["tiles/blackworks/mainEngine_0.png", "tiles/blackworks/mainEngine_1.png", "tiles/blackworks/mainEngine_2.png", "tiles/blackworks/mainEngine_3.png", "tiles/blackworks/mainEngine_4.png", "tiles/blackworks/mainEngine_5.png", "tiles/blackworks/mainEngine_6.png", "tiles/blackworks/mainEngine_7.png"]
 mount = "outside"
 footprint = [2, 2]
 kg = 4000
@@ -27,7 +27,7 @@ ports = [
 [item.electricDrive]
 name = "Electric drive"
 tab = "Ship"
-art = ["tiles/electricDriveUL.png", "tiles/electricDriveUR.png", "tiles/electricDriveLR.png", "tiles/electricDriveLL.png"]
+art = ["tiles/blackworks/electricDrive_0.png", "tiles/blackworks/electricDrive_1.png", "tiles/blackworks/electricDrive_2.png", "tiles/blackworks/electricDrive_3.png", "tiles/blackworks/electricDrive_4.png", "tiles/blackworks/electricDrive_5.png", "tiles/blackworks/electricDrive_6.png", "tiles/blackworks/electricDrive_7.png"]
 mount = "outside"
 footprint = [2, 2]
 kg = 3000
@@ -44,7 +44,7 @@ ports = [
 [item.thrusters]
 name = "Manoeuvring thrusters"
 tab = "Ship"
-art = "tiles/thrusters.png"
+art = ["tiles/blackworks/thrusters_0.png", "tiles/blackworks/thrusters_1.png", "tiles/blackworks/thrusters_2.png", "tiles/blackworks/thrusters_3.png", "tiles/blackworks/thrusters_4.png", "tiles/blackworks/thrusters_5.png", "tiles/blackworks/thrusters_6.png", "tiles/blackworks/thrusters_7.png"]
 mount = "outside"
 kg = 200
 blocked = "thrusters go outside: on a frame or a bare tile beside the hull, the port facing a pipe"
@@ -57,7 +57,7 @@ ports = [
 [item.gyroscope]
 name = "Gyroscope"
 tab = "Ship"
-art = "tiles/gyroscope.png"
+art = ["tiles/blackworks/gyroscope_0.png", "tiles/blackworks/gyroscope_1.png", "tiles/blackworks/gyroscope_2.png", "tiles/blackworks/gyroscope_3.png", "tiles/blackworks/gyroscope_4.png", "tiles/blackworks/gyroscope_5.png", "tiles/blackworks/gyroscope_6.png", "tiles/blackworks/gyroscope_7.png"]
 kg = 2500
 blocked = "cannot place a gyroscope here, it needs a floor"
 gyroscope = { newton_metres = 300000 }
@@ -69,7 +69,7 @@ light = { colour = "#66d9ff", brightness = 0.5, reach = 3, height = 20, glow = 0
 [item.flightConsole]
 name = "Flight console"
 tab = "Ship"
-art = "tiles/flightConsole.png"
+art = ["tiles/blackworks/flightConsole_0.png", "tiles/blackworks/flightConsole_1.png", "tiles/blackworks/flightConsole_2.png", "tiles/blackworks/flightConsole_3.png", "tiles/blackworks/flightConsole_4.png", "tiles/blackworks/flightConsole_5.png", "tiles/blackworks/flightConsole_6.png", "tiles/blackworks/flightConsole_7.png"]
 kg = 300
 blocked = "cannot place a flight console here, it needs a floor"
 helm = true
@@ -82,7 +82,7 @@ light = { colour = "#ffad4d", brightness = 0.7, reach = 4.5, height = 25, glow =
 [item.dockingCollar]
 name = "Docking collar"
 tab = "Ship"
-art = ["tiles/dockingCollarLR.png", "tiles/dockingCollarLL.png", "tiles/dockingCollarUL.png", "tiles/dockingCollarUR.png"]
+art = ["tiles/blackworks/dockingCollar_0.png", "tiles/blackworks/dockingCollar_1.png", "tiles/blackworks/dockingCollar_2.png", "tiles/blackworks/dockingCollar_3.png", "tiles/blackworks/dockingCollar_4.png", "tiles/blackworks/dockingCollar_5.png", "tiles/blackworks/dockingCollar_6.png", "tiles/blackworks/dockingCollar_7.png"]
 mount = "outside"
 kg = 800
 blocked = "a docking collar goes outside: on a frame or a bare tile beside the hull, its ports facing a tube and a pipe"
@@ -99,7 +99,7 @@ light = { colour = "#ffc740", brightness = 1.6, reach = 7, height = 20, follows 
 [item.propellantTank]
 name = "Propellant tank"
 tab = "Outside"
-art = "tiles/propellantTank.png"
+art = ["tiles/blackworks/propellantTank_0.png", "tiles/blackworks/propellantTank_1.png", "tiles/blackworks/propellantTank_2.png", "tiles/blackworks/propellantTank_3.png", "tiles/blackworks/propellantTank_4.png", "tiles/blackworks/propellantTank_5.png", "tiles/blackworks/propellantTank_6.png", "tiles/blackworks/propellantTank_7.png"]
 mount = "outside"
 footprint = [2, 2]
 kg = 1500
@@ -114,7 +114,7 @@ ports = [
 [item.bulkContainer]
 name = "Bulk cargo container"
 tab = "Outside"
-art = "tiles/bulkContainer.png"
+art = ["tiles/blackworks/bulkContainer_0.png", "tiles/blackworks/bulkContainer_1.png", "tiles/blackworks/bulkContainer_2.png", "tiles/blackworks/bulkContainer_3.png", "tiles/blackworks/bulkContainer_4.png", "tiles/blackworks/bulkContainer_5.png", "tiles/blackworks/bulkContainer_6.png", "tiles/blackworks/bulkContainer_7.png"]
 mount = "outside"
 footprint = [2, 2]
 kg = 3000
@@ -131,7 +131,7 @@ ports = [
 [item.miningLaser]
 name = "Sub-surface laser"
 tab = "Ship"
-art = "tiles/miningLaser.png"
+art = ["tiles/blackworks/miningLaser_0.png", "tiles/blackworks/miningLaser_1.png", "tiles/blackworks/miningLaser_2.png", "tiles/blackworks/miningLaser_3.png", "tiles/blackworks/miningLaser_4.png", "tiles/blackworks/miningLaser_5.png", "tiles/blackworks/miningLaser_6.png", "tiles/blackworks/miningLaser_7.png"]
 mount = "outside"
 kg = 1200
 blocked = "a mining laser goes outside: on a frame or a bare tile beside the hull, its port facing a cable"
@@ -151,7 +151,7 @@ light = { colour = "#ff6a30", brightness = 0.9, reach = 4, height = 25, flicker 
 [item.limpetBay]
 name = "Limpet bay"
 tab = "Ship"
-art = "tiles/limpetBay.png"
+art = ["tiles/blackworks/limpetBay_0.png", "tiles/blackworks/limpetBay_1.png", "tiles/blackworks/limpetBay_2.png", "tiles/blackworks/limpetBay_3.png", "tiles/blackworks/limpetBay_4.png", "tiles/blackworks/limpetBay_5.png", "tiles/blackworks/limpetBay_6.png", "tiles/blackworks/limpetBay_7.png"]
 mount = "outside"
 kg = 400
 blocked = "a limpet bay goes outside: on a frame or a bare tile beside the hull"

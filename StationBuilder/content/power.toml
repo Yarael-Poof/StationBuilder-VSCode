@@ -4,7 +4,7 @@
 [item.cable]
 name = "Cable"
 tab = "Cables"
-art = "tiles/cable.png"       # four-way art; the game cuts it down to the arms that link
+art = ["tiles/blackworks/cable_0.png", "tiles/blackworks/cable_1.png", "tiles/blackworks/cable_0.png", "tiles/blackworks/cable_1.png", "tiles/blackworks/cable_0.png", "tiles/blackworks/cable_1.png", "tiles/blackworks/cable_0.png", "tiles/blackworks/cable_1.png"]       # four-way art; the game cuts it down to the arms that link
 draw_arms = "cross"
 shape = true                  # placed as Auto, straight, corner or T (Shift+R), turned with R
 under_floor = true          # it can run under a floor (the subfloor view, U), out of the way
@@ -15,7 +15,7 @@ repair = { iron = 1 }
 [item.generator]
 name = "Integrated RTG"
 tab = "Power"
-art = "tiles/RTG.png"
+art = ["tiles/blackworks/generator_0.png", "tiles/blackworks/generator_1.png", "tiles/blackworks/generator_2.png", "tiles/blackworks/generator_3.png", "tiles/blackworks/generator_4.png", "tiles/blackworks/generator_5.png", "tiles/blackworks/generator_6.png", "tiles/blackworks/generator_7.png"]
 blocked = "cannot place a generator here, it needs a floor or wall"
 electrical.generator = { volts = 230, hz = 50, va = 5000, ohms = 0.1, henries = 0.0006, efficiency = 0.75 }
 thermal = { mass = 20000 }
@@ -29,7 +29,7 @@ repair = { iron = 60 }
 [item.generator60]
 name = "Generator 60 Hz"
 tab = "Power"
-art = "tiles/generator60.png"
+art = ["tiles/blackworks/generator60_0.png", "tiles/blackworks/generator60_1.png", "tiles/blackworks/generator60_2.png", "tiles/blackworks/generator60_3.png", "tiles/blackworks/generator60_4.png", "tiles/blackworks/generator60_5.png", "tiles/blackworks/generator60_6.png", "tiles/blackworks/generator60_7.png"]
 blocked = "cannot place a generator here, it needs a floor or wall"
 electrical.generator = { volts = 230, hz = 60, va = 5000, ohms = 0.1, henries = 0.5e-3, efficiency = 0.75 }
 thermal = { mass = 20000 }
@@ -43,7 +43,7 @@ repair = { iron = 60 }
 [item.light]
 name = "Light"
 tab = "Lights"
-art = "tiles/light.png"
+art = ["tiles/blackworks/light_0.png", "tiles/blackworks/light_1.png", "tiles/blackworks/light_2.png", "tiles/blackworks/light_3.png", "tiles/blackworks/light_4.png", "tiles/blackworks/light_5.png", "tiles/blackworks/light_6.png", "tiles/blackworks/light_7.png"]
 blocked = "cannot place a light here, it needs a floor or wall"
 electrical.load = { watts = 60 }     # at 230 V
 light = { colour = "#ffd69e", brightness = 1.2, reach = 12, height = 26, emergency = true, glow = 0.85 }
@@ -52,7 +52,7 @@ repair = { iron = 2 }
 [item.heater]
 name = "Heater"
 tab = "Heating"
-art = "tiles/heater.png"
+art = ["tiles/blackworks/heater_0.png", "tiles/blackworks/heater_1.png", "tiles/blackworks/heater_2.png", "tiles/blackworks/heater_3.png", "tiles/blackworks/heater_4.png", "tiles/blackworks/heater_5.png", "tiles/blackworks/heater_6.png", "tiles/blackworks/heater_7.png"]
 blocked = "cannot place a heater here, it needs a floor or wall"
 electrical.load = { watts = 2000 }
 thermal = { mass = 1000 }
@@ -67,7 +67,7 @@ repair = { iron = 10 }
 [item.bigHeater]
 name = "Big heater"
 tab = "Heating"
-art = "tiles/heater.png"
+art = ["tiles/blackworks/heater_0.png", "tiles/blackworks/heater_1.png", "tiles/blackworks/heater_2.png", "tiles/blackworks/heater_3.png", "tiles/blackworks/heater_4.png", "tiles/blackworks/heater_5.png", "tiles/blackworks/heater_6.png", "tiles/blackworks/heater_7.png"]
 electrical.load = { watts = 5000 }
 thermal = { mass = 3000 }
 settings = [

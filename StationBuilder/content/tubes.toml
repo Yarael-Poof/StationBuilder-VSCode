@@ -4,7 +4,7 @@
 [item.tube]
 name = "Item tube"
 tab = "Tubes"
-art = "tiles/tube.png"
+art = ["tiles/blackworks/tube_0.png", "tiles/blackworks/tube_1.png", "tiles/blackworks/tube_0.png", "tiles/blackworks/tube_1.png", "tiles/blackworks/tube_0.png", "tiles/blackworks/tube_1.png", "tiles/blackworks/tube_0.png", "tiles/blackworks/tube_1.png"]
 draw_arms = "cross"
 shape = true
 under_floor = true

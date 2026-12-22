@@ -19,38 +19,77 @@ namespace
 	}
 }
 
+namespace
+{
+	//a flat floor's art as it lies on a deck turned an eighth: its diamond as an upright rectangle, 46 x 23 px
+	sf::Image slantedArt(const sf::Image& _art, bool _outline)
+	{
+		sf::Image made;
+		made.create(64, 64, sf::Color::Transparent);
+		if (_art.getSize().x < 64 || _art.getSize().y < 64)
+			return made;
+		for (unsigned y = 35; y < 58; y++)
+			for (unsigned x = 9; x < 55; x++)
+			{
+				//(the blank grid tile is only a thin line round: drawn again, as it would come out broken)
+				if (_outline)
+				{
+					if (x == 9 || x == 54 || y == 35 || y == 57)
+						made.setPixel(x, y, _art.getPixel(0, 46));
+					continue;
+				}
+				//its place in the diamond: turned back an eighth, with the height undone
+				const float k = 0.70710678f, dx = (float(x) + 0.5f - 32.f) * 0.98f, dy = (float(y) + 0.5f - 46.5f) * 2.f * 0.98f;
+				const float sx = 32.f + (dx + dy) * k, sy = 46.5f + (dy - dx) * k * 0.5f;
+				if (sx >= 0.f && sx < 64.f && sy >= 0.f && sy < 64.f)
+					made.setPixel(x, y, _art.getPixel(unsigned(sx), unsigned(sy)));
+			}
+		return made;
+	}
+}
+
 namespace content
 {
 	void loadArt(textureManager& _textures)
 	{
-		//each item's art under its key, and a machine's art for each quarter turn (if it has its own) as "key@1".."key@3"
+		//each item's art under its key, its art for each quarter turn (if it has its own) as "key@1".."key@3", and for the
+		//eighths between as "key@0d".."key@3d" (footprint::pictureKey)
+		struct picture { std::string key, file; int eighths; };
 		auto pictures = [](const tileTypeInfo& _type) {
-			std::vector<std::pair<std::string, std::string>> list{ { _type.key, _type.art } };
+			std::vector<picture> list{ { _type.key, _type.art, 0 } };
 			for (size_t t = 0; t < _type.turnArt.size(); t++)
-				list.push_back({ _type.key + "@" + std::to_string(t + 1), _type.turnArt[t] });
+				list.push_back({ _type.key + "@" + std::to_string(t + 1), _type.turnArt[t], int(t + 1) * 2 });
+			for (size_t t = 0; t < _type.diagonalArt.size(); t++)
+				list.push_back({ _type.key + "@" + std::to_string(t) + "d", _type.diagonalArt[t], int(t) * 2 + 1 });
 			return list;
 		};
 		for (const tileTypeInfo& type : tileCatalogue())
 		{
 			if (type.removed)
 				continue;
-			for (const auto& [key, file] : pictures(type))
+			for (const auto& [key, file, eighths] : pictures(type))
 			{
 				if (!_textures.addTexture(key, file))
 					addMessage({ true, type.origin, "art: can't load \"" + file + "\" (paths are from the game folder, e.g. \"tiles/cable.png\")" });
 			}
+			sf::Image flat;
+			if (footprint::slanted(type) && flat.loadFromFile(type.art))
+				_textures.addTexture(type.key + "@0d", slantedArt(flat, type.layer == tileLayer::background));
 		}
 		//the versions with only some arms: cut from four-way art, or the item drawn over another item's arms
 		for (const tileTypeInfo& type : tileCatalogue())
 		{
 			if (type.removed || type.drawArms.empty())
 				continue;
-			for (const auto& [key, file] : pictures(type))
+			for (const auto& [key, file, eighths] : pictures(type))
 			{
+				if (footprint::pictureKey(type, eighths) != key)
+					continue;   //(the same picture as one before it)
+				const bool diagonal = (eighths & 1) != 0;
 				if (type.drawArms == "cross" || type.drawArms == "cross_upright")
-					lineArt::makeVariants(_textures, key, file, type.drawArms == "cross_upright");
+					lineArt::makeVariants(_textures, key, file, type.drawArms == "cross_upright", diagonal);
 				else if (const tileTypeInfo* under = findTileType(type.drawArms))
-					lineArt::makeDeviceVariants(_textures, key, file, under->art);
+					lineArt::makeDeviceVariants(_textures, key, file, footprint::pictureFile(*under, eighths & 1), diagonal && under->diagonalArt.size() == 4);
 			}
 		}
 	}

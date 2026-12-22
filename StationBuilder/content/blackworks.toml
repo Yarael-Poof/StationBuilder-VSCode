@@ -5,7 +5,7 @@
 name = "Black Works floor"
 tab = "Floors"
 layer = "floor"
-art = "tiles/blackworks/bwFloor.png"
+art = ["tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png", "tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png", "tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png", "tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png"]
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }
 repair = { iron = 4 }
@@ -14,7 +14,7 @@ repair = { iron = 4 }
 name = "Black Works grating"
 tab = "Floors"
 layer = "floor"
-art = "tiles/blackworks/bwGrate.png"
+art = ["tiles/blackworks/bwGrate_0.png", "tiles/blackworks/bwGrate_1.png", "tiles/blackworks/bwGrate_2.png", "tiles/blackworks/bwGrate_3.png", "tiles/blackworks/bwGrate_0.png", "tiles/blackworks/bwGrate_1.png", "tiles/blackworks/bwGrate_2.png", "tiles/blackworks/bwGrate_3.png"]
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }
 repair = { iron = 4 }
@@ -24,7 +24,7 @@ repair = { iron = 4 }
 name = "Black Works hazard edge UL"
 tab = "Floors"
 layer = "floor"
-art = "tiles/blackworks/bwHazardUL.png"
+art = ["tiles/blackworks/bwHazard_0.png", "tiles/blackworks/bwHazard_1.png", "tiles/blackworks/bwHazard_2.png", "tiles/blackworks/bwHazard_3.png", "tiles/blackworks/bwHazard_4.png", "tiles/blackworks/bwHazard_5.png", "tiles/blackworks/bwHazard_6.png", "tiles/blackworks/bwHazard_7.png"]
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }
 repair = { iron = 4 }
@@ -32,7 +32,7 @@ repair = { iron = 4 }
 [item.bwHazardUR]
 name = "Black Works hazard edge UR"
 layer = "floor"
-art = "tiles/blackworks/bwHazardUR.png"
+art = ["tiles/blackworks/bwHazard_2.png", "tiles/blackworks/bwHazard_3.png", "tiles/blackworks/bwHazard_4.png", "tiles/blackworks/bwHazard_5.png", "tiles/blackworks/bwHazard_6.png", "tiles/blackworks/bwHazard_7.png", "tiles/blackworks/bwHazard_0.png", "tiles/blackworks/bwHazard_1.png"]
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }
 repair = { iron = 4 }
@@ -40,7 +40,7 @@ repair = { iron = 4 }
 [item.bwHazardLL]
 name = "Black Works hazard edge LL"
 layer = "floor"
-art = "tiles/blackworks/bwHazardLL.png"
+art = ["tiles/blackworks/bwHazard_6.png", "tiles/blackworks/bwHazard_7.png", "tiles/blackworks/bwHazard_0.png", "tiles/blackworks/bwHazard_1.png", "tiles/blackworks/bwHazard_2.png", "tiles/blackworks/bwHazard_3.png", "tiles/blackworks/bwHazard_4.png", "tiles/blackworks/bwHazard_5.png"]
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }
 repair = { iron = 4 }
@@ -48,7 +48,7 @@ repair = { iron = 4 }
 [item.bwHazardLR]
 name = "Black Works hazard edge LR"
 layer = "floor"
-art = "tiles/blackworks/bwHazardLR.png"
+art = ["tiles/blackworks/bwHazard_4.png", "tiles/blackworks/bwHazard_5.png", "tiles/blackworks/bwHazard_6.png", "tiles/blackworks/bwHazard_7.png", "tiles/blackworks/bwHazard_0.png", "tiles/blackworks/bwHazard_1.png", "tiles/blackworks/bwHazard_2.png", "tiles/blackworks/bwHazard_3.png"]
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }
 repair = { iron = 4 }
@@ -62,7 +62,7 @@ name = "Black Works wall UL"
 tab = "Walls"
 layer = "wall"
 edge = "UL"
-art = "tiles/blackworks/bwWallUL.png"
+art = ["tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png", "tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png", "tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png", "tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -71,7 +71,7 @@ repair = { iron = 6 }
 name = "Black Works wall UR"
 layer = "wall"
 edge = "UR"
-art = "tiles/blackworks/bwWallUR.png"
+art = ["tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png", "tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png", "tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png", "tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -80,7 +80,7 @@ repair = { iron = 6 }
 name = "Black Works wall LL"
 layer = "wall"
 edge = "LL"
-art = "tiles/blackworks/bwWallLL.png"
+art = ["tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png", "tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png", "tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png", "tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -89,7 +89,7 @@ repair = { iron = 6 }
 name = "Black Works wall LR"
 layer = "wall"
 edge = "LR"
-art = "tiles/blackworks/bwWallLR.png"
+art = ["tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png", "tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png", "tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png", "tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -102,7 +102,7 @@ name = "Black Works pipe wall UL"
 tab = "Walls"
 layer = "wall"
 edge = "UL"
-art = "tiles/blackworks/bwPipesUL.png"
+art = ["tiles/blackworks/bwPipes_0.png", "tiles/blackworks/bwPipes_1.png", "tiles/blackworks/bwPipes_2.png", "tiles/blackworks/bwPipes_3.png", "tiles/blackworks/bwPipes_4.png", "tiles/blackworks/bwPipes_5.png", "tiles/blackworks/bwPipes_6.png", "tiles/blackworks/bwPipes_7.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -111,7 +111,7 @@ repair = { iron = 6 }
 name = "Black Works pipe wall UR"
 layer = "wall"
 edge = "UR"
-art = "tiles/blackworks/bwPipesUR.png"
+art = ["tiles/blackworks/bwPipes_2.png", "tiles/blackworks/bwPipes_3.png", "tiles/blackworks/bwPipes_4.png", "tiles/blackworks/bwPipes_5.png", "tiles/blackworks/bwPipes_6.png", "tiles/blackworks/bwPipes_7.png", "tiles/blackworks/bwPipes_0.png", "tiles/blackworks/bwPipes_1.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -120,7 +120,7 @@ repair = { iron = 6 }
 name = "Black Works pipe wall LL"
 layer = "wall"
 edge = "LL"
-art = "tiles/blackworks/bwPipesLL.png"
+art = ["tiles/blackworks/bwPipes_6.png", "tiles/blackworks/bwPipes_7.png", "tiles/blackworks/bwPipes_0.png", "tiles/blackworks/bwPipes_1.png", "tiles/blackworks/bwPipes_2.png", "tiles/blackworks/bwPipes_3.png", "tiles/blackworks/bwPipes_4.png", "tiles/blackworks/bwPipes_5.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -129,7 +129,7 @@ repair = { iron = 6 }
 name = "Black Works pipe wall LR"
 layer = "wall"
 edge = "LR"
-art = "tiles/blackworks/bwPipesLR.png"
+art = ["tiles/blackworks/bwPipes_4.png", "tiles/blackworks/bwPipes_5.png", "tiles/blackworks/bwPipes_6.png", "tiles/blackworks/bwPipes_7.png", "tiles/blackworks/bwPipes_0.png", "tiles/blackworks/bwPipes_1.png", "tiles/blackworks/bwPipes_2.png", "tiles/blackworks/bwPipes_3.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -142,7 +142,7 @@ name = "Black Works door UL"
 tab = "Walls"
 layer = "wall"
 edge = "UL"
-art = "tiles/blackworks/bwDoorUL.png"
+art = ["tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png", "tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png", "tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png", "tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true
 thermal = { wall = 0.8 }
@@ -152,7 +152,7 @@ repair = { iron = 8 }
 name = "Black Works door UR"
 layer = "wall"
 edge = "UR"
-art = "tiles/blackworks/bwDoorUR.png"
+art = ["tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png", "tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png", "tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png", "tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true
 thermal = { wall = 0.8 }
@@ -162,7 +162,7 @@ repair = { iron = 8 }
 name = "Black Works door LL"
 layer = "wall"
 edge = "LL"
-art = "tiles/blackworks/bwDoorLL.png"
+art = ["tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png", "tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png", "tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png", "tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true
 thermal = { wall = 0.8 }
@@ -172,7 +172,7 @@ repair = { iron = 8 }
 name = "Black Works door LR"
 layer = "wall"
 edge = "LR"
-art = "tiles/blackworks/bwDoorLR.png"
+art = ["tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png", "tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png", "tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png", "tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true
 thermal = { wall = 0.8 }

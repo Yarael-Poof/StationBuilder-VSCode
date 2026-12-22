@@ -24,6 +24,9 @@ public:
 	sf::Vector2f isoToCart(sf::Vector2f _cart);
 	sf::Vector2f cartToIso(sf::Vector2f _iso);
 	int getLayerListSize();
+	//every deck drawn turned (isometricLevel::turnTo). true if any of them turned
+	bool turnTo(int _heading);
+	int getHeading() { return isoLayerList.empty() ? 0 : isoLayerList.front().getHeading(); }
 	int getCurrentLevel();//returns an integer showing where the current level is in in the station stack
 	void setCurrentLevel(int _levelNumber);
 	void incCurrentLevel();

@@ -1,4 +1,5 @@
 #include "tileCatalogue.h"
+#include "turning.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -111,6 +112,79 @@ namespace footprint
 	sf::Vector2i turnedSize(const tileTypeInfo& _type, int _turns)
 	{
 		return (_turns & 1) ? sf::Vector2i(_type.footprint.y, _type.footprint.x) : _type.footprint;
+	}
+
+	bool slanted(const tileTypeInfo& _type)
+	{
+		return _type.diagonalArt.size() != 4 && !_type.solid && (_type.layer == tileLayer::floor || _type.layer == tileLayer::background);
+	}
+
+	namespace
+	{
+		//the same wall on the side it comes to after some quarter turns: the item whose key ends in that side instead
+		const tileTypeInfo* wallRound(const tileTypeInfo& _type, int _quarters)
+		{
+			static const char* const names[4] = { "UL", "UR", "LL", "LR" };
+			const size_t n = _type.key.size();
+			if (_type.layer != tileLayer::wall || _type.wallEdge < 0 || n < 2 || _type.key.compare(n - 2, 2, names[_type.wallEdge]) != 0)
+				return nullptr;
+			const tileTypeInfo* other = findTileType(_type.key.substr(0, n - 2) + names[turnSide(_type.wallEdge, _quarters)]);
+			return other && other->layer == tileLayer::wall ? other : nullptr;
+		}
+	}
+
+	std::string pictureFile(const tileTypeInfo& _type, int _eighths)
+	{
+		const int e = turning::wrap(_eighths), quarter = e / 2;
+		if (e & 1)
+		{
+			if (_type.diagonalArt.size() == 4)
+				return _type.diagonalArt[size_t(quarter)];
+			if (slanted(_type))
+				return "";
+		}
+		if (quarter == 0)
+			return _type.art;
+		if (quarter <= int(_type.turnArt.size()) && !_type.turnArt[size_t(quarter) - 1].empty())
+			return _type.turnArt[size_t(quarter) - 1];
+		if (const tileTypeInfo* other = wallRound(_type, quarter))
+			return other->art;
+		return _type.art;
+	}
+
+	std::string pictureKey(const tileTypeInfo& _type, int _eighths)
+	{
+		const int e = turning::wrap(_eighths), quarter = e / 2;
+		if (e & 1)
+		{
+			if (_type.diagonalArt.size() == 4)
+			{
+				//(the first with the same file: pieces that look the same turned share their pictures)
+				int first = 0;
+				while (_type.diagonalArt[size_t(first)] != _type.diagonalArt[size_t(quarter)])
+					first++;
+				return _type.key + "@" + std::to_string(first) + "d";
+			}
+			if (slanted(_type))
+				return _type.key + "@0d";
+		}
+		if (quarter == 0)
+			return _type.key;
+		if (quarter <= int(_type.turnArt.size()) && !_type.turnArt[size_t(quarter) - 1].empty())
+		{
+			if (_type.diagonalArt.size() == 4)
+			{
+				if (_type.turnArt[size_t(quarter) - 1] == _type.art)
+					return _type.key;
+				for (int q = 1; q < quarter; q++)
+					if (_type.turnArt[size_t(q) - 1] == _type.turnArt[size_t(quarter) - 1])
+						return _type.key + "@" + std::to_string(q);
+			}
+			return _type.key + "@" + std::to_string(quarter);
+		}
+		if (const tileTypeInfo* other = wallRound(_type, quarter))
+			return other->key;
+		return _type.key;
 	}
 
 	sf::Vector2i turnCell(sf::Vector2i _cell, sf::Vector2i _size, int _turns)

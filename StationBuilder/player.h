@@ -122,8 +122,8 @@ namespace walking
 	//where a new player starts on a deck: the walkable tile nearest a container (to fill the inventory from), else the one
 	//nearest the middle of the deck's floors. (0, 0) if nowhere is walkable
 	sf::Vector2i startTile(const isometricLevel& _level);
-	//a way on the screen (x right, y down) as a way on the grid; its length kept
-	sf::Vector2f screenToGrid(sf::Vector2f _screen);
+	//a way on the screen (x right, y down) as a way on the grid of a deck drawn at that heading (turning.h); its length kept
+	sf::Vector2f screenToGrid(sf::Vector2f _screen, int _heading = 0);
 }
 
 class player

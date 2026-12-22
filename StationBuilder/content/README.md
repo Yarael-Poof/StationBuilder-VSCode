@@ -67,7 +67,7 @@ The key is the item's name in save files. It must start with a letter, then lett
 | `layer` | Which slot of a tile it takes: `"fixture"` (any number per tile, needs a floor or wall), `"floor"` (one per tile), `"wall"` (one per edge), `"background"` (the blank tile) | `"fixture"` |
 | `mount` | `"outside"`: it goes on a bare tile (no floor) beside the hull, or on the roof of the deck below (see Outside) | `"inside"` |
 | `edge` | Walls only: the tile edge it stands on, `"UL"`, `"UR"`, `"LL"` or `"LR"` | required for walls |
-| `art` | Image file, a path from the game folder (where `tiles/` is), e.g. `"tiles/heater.png"`. 64 x 64 pixels for one tile; the floor diamond's centre is at (32, 46.5). A machine can give a list of 4, one per quarter turn (see Machines) | required |
+| `art` | Image file, a path from the game folder (where `tiles/` is), e.g. `"tiles/heater.png"`. 64 x 64 pixels for one tile; the floor diamond's centre is at (32, 46.5). A machine can give a list of 4, one per quarter turn (see Machines), and anything a list of 8, one per eighth of a turn, for ships that turn (see Eight headings) | required |
 | `blocked` | The red message when it can't be placed | "cannot place *name* here" |
 | `shape` | `true` for line pieces: placed as Auto, straight, corner or T (Shift+R), turned with R | `false` |
 | `draw_arms` | How the art shows its links: `"cross"` (the art is a four-way cross, cut down to the arms that actually link), `"cross_upright"` (the same, keeping an upright like a riser's), or another item's key (the art is drawn over that item's arms, e.g. a pump over `"pipe"` stubs) | as drawn |
@@ -232,6 +232,20 @@ An item with `ports`, a `footprint` bigger than one tile, or `rotates = true` is
 - `art` can instead be a list of 4 pictures, unturned and then 1, 2 and 3 quarter turns clockwise, if it should look
   different each way (the pump's arrow).
 
+**Eight headings.** A ship under way is drawn turned to the nearest eighth of a turn, with everything on it. `art` can be a
+list of 8 pictures for that, on any item: unturned, then each eighth of a turn clockwise on the screen.
+
+- With `r` quarter turns of its own, on a ship at heading `h` (in eighths), an item shows picture `(2r + h) % 8`. The first,
+  third, fifth and seventh pictures are the list of 4.
+- Each wall item's list starts at its own side: `wallUR`'s first picture is `wallUL`'s third.
+- The odd pictures lie on upright rectangles, 45.25 px across and 22.63 px down a tile (a deck is still 40 px). The middle of
+  the footprint is on the picture's middle column, 17.5 px above its bottom for one tile, and `ceil((d - 1) x 11.31)` px more
+  for a footprint `d` tiles deep down the screen.
+- Four-way art (`draw_arms`) goes up, right, down and left in its odd pictures.
+- Pieces that look the same turned repeat their files.
+- Without a list of 8: a flat floor is slanted by the game, a wall uses the pictures of the walls round the corner, and
+  anything else keeps its nearest picture.
+
 **Ports.** These are its connections, one table each:
 
 ```toml
@@ -285,8 +299,8 @@ See `machines.toml` for a large tank, a large generator and a plate heat exchang
   tube on the floor across it. The loader insists on the ports it needs: a power port to use or give power, liquid
   ports for liquid, item ports for storage.
 - **Exterior view:** outside items show there (O).
-- **Roofs:** seen from outside, floors are covered by the items `roof`, `roofEdgeLL` and `roofEdgeLR` (structure.toml).
-  They are never placed. Paint over `tiles/roof.png` and the edges, or point their `art` somewhere else, to change the look.
+- **Roofs:** seen from outside, floors are covered by the items `roof` and `roofEdgeUL`, `UR`, `LL` and `LR` (structure.toml; UL and UR show on turned ships).
+  They are never placed. Paint over their pictures, or point their `art` somewhere else, to change the look.
 
 See `outside.toml`:
 

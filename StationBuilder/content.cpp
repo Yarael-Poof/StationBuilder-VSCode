@@ -712,7 +712,7 @@ namespace
 		else if (r.has("edge"))
 			r.fieldError("edge", "only walls have an edge");
 
-		//art: one picture, or one for each quarter turn (unturned first)
+		//art: one picture, one for each quarter turn, or one for each eighth (unturned first)
 		if (r.has("art") && _table.get("art")->is_array())
 		{
 			const std::vector<std::string> pictures = r.textList("art", true);
@@ -721,8 +721,14 @@ namespace
 				_type.art = pictures[0];
 				_type.turnArt.assign(pictures.begin() + 1, pictures.end());
 			}
+			else if (pictures.size() == 8)
+			{
+				_type.art = pictures[0];
+				_type.turnArt = { pictures[2], pictures[4], pictures[6] };
+				_type.diagonalArt = { pictures[1], pictures[3], pictures[5], pictures[7] };
+			}
 			else
-				r.fieldError("art", "give one picture, or a list of 4: unturned, then turned 1, 2 and 3 quarter turns clockwise");
+				r.fieldError("art", "give one picture, a list of 4 (unturned, then turned 1, 2 and 3 quarter turns clockwise), or a list of 8 (each eighth of a turn)");
 		}
 		else
 			_type.art = r.text("art", "", true);

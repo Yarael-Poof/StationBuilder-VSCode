@@ -685,7 +685,33 @@ void contentEditor::drawItemForm(float _s)
 			}
 			ImGui::EndCombo();
 		}
-		if (footprint::isMachine(t))
+		//a picture for each eighth of a turn, for ships that turn (turning.h)
+		label("");
+		bool eight = t.turnArt.size() == 3 && t.diagonalArt.size() == 4;
+		if (ImGui::Checkbox("a picture for each of the eight headings", &eight))
+		{
+			if (eight)
+			{
+				if (t.turnArt.size() != 3)
+					t.turnArt.assign(3, t.art);
+				t.diagonalArt = { t.art, t.turnArt[0], t.turnArt[1], t.turnArt[2] };
+			}
+			else
+			{
+				t.diagonalArt.clear();
+				if (!footprint::isMachine(t))
+					t.turnArt.clear();
+			}
+		}
+		for (int e = 1; eight && e < 8; e++)
+		{
+			char name[32], id[16];
+			snprintf(name, sizeof(name), "  %d degrees", e * 45);
+			snprintf(id, sizeof(id), "##eighth%d", e);
+			label(name);
+			editText(id, e & 1 ? t.diagonalArt[size_t(e / 2)] : t.turnArt[size_t(e / 2 - 1)], wide);
+		}
+		if (footprint::isMachine(t) && !eight)
 		{
 			label("");
 			bool ownArt = t.turnArt.size() == 3;
@@ -1137,7 +1163,10 @@ void contentEditor::drawLighting(float _s)
 	}
 	std::vector<std::string> files = { t.art };
 	for (const std::string& turned : t.turnArt)
-		if (!turned.empty())
+		if (!turned.empty() && std::find(files.begin(), files.end(), turned) == files.end())
+			files.push_back(turned);
+	for (const std::string& turned : t.diagonalArt)
+		if (!turned.empty() && std::find(files.begin(), files.end(), turned) == files.end())
 			files.push_back(turned);
 	ImGui::BeginGroup();
 	for (size_t i = 0; i < files.size(); i++)

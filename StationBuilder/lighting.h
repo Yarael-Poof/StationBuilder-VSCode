@@ -135,6 +135,7 @@ namespace lighting
 		sunlight* sun = nullptr;
 		double gameSeconds = 0.0;
 		bool outside = false;         //the exterior view in space is shown (outsideAmbient)
+		bool overBackdrop = false;    //what is in the window already (the stars) shows where no deck is drawn; else black
 
 		//shaders and render textures work here
 		bool available();
@@ -185,6 +186,7 @@ namespace lighting
 		{
 			std::uint64_t revision = 0;
 			std::uint64_t generation = 0;
+			int heading = 0;            //its deck's (turning.h)
 			std::vector<int> rooms;
 			int roomCount = 0;
 			std::vector<lightThing> lights;

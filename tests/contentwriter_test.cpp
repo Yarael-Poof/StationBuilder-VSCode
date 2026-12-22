@@ -98,7 +98,15 @@ int main()
             "a cable: shape = true, no settings list");
         const std::string pump = contentWriter::itemText(*findTileType("pump"));
         check(pump.find("art = [") != std::string::npos && pump.find("fluid.pump = {") != std::string::npos && pump.find("pushes") == std::string::npos,
-            "the pump: four pictures, ports rather than pushes");
+            "the pump: a list of pictures, ports rather than pushes");
+        // a list of 8: entries 0, 2, 4 and 6 are the quarter turns, the rest between them
+        tileTypeInfo eight, again;
+        const std::string list = "art = [\"0\", \"1\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\"]";
+        check(errorsIn(content::readItemText("[item.x]\nname = \"X\"\n" + list + "\n", "x", "w", eight)) == 0 && eight.art == "0" &&
+            eight.turnArt == std::vector<std::string>{ "2", "4", "6" } && eight.diagonalArt == std::vector<std::string>{ "1", "3", "5", "7" }, "eight pictures read");
+        const std::string written = contentWriter::itemText(eight);
+        check(written.find(list) != std::string::npos && errorsIn(content::readItemText(written, "x", "w", again)) == 0 &&
+            again.turnArt == eight.turnArt && again.diagonalArt == eight.diagonalArt, "and written back the same:\n" + written);
     }
 
     // ---- problems are found without touching the catalogue ----

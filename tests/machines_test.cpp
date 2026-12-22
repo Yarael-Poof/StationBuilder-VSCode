@@ -275,7 +275,7 @@ int main()
         check(said("[item.oddPump]", "a pump needs one liquid port with flow = \"in\""), "a pump without an in and an out port");
         check(said("[item.cablePort]", "connect by their shape, not ports"), "a cable with ports");
         check(said("[item.badSize]", "footprint: must be [w, h]"), "a footprint of 0 tiles");
-        check(said("[item.badArt]", "art: give one picture, or a list of 4"), "art: a list of 2");
+        check(said("[item.badArt]", "art: give one picture, a list of 4"), "art: a list of 2");
         check(said("[aliases]", "\"nothingAtAll\" isn't an item") && said("[aliases]", "cable: is an item of its own"), "aliases to nothing, or of a real item");
         check(!findTileType("inward") && !findTileType("unpowered") && !findTileType("oddPump"), "the items with errors are left out");
     }
@@ -285,6 +285,11 @@ int main()
 
     // ---- the picture: drawn from the front tile, mirrored when turned a quarter ----
     {
+        // (the game's own has a picture for each turn: here it has only the one)
+        tileTypeInfo* generator = const_cast<tileTypeInfo*>(findTileType("largeGenerator"));
+        const tileTypeInfo own = *generator;
+        generator->turnArt.clear();
+        generator->diagonalArt.clear();
         textureManager arts;
         const fs::path before = fs::current_path();
         fs::current_path(game);
@@ -301,6 +306,7 @@ int main()
         check(plain && plain->getScale().x == 1.f && plain->getPosition() == frontRoot + sf::Vector2f(32.f - 64.f, 64.f - float(size.y)),
             "unturned: its art's lower corner on its front tile's (art " + std::to_string(size.x) + " x " + std::to_string(size.y) + ")");
         check(turned && turned->getScale().x == -1.f && turned->getOrigin().x == float(size.x), "a quarter turn of a 2 x 1: the art mirrored");
+        *generator = own;
         l->addObjectToTile(sf::Vector2f(5, 2), "pump", "r=2");
         check(find(st, 5, 2, "pump")->getTexture() == arts.getTexture("pump@2"), "the pump turned twice shows its own picture for that turn");
     }

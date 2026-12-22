@@ -99,6 +99,28 @@ public:
 	sf::Vector2f gridAtWorld(sf::Vector2f _world) const;
 	//true if 1-based tile coords are inside this level
 	bool isInLevel(sf::Vector2i _tileCoords) const;
+	//draws the deck turned (turning.h), with the ship it belongs to: from then on tileCentreWorld and tileAtWorld are the
+	//turned deck's, and every sprite is in its place there, with its picture for that heading. nothing but the drawing
+	//changes. true if it turned (its line pieces need lineArt::update again then)
+	bool turnTo(int _heading);
+	int getHeading() const { return heading; }
+	//the corners of some tiles on the screen, from _first to _last, clockwise from the highest (the upper left one on an
+	//odd heading)
+	void outline(sf::Vector2i _first, sf::Vector2i _last, sf::Vector2f _corners[4]) const;
+	//what a tile draws, in its order (_visit(tileObject*)). a big machine comes with the last of its tiles
+	//to be drawn, whichever one it stands on
+	template <typename F>
+	void eachOnTile(sf::Vector2i _tile, F&& _visit) const
+	{
+		const tile& t = levelTiles[size_t(coords2TileIndex(_tile.x, _tile.y))];
+		t.forEachObjectTurned(heading, [&](tileObject* _object) {
+			if (!isBig(*_object))
+				_visit(_object);
+			else if (lastTileOf(_object->machine()) == _tile)
+				_visit(&_object->machine());
+		});
+	}
+	void drawTile(sf::RenderWindow& _window, sf::Vector2i _tile, const sf::RenderStates& _states, bool _builtOnly) const;
 	void clearAll();
 	bool addEdgeWall(char _direction);//only for square levels return 0 if called on nonsquare level
 	void draw(sf::RenderWindow&  _window, const deckFigure* _figure = nullptr);//add all the level's tiles to the window (and the player among them)
@@ -170,6 +192,11 @@ public:
 	bool mountedOutside(const std::vector<sf::Vector2i>& _tiles) const;
 
 protected:
+	//its picture, in its place on the tile
+	void fit(tileObject& _object, sf::Vector2i _tile) const;
+	static bool isBig(const tileObject& _object);
+	sf::Vector2i lastTileOf(const tileObject& _machine) const;
+	int heading = 0;
 	std::uint64_t revision = newRevision();
 	mutable std::vector<int> builtList;          //builtTiles, as at builtListRevision
 	mutable std::uint64_t builtListRevision = 0;

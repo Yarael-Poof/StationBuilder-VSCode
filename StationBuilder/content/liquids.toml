@@ -4,7 +4,7 @@
 [item.pipe]
 name = "Pipe"
 tab = "Pipes"
-art = "tiles/pipe.png"
+art = ["tiles/blackworks/pipe_0.png", "tiles/blackworks/pipe_1.png", "tiles/blackworks/pipe_0.png", "tiles/blackworks/pipe_1.png", "tiles/blackworks/pipe_0.png", "tiles/blackworks/pipe_1.png", "tiles/blackworks/pipe_0.png", "tiles/blackworks/pipe_1.png"]
 draw_arms = "cross"
 shape = true
 under_floor = true
@@ -17,7 +17,7 @@ fluid.pipe = { conductance = 0.5, litres = 10 }   # (L/s)/kPa for one tile; litr
 [item.pump]
 name = "Pump"
 tab = "Pipes"
-art = ["tiles/pumpUL.png", "tiles/pumpUR.png", "tiles/pumpLR.png", "tiles/pumpLL.png"]
+art = ["tiles/blackworks/pump_0.png", "tiles/blackworks/pump_1.png", "tiles/blackworks/pump_2.png", "tiles/blackworks/pump_3.png", "tiles/blackworks/pump_4.png", "tiles/blackworks/pump_5.png", "tiles/blackworks/pump_6.png", "tiles/blackworks/pump_7.png"]
 draw_arms = "pipe"
 blocked = "cannot place a pump here, it needs a floor or wall"
 electrical.load = { watts = 250 }
@@ -42,21 +42,21 @@ pumpLL = "pump{r=3}"
 [item.tank]
 name = "Tank"
 tab = "Tanks"
-art = "tiles/tank.png"
+art = ["tiles/blackworks/tank_0.png", "tiles/blackworks/tank_1.png", "tiles/blackworks/tank_2.png", "tiles/blackworks/tank_3.png", "tiles/blackworks/tank_4.png", "tiles/blackworks/tank_5.png", "tiles/blackworks/tank_6.png", "tiles/blackworks/tank_7.png"]
 blocked = "cannot place a tank here, it needs a floor or wall"
 fluid.tank = { litres = 2500, conductance = 5, liquid = "water" }   # placed full of it
 
 [item.coolantTank]
 name = "Coolant tank"
 tab = "Tanks"
-art = "tiles/coolantTank.png"   # the tank with a pink level window
+art = ["tiles/blackworks/coolantTank_0.png", "tiles/blackworks/coolantTank_1.png", "tiles/blackworks/coolantTank_2.png", "tiles/blackworks/coolantTank_3.png", "tiles/blackworks/coolantTank_4.png", "tiles/blackworks/coolantTank_5.png", "tiles/blackworks/coolantTank_6.png", "tiles/blackworks/coolantTank_7.png"]
 blocked = "cannot place a tank here, it needs a floor or wall"
 fluid.tank = { litres = 2500, conductance = 5, liquid = "coolant" }
 
 [item.exchanger]
 name = "Heat exchanger"
 tab = "Cooling"
-art = "tiles/exchanger.png"
+art = ["tiles/blackworks/exchanger_0.png", "tiles/blackworks/exchanger_1.png", "tiles/blackworks/exchanger_2.png", "tiles/blackworks/exchanger_3.png", "tiles/blackworks/exchanger_4.png", "tiles/blackworks/exchanger_5.png", "tiles/blackworks/exchanger_6.png", "tiles/blackworks/exchanger_7.png"]
 draw_arms = "pipe"
 blocked = "cannot place a heat exchanger here, it needs a floor or wall"
 fluid.exchanger = { watts_per_kelvin = 300, conductance = 0.5, litres = 20 }

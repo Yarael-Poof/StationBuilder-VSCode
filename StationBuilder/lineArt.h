@@ -14,11 +14,12 @@ struct tileTypeInfo;
 namespace lineArt
 {
 	//makes "key#0" .. "key#15" from the four-way art in _file: each keeps the middle and only the arms in its mask
-	//(bit 0 UL, 1 UR, 2 LL, 3 LR). _keepConduit also keeps a riser's upright conduit
-	void makeVariants(textureManager& _textures, const std::string& _key, const std::string& _file, bool _keepConduit);
+	//(bit 0 UL, 1 UR, 2 LL, 3 LR). _keepConduit also keeps a riser's upright conduit. _diagonal: art for a deck turned an
+	//eighth, whose arms go up, right, left and down (bits 0 to 3)
+	void makeVariants(textureManager& _textures, const std::string& _key, const std::string& _file, bool _keepConduit, bool _diagonal = false);
 	//makes "key#0" .. "key#15" for a device that joins pipes: the device art in _file drawn over the pipe arms in
 	//the mask (cut from the pipe art in _pipeFile)
-	void makeDeviceVariants(textureManager& _textures, const std::string& _key, const std::string& _file, const std::string& _pipeFile);
+	void makeDeviceVariants(textureManager& _textures, const std::string& _key, const std::string& _file, const std::string& _pipeFile, bool _diagonal = false);
 	//the sides an item connects on as it comes from the menu (a cable on Auto: all four, a pump: front and back,
 	//an exchanger: all four). 0 for items that carry neither power nor liquid
 	int ownSides(const tileTypeInfo& _type);

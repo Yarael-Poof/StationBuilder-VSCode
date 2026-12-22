@@ -1,6 +1,7 @@
 #include "roofs.h"
 #include "station.h"
 #include "tileCatalogue.h"
+#include "turning.h"
 #include <algorithm>
 
 const tileObject* wallOnSide(const isometricLevel& _level, sf::Vector2i _tile, int _side)
@@ -22,8 +23,9 @@ bool roofing::over(int _deck, sf::Vector2i _tile) const
 
 void roofing::update(station& _station, textureManager& _textures, bool _onTerrain)
 {
-	if (revision == _station.getRevision() && generation == catalogueGeneration() && terrain == _onTerrain)
+	if (revision == _station.getRevision() && generation == catalogueGeneration() && terrain == _onTerrain && heading == _station.getHeading())
 		return;
+	heading = _station.getHeading();
 	revision = _station.getRevision();
 	generation = catalogueGeneration();
 	terrain = _onTerrain;
@@ -31,7 +33,8 @@ void roofing::update(station& _station, textureManager& _textures, bool _onTerra
 	decks.resize(size_t(count));
 	covered.assign(size_t(count), {});
 	widths.assign(size_t(count), 0);
-	const bool plateArt = findTileType("roof") != nullptr, edgeArt = findTileType("roofEdgeLL") && findTileType("roofEdgeLR");
+	const bool plateArt = findTileType("roof") != nullptr;
+	static const char* const edgeKeys[4] = { "roofEdgeUL", "roofEdgeUR", "roofEdgeLL", "roofEdgeLR" };
 	for (int k = 0; k < count; k++)
 	{
 		if (!decks[size_t(k)])
@@ -131,14 +134,16 @@ void roofing::update(station& _station, textureManager& _textures, bool _onTerra
 			});
 			if (plateArt && !(above && above->hasFloor(at)))
 				roof.anyPlates = put(roof.plates, at, "roof", wear) || roof.anyPlates;
-			for (const int side : { 2, 3 })
+			for (int side = 0; side < 4; side++)
 			{
-				if (!edgeArt || level.hasFloor(at + footprint::step(side)))
+				if (!turning::inFront(side, heading) || !findTileType(edgeKeys[side]) || level.hasFloor(at + footprint::step(side)))
 					continue;
 				const tileObject* wall = wallOnSide(level, at, side);
-				roof.anyEdges = put(roof.edges, at, side == 2 ? "roofEdgeLL" : "roofEdgeLR", wall ? wall->damage() : wear) || roof.anyEdges;
+				roof.anyEdges = put(roof.edges, at, edgeKeys[side], wall ? wall->damage() : wear) || roof.anyEdges;
 			}
 		}
+		roof.plates.turnTo(heading);
+		roof.edges.turnTo(heading);
 		roof.plates.markChanged();
 		roof.edges.markChanged();
 	}

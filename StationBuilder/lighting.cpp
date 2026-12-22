@@ -7,6 +7,7 @@
 #include "uiTheme.h"
 #include "damageLook.h"
 #include "terrainView.h"
+#include "turning.h"
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
@@ -101,16 +102,11 @@ namespace
 		return (p.parent_path() / (p.stem().string() + _suffix + p.extension().string())).generic_string();
 	}
 
-	//the art file a sprite's picture comes from, or "" when its picture is made (line pieces with their arms)
+	//the art file a sprite's picture comes from, at its turn and its deck's heading ("" for a floor slanted by the game). a
+	//line piece's, or a device's drawn over pipe arms, is the one it was cut from
 	std::string artFileOf(const tileObject& _object)
 	{
-		const tileTypeInfo* type = _object.type;
-		if (!type || !type->drawArms.empty())
-			return "";
-		const int t = _object.turns();
-		if (t > 0 && t <= int(type->turnArt.size()) && !type->turnArt[size_t(t) - 1].empty())
-			return type->turnArt[size_t(t) - 1];
-		return type->art;
+		return _object.type ? footprint::pictureFile(*_object.type, turning::picture(_object.turns(), _object.heading)) : "";
 	}
 
 	//---- shaders (SFML: GLSL with the fixed-function vertex stage) ----
@@ -229,6 +225,7 @@ uniform sampler2D light;
 uniform sampler2D glow;
 uniform sampler2D levels;
 uniform vec3 ambient;
+uniform float solid;
 void main()
 {
     vec2 uv = gl_TexCoord[0].xy;
@@ -237,7 +234,7 @@ void main()
     vec4 e = texture2D(glow, uv);
     float row = floor(e.a * 255.0 + 0.5);
     vec3 g = row > 0.5 ? e.rgb * texture2D(levels, vec2((row + 0.5) / 256.0, 0.5)).rgb * 2.0 : vec3(0.0);
-    gl_FragColor = vec4(a.rgb * (ambient + l) + g, 1.0);
+    gl_FragColor = vec4(a.rgb * (ambient + l) + g, max(a.a, solid));
 })";
 	//the glow alone at its levels, for the blur (not the tool highlights)
 	const char* glowSourceShader = R"(
@@ -405,11 +402,30 @@ namespace lighting
 		std::vector<float> heights;
 		readOutline(art, normalImage, heights);
 		const std::string artFile = artFileOf(_object);
+		//(slanted by the game: flat, though its outline isn't a diamond. so are the pipe arms under a device with maps)
+		const sf::Color flat = normalColour(0.f, 0.8660f, 0.5f, 255);
+		if (artFile.empty())
+		{
+			std::fill(heights.begin(), heights.end(), 0.f);
+			for (unsigned y = 0; y < size.y; y++)
+				for (unsigned x = 0; x < size.x; x++)
+					normalImage.setPixel(x, y, flat);
+		}
 		sf::Image handMade;
 		if (!artFile.empty() && std::filesystem::exists(normalMapFile(artFile)) && handMade.loadFromFile(normalMapFile(artFile)))
 		{
 			if (handMade.getSize() == size)
+			{
 				normalImage = handMade;
+				if (_object.type && !_object.type->drawArms.empty())
+					for (unsigned y = 0; y < size.y; y++)
+						for (unsigned x = 0; x < size.x; x++)
+							if (handMade.getPixel(x, y).a < 128)
+							{
+								normalImage.setPixel(x, y, flat);
+								heights[size_t(y) * size.x + x] = 0.f;
+							}
+			}
 			else
 				std::cout << "[LIGHTING] " << normalMapFile(artFile) << " isn't the size of its art: left out" << std::endl;
 		}
@@ -467,9 +483,9 @@ namespace lighting
 	int renderer::roomOf(isometricLevel& _level, const deckScan& _scan, const tileObject& _object, sf::Vector2i _tile) const
 	{
 		sf::Vector2i at = _tile;
-		if (_object.layer == tileLayer::wall && (_object.wallEdge == 2 || _object.wallEdge == 3))
+		if (_object.layer == tileLayer::wall && turning::showsOutside(_object.wallEdge, _level.getHeading()))
 		{
-			const sf::Vector2i beyond = _object.wallEdge == 2 ? sf::Vector2i(_tile.x, _tile.y + 1) : sf::Vector2i(_tile.x + 1, _tile.y);
+			const sf::Vector2i beyond = _tile + footprint::step(_object.wallEdge);
 			if (_level.isInLevel(beyond) && _level.inArea(beyond))
 				at = beyond;
 		}
@@ -479,12 +495,16 @@ namespace lighting
 	renderer::deckScan& renderer::scanOf(isometricLevel& _level, bool _joinFloors)
 	{
 		deckScan& s = scans[&_level];
-		if (s.revision == _level.getRevision() && s.generation == catalogueGeneration() && !s.rooms.empty() && s.joinsFloors == _joinFloors)
+		if (s.revision == _level.getRevision() && s.generation == catalogueGeneration() && !s.rooms.empty() && s.joinsFloors == _joinFloors && s.heading == _level.getHeading())
 			return s;
+		//(turned: its steam and smoke in the air would hang where its vents were)
+		if (!s.rooms.empty() && s.heading != _level.getHeading())
+			particles.erase(std::remove_if(particles.begin(), particles.end(), [&](const particle& _p) { return _p.level == &_level; }), particles.end());
 		s = deckScan();
 		s.revision = _level.getRevision();
 		s.generation = catalogueGeneration();
 		s.joinsFloors = _joinFloors;
+		s.heading = _level.getHeading();
 		const int w = int(_level.getSizeW()), h = int(_level.getSizeH());
 		//each tile's walls (bits 0-3, by edge) and its floor (bit 4), read from the tiles with something built on them (a
 		//bare tile has neither): the flood below looks them up for every tile it passes
@@ -603,7 +623,8 @@ namespace lighting
 		{
 			const emitProperties& e = v.object->type->emits;
 			sf::Vector2f at = e.at;
-			if (at.x < 0.f || at.y < 0.f)
+			//(a place in its art is one in its own picture: turned with the ship, its top does)
+			if (at.x < 0.f || at.y < 0.f || s.heading != 0)
 			{
 				const sf::Vector2u size = v.object->getTexture() ? v.object->getTexture()->getSize() : sf::Vector2u(64, 64);
 				at = sf::Vector2f(size.x * 0.5f, 0.f);
@@ -795,8 +816,11 @@ namespace lighting
 				bottom = std::min(bottom, sb);
 			}
 			std::vector<int> groundDone(_decks.size(), 0);
-			for (int gy = top; gy <= bottom; gy++)
+			//(decks drawn together are all turned the same way; one with terrain never is, so there a row is one of the grid's)
+			const turning::order order{ _decks.front().level->getHeading(), left, top, right, bottom };
+			for (int row = 0; left <= right && top <= bottom && row < order.rows(); row++)
 			{
+				const int gy = top + row;
 				for (size_t k = 0; k < _decks.size(); k++)
 					groundDone[k] = left - 1 - _decks[k].offset.x;
 				auto groundUpTo = [&](int _gx) {
@@ -813,19 +837,20 @@ namespace lighting
 						groundDone[k] = x1;
 					}
 				};
-				for (int gx = left; gx <= right; gx++)
+				for (int column = 0; column < order.columns(); column++)
 					for (size_t k = 0; k < _decks.size(); k++)
 					{
 						const deck& d = _decks[k];
 						isometricLevel& level = *d.level;
-						const int x = gx - d.offset.x, y = gy - d.offset.y;
+						const sf::Vector2i onGrid = order.at(row, column);
+						const int gx = onGrid.x, x = onGrid.x - d.offset.x, y = onGrid.y - d.offset.y;
 						if (!level.isInLevel(sf::Vector2i(x, y)) || !level.inArea(sf::Vector2i(x, y)))
 							continue;
 						tile& t = level.levelTiles[size_t(level.coords2TileIndex(x, y))];
 						//(a bare tile of a deck drawn built-only has nothing to draw, but whoever stands there still is: the
 						//player out on open ground)
 						if (!d.builtOnly || t.hasAnything())
-						t.forEachObject([&](tileObject* _o) {
+						level.eachOnTile(sf::Vector2i(x, y), [&](tileObject* _o) {
 							//(what runs under the floor is hidden by it)
 							if (!_o->getTexture() || _o->isPart() || (d.builtOnly && _o->layer == tileLayer::background) || subfloor::under(*_o))
 								return;
@@ -847,8 +872,10 @@ namespace lighting
 								if (!level.isInLevel(o) || !level.inArea(o))
 									continue;
 								const tile& under = level.levelTiles[size_t(level.coords2TileIndex(o.x, o.y))];
-								for (int edge : { 2, 3 })
-									if (tileObject* wall = const_cast<tileObject*>(under.wallAt(edge)); wall && wall->getTexture() &&
+								for (int i = 0; i < 4; i++)
+									if (const int edge = turning::sidesInOrder(level.getHeading())[i]; !turning::inFront(edge, level.getHeading()))
+										continue;
+									else if (tileObject* wall = const_cast<tileObject*>(under.wallAt(edge)); wall && wall->getTexture() &&
 										d.moved.transformRect(wall->getGlobalBounds()).intersects(_within))
 										_visit(k, *wall, o);
 							}
@@ -983,6 +1010,7 @@ namespace lighting
 		{
 			key.push_back(float(reinterpret_cast<std::uintptr_t>(d.level) & 0xffffff));
 			key.push_back(float(d.level->getRevision() & 0xffffff));
+			key.push_back(float(d.level->getHeading()));
 			key.push_back(d.ground ? float(d.ground->revision() & 0xffffff) : -1.f);
 			const float* m = d.moved.getMatrix();
 			key.insert(key.end(), m, m + 16);
@@ -1027,7 +1055,7 @@ namespace lighting
 					onScreenLights.push_back({ k, &l });
 				}
 		colours.setView(view);
-		colours.clear(sf::Color::Black);
+		colours.clear(sf::Color::Transparent);   //(so its colours come out times their alpha)
 		eachThing([&](size_t _k, tileObject& _o, sf::Vector2i) {
 			colours.draw(_o, damageLook::statesFor(_o, sf::RenderStates(_decks[_k].moved)));
 		}, [&](size_t _k, const figure& _f) {
@@ -1382,6 +1410,7 @@ namespace lighting
 			composite.setUniform("light", lightMap.getTexture());
 			composite.setUniform("glow", glows.getTexture());
 			composite.setUniform("levels", levels);
+			composite.setUniform("solid", overBackdrop ? 0.f : 1.f);
 			composite.setUniform("ambient", sf::Glsl::Vec3(a, a, std::min(1.f, a * 1.06f)));
 			scene.draw(sf::Sprite(colours.getTexture()), sf::RenderStates(sf::BlendNone, sf::Transform::Identity, nullptr, &composite));
 		}
@@ -1520,7 +1549,7 @@ namespace lighting
 		//---- onto the window: one window pixel per picture pixel. (not the window's default view: SFML keeps that at the
 		//size the window was made, so after a resize the lit deck would be stretched away from everything else) ----
 		_window.setView(sf::View(sf::FloatRect(0.f, 0.f, float(size.x), float(size.y))));
-		_window.draw(sf::Sprite(scene.getTexture()));
+		_window.draw(sf::Sprite(scene.getTexture()), sf::RenderStates(sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha)));
 		if (options.glow)
 		{
 			adder.setUniform("texture", sf::Shader::CurrentTexture);

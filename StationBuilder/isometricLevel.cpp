@@ -4,6 +4,7 @@
 #include <iostream>
 #include "tileCatalogue.h"
 #include "terrainView.h"
+#include "turning.h"
 #include <imgui.h>
 #include <cmath>
 
@@ -199,6 +200,8 @@ bool isometricLevel::replaceObjectOnTile(sf::Vector2f _tileCoords, tileObject* _
 		delete newObject;
 		return false;
 	}
+	if (heading != 0)
+		fit(*newObject, sf::Vector2i(int(_tileCoords.x), int(_tileCoords.y)));
 	markChanged();
 	return true;
 }
@@ -245,7 +248,7 @@ bool isometricLevel::addObjectToTile(sf::Vector2f _tileCoords, std::string _text
 					levelTiles[coords2TileIndex(origin.x + x, origin.y + y)].placeObject(tileObject::makePart(newObject, sf::Vector2i(x, y)));
 			}
 		}
-		newObject->fitSprite(textureMaster, frontTile.getRootObjectCoords());
+		fit(*newObject, front);
 		markChanged();
 		return true;
 	}
@@ -256,6 +259,8 @@ bool isometricLevel::addObjectToTile(sf::Vector2f _tileCoords, std::string _text
 		delete newObject;
 		return false;
 	}
+	if (heading != 0)
+		fit(*newObject, at);
 	markChanged();
 	return true;
 }
@@ -335,25 +340,16 @@ void isometricLevel::attachMachines()
 						levelTiles[coords2TileIndex(at.x, at.y)].placeObject(tileObject::makePart(object, sf::Vector2i(x, y)));
 				}
 			}
-			object->fitSprite(textureMaster, levelTiles[i].getRootObjectCoords());
+			fit(*object, front);
 		}
 	}
 }
 
 void isometricLevel::refreshSprites()
 {
-	for (tile& t : levelTiles)
-	{
-		for (tileObject* object : t.allObjects())
-		{
-			if (object->isPart())
-				continue;
-			if (object->type && footprint::isMachine(*object->type))
-				object->fitSprite(textureMaster, t.getRootObjectCoords());
-			else if (textureMaster->hasTexture(object->tileTextureKey))
-				object->setTexture(*textureMaster->getTexture(object->tileTextureKey), true);
-		}
-	}
+	const int width = int(levelSizeW);
+	for (int i = 0; width > 0 && i < int(levelTiles.size()); i++)
+		levelTiles[size_t(i)].forEachObject([&](tileObject* _object) { fit(*_object, sf::Vector2i(i % width + 1, i / width + 1)); });
 }
 
 bool isometricLevel::removeTopObjectFromTile(sf::Vector2f _tileCoords, bool _underFloor)
@@ -390,7 +386,8 @@ sf::Vector2f isometricLevel::tileCentreWorld(sf::Vector2f _tileCoords) const
 	//the same layout every level is built with: tile x,y (0-based) has its sprite at cartToIso(32x, 32y)
 	const float hw = halfDiamondWidth(tileSize), hh = halfDiamondHeight(tileSize);
 	const float x = _tileCoords.x - 1.f, y = _tileCoords.y - 1.f;
-	return sf::Vector2f(hw * (x - y) + diamondCentreX, hh * (x + y) + diamondCentreY);
+	const sf::Vector2f at = heading == 0 ? sf::Vector2f(x, y) : turning::turned(sf::Vector2f(x, y), heading);
+	return sf::Vector2f(hw * (at.x - at.y) + diamondCentreX, hh * (at.x + at.y) + diamondCentreY);
 }
 
 sf::Vector2f isometricLevel::gridAtWorld(sf::Vector2f _world) const
@@ -401,7 +398,71 @@ sf::Vector2f isometricLevel::gridAtWorld(sf::Vector2f _world) const
 	const sf::Vector2f d = _world - sf::Vector2f(diamondCentreX, diamondCentreY);
 	const float x = (d.x / hw + d.y / hh) / 2.f;
 	const float y = (d.y / hh - d.x / hw) / 2.f;
-	return sf::Vector2f(x + 1.f, y + 1.f);
+	const sf::Vector2f at = heading == 0 ? sf::Vector2f(x, y) : turning::unturned(sf::Vector2f(x, y), heading);
+	return sf::Vector2f(at.x + 1.f, at.y + 1.f);
+}
+
+bool isometricLevel::isBig(const tileObject& _object)
+{
+	return _object.type && footprint::isMultiTile(*_object.type);
+}
+
+sf::Vector2i isometricLevel::lastTileOf(const tileObject& _machine) const
+{
+	const sf::Vector2i size = footprint::turnedSize(*_machine.type, _machine.turns());
+	return turning::lastOf(_machine.origin, _machine.origin + size - sf::Vector2i(1, 1), heading);
+}
+
+void isometricLevel::fit(tileObject& _object, sf::Vector2i _tile) const
+{
+	_object.heading = heading;
+	if (_object.isPart())
+		return;
+	if (heading == 0)
+	{
+		_object.fitSprite(textureMaster, levelTiles[size_t(coords2TileIndex(_tile.x, _tile.y))].getRootObjectCoords());
+		return;
+	}
+	sf::Vector2f middle(_tile);
+	if (isBig(_object))
+	{
+		const sf::Vector2i size = footprint::turnedSize(*_object.type, _object.turns());
+		middle = sf::Vector2f(_object.origin) + sf::Vector2f(size - sf::Vector2i(1, 1)) * 0.5f;
+	}
+	_object.fitTurned(textureMaster, tileCentreWorld(middle));
+}
+
+bool isometricLevel::turnTo(int _heading)
+{
+	if (turning::wrap(_heading) == heading)
+		return false;
+	heading = turning::wrap(_heading);
+	const int width = int(levelSizeW);
+	for (int i = 0; width > 0 && i < int(levelTiles.size()); i++)
+	{
+		const sf::Vector2i at(i % width + 1, i / width + 1);
+		const sf::Vector2f c = tileCentreWorld(sf::Vector2f(at));
+		levelTiles[size_t(i)].setRoot(sf::Vector2f(std::floor(c.x + 0.5f) - 32.f, std::floor(c.y) - 46.f));
+		levelTiles[size_t(i)].forEachObject([&](tileObject* _object) { fit(*_object, at); });
+	}
+	return true;
+}
+
+void isometricLevel::outline(sf::Vector2i _first, sf::Vector2i _last, sf::Vector2f _corners[4]) const
+{
+	const float l = float(_first.x) - 0.5f, t = float(_first.y) - 0.5f, r = float(_last.x) + 0.5f, b = float(_last.y) + 0.5f;
+	const sf::Vector2f round[4] = { { l, t }, { r, t }, { r, b }, { l, b } };
+	const int from = 4 - (heading + 1) / 2;
+	for (int i = 0; i < 4; i++)
+		_corners[i] = tileCentreWorld(round[(i + from) % 4]);
+}
+
+void isometricLevel::drawTile(sf::RenderWindow& _window, sf::Vector2i _tile, const sf::RenderStates& _states, bool _builtOnly) const
+{
+	static std::vector<tileObject*> objects;   //(kept: this runs for every tile, every frame)
+	objects.clear();
+	eachOnTile(_tile, [&](tileObject* _object) { objects.push_back(_object); });
+	tile::drawObjects(_window, objects, _states, !_builtOnly);
 }
 
 sf::Vector2i isometricLevel::tileAtWorld(sf::Vector2f _world) const
@@ -528,19 +589,22 @@ void isometricLevel::draw(sf::RenderWindow& _window, const deckFigure* _figure)
 		exit(EXIT_FAILURE);
 	}
 	//std::cout << "levelTiles.size()" << levelTiles.size();
-	for (int i = 0; i < levelTiles.size(); i++)
+	const turning::order order{ heading, 1, 1, int(levelSizeW), int(levelSizeH) };
+	for (int n = 0; n < order.rows() * order.columns(); n++)
 	{
+		const sf::Vector2i at = order.at(n / order.columns(), n % order.columns());
+		const int i = coords2TileIndex(at.x, at.y);
 		//tiles outside the deck's area are space: nothing to draw
 		if (!area.empty() && (size_t(i) >= area.size() || !area[i]))
 			continue;
-		levelTiles[i].drawAllObjects(_window);
+		drawTile(_window, at, sf::RenderStates::Default, false);
 		//the player, after the last tile it is over, and the front walls of the tiles it is over again, in front of it
 		if (_figure && _figure->drawable && isInLevel(_figure->after) && i == coords2TileIndex(_figure->after.x, _figure->after.y))
 		{
 			_window.draw(*_figure->drawable);
 			for (const sf::Vector2i& t : _figure->over)
 				if (isInLevel(t) && inArea(t))
-					levelTiles[size_t(coords2TileIndex(t.x, t.y))].drawFrontWalls(_window, sf::RenderStates::Default);
+					levelTiles[size_t(coords2TileIndex(t.x, t.y))].drawFrontWalls(_window, sf::RenderStates::Default, heading);
 		}
 	}
 }
@@ -605,8 +669,11 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 	}
 	//each deck's terrain drawn so far along the row (its own x)
 	std::vector<int> groundDone(_decks.size(), 0);
-	for (int gy = top; gy <= bottom; gy++)
+	//(decks drawn together are all turned the same way; one with terrain never is, so there a row is one of the grid's)
+	const turning::order order{ _decks.front().level->getHeading(), left, top, right, bottom };
+	for (int row = 0; left <= right && row < order.rows(); row++)
 	{
+		const int gy = top + row;
 		for (size_t k = 0; k < _decks.size(); k++)
 			groundDone[k] = left - 1 - _decks[k].offset.x;
 		//every deck's terrain in this row up to the grid's column _gx (each tile's before anything on that tile)
@@ -623,11 +690,12 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 				groundDone[k] = x1;
 			}
 		};
-		for (int gx = left; gx <= right; gx++)
+		for (int column = 0; column < order.columns(); column++)
 			for (const gridDeck& d : _decks)
 			{
 				isometricLevel& level = *d.level;
-				const sf::Vector2i at(gx - d.offset.x, gy - d.offset.y);
+				const sf::Vector2i onGrid = order.at(row, column), at = onGrid - d.offset;
+				const int gx = onGrid.x;
 				if (!level.isInLevel(at) || !level.inArea(at))
 					continue;
 				tile& t = level.levelTiles[size_t(level.coords2TileIndex(at.x, at.y))];
@@ -637,13 +705,13 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 					if (t.hasAnything())
 					{
 						groundUpTo(gx);
-						t.drawBuiltObjects(_window, states);
+						level.drawTile(_window, at, states, true);
 					}
 				}
 				else
 				{
 					groundUpTo(gx);
-					t.drawAllObjects(_window, states);
+					level.drawTile(_window, at, states, false);
 				}
 				//the player, after the last tile it is over, and the front walls of the tiles it is over again, in front of it
 				const deckFigure* f = d.figure;
@@ -653,7 +721,7 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 					_window.draw(*f->drawable, states);
 					for (const sf::Vector2i& o : f->over)
 						if (level.isInLevel(o) && level.inArea(o))
-							level.levelTiles[size_t(level.coords2TileIndex(o.x, o.y))].drawFrontWalls(_window, states);
+							level.levelTiles[size_t(level.coords2TileIndex(o.x, o.y))].drawFrontWalls(_window, states, level.getHeading());
 				}
 			}
 		groundUpTo(right);
@@ -667,7 +735,7 @@ void isometricLevel::drawBuilt(sf::RenderWindow& _window, const sf::RenderStates
 		if (!area.empty() && (size_t(i) >= area.size() || !area[i]))
 			continue;
 		if (levelTiles[i].hasAnything())
-			levelTiles[i].drawBuiltObjects(_window, _states);
+			drawTile(_window, sf::Vector2i(i % int(levelSizeW) + 1, i / int(levelSizeW) + 1), _states, true);
 	}
 }
 

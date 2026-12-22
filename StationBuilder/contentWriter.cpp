@@ -263,7 +263,14 @@ namespace contentWriter
 			line("edge", quoted(sideName(_t.wallEdge)));
 		if (_t.outside)
 			line("mount", quoted("outside"));
-		if (_t.turnArt.size() == 3)
+		if (_t.turnArt.size() == 3 && _t.diagonalArt.size() == 4)
+		{
+			std::string list = quoted(_t.art);
+			for (int e = 1; e < 8; e++)
+				list += ", " + quoted(e & 1 ? _t.diagonalArt[size_t(e / 2)] : _t.turnArt[size_t(e / 2 - 1)]);
+			line("art", "[" + list + "]");
+		}
+		else if (_t.turnArt.size() == 3)
 			line("art", "[" + quoted(_t.art) + ", " + quoted(_t.turnArt[0]) + ", " + quoted(_t.turnArt[1]) + ", " + quoted(_t.turnArt[2]) + "]");
 		else
 			line("art", quoted(_t.art));

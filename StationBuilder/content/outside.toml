@@ -9,7 +9,7 @@
 [item.radiatorPanel]
 name = "Radiator panel"
 tab = "Outside"
-art = "tiles/radiatorPanel.png"
+art = ["tiles/blackworks/radiatorPanel_0.png", "tiles/blackworks/radiatorPanel_1.png", "tiles/blackworks/radiatorPanel_2.png", "tiles/blackworks/radiatorPanel_3.png", "tiles/blackworks/radiatorPanel_4.png", "tiles/blackworks/radiatorPanel_5.png", "tiles/blackworks/radiatorPanel_6.png", "tiles/blackworks/radiatorPanel_7.png"]
 mount = "outside"
 footprint = [3, 1]
 blocked = "a radiator goes outside: on bare tiles beside the hull, or on a roof, with its pipe ports facing the hull"
@@ -24,7 +24,7 @@ ports = [
 [item.largeRadiator]
 name = "Large radiator"
 tab = "Outside"
-art = "tiles/largeRadiator.png"
+art = ["tiles/blackworks/largeRadiator_0.png", "tiles/blackworks/largeRadiator_1.png", "tiles/blackworks/largeRadiator_2.png", "tiles/blackworks/largeRadiator_3.png", "tiles/blackworks/largeRadiator_4.png", "tiles/blackworks/largeRadiator_5.png", "tiles/blackworks/largeRadiator_6.png", "tiles/blackworks/largeRadiator_7.png"]
 mount = "outside"
 footprint = [4, 2]
 blocked = "a radiator goes outside: on bare tiles beside the hull, or on a roof, with its pipe ports facing the hull"
@@ -40,7 +40,7 @@ ports = [
 [item.solarArray]
 name = "Solar array"
 tab = "Outside"
-art = "tiles/solarArray.png"
+art = ["tiles/blackworks/solarArray_0.png", "tiles/blackworks/solarArray_1.png", "tiles/blackworks/solarArray_2.png", "tiles/blackworks/solarArray_3.png", "tiles/blackworks/solarArray_4.png", "tiles/blackworks/solarArray_5.png", "tiles/blackworks/solarArray_6.png", "tiles/blackworks/solarArray_7.png"]
 mount = "outside"
 footprint = [2, 2]
 blocked = "a solar array goes outside: on bare tiles beside the hull, or on a roof, its power port facing a cable"
@@ -58,7 +58,7 @@ settings = [
 [item.dockingJetty]
 name = "Docking jetty"
 tab = "Outside"
-art = "tiles/dockingJetty.png"
+art = ["tiles/blackworks/dockingJetty_0.png", "tiles/blackworks/dockingJetty_1.png", "tiles/blackworks/dockingJetty_2.png", "tiles/blackworks/dockingJetty_3.png", "tiles/blackworks/dockingJetty_4.png", "tiles/blackworks/dockingJetty_5.png", "tiles/blackworks/dockingJetty_6.png", "tiles/blackworks/dockingJetty_7.png"]
 mount = "outside"
 footprint = [4, 1]
 blocked = "a jetty goes outside: on bare tiles reaching out from the hull, its item port at the hull"

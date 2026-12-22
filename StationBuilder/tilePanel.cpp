@@ -956,14 +956,14 @@ void tilePanel::drawOutline(station& _station, int _currentLevel, const sf::Rend
 	isometricLevel* level = _station.getIsoLevel(float(selectedLevel));
 	if (!level->isInLevel(selectedTile))
 		return;
-	const sf::Vector2f c = level->tileCentreWorld(sf::Vector2f(selectedTile));
-	auto pixel = [&](sf::Vector2f _offset) {
-		const sf::Vector2i p = _window.mapCoordsToPixel(c + _offset);
+	sf::Vector2f corners[4];
+	level->outline(selectedTile, selectedTile, corners);
+	auto pixel = [&](sf::Vector2f _at) {
+		const sf::Vector2i p = _window.mapCoordsToPixel(_at);
 		return ImVec2(float(p.x), float(p.y));
 	};
-	const ImVec2 top = pixel(sf::Vector2f(0.f, -16.f)), right = pixel(sf::Vector2f(32.f, 0.f));
-	const ImVec2 bottom = pixel(sf::Vector2f(0.f, 16.f)), left = pixel(sf::Vector2f(-32.f, 0.f));
-	const float width = std::clamp((right.x - left.x) * 0.04f, 2.f, 6.f);
+	const ImVec2 top = pixel(corners[0]), right = pixel(corners[1]), bottom = pixel(corners[2]), left = pixel(corners[3]);
+	const float width = std::clamp(64.f * float(_window.getSize().x) / _window.getView().getSize().x * 0.04f, 2.f, 6.f);
 	ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 	//a machine on the tile: round its whole footprint, with its ports marked
 	for (tileObject* object : level->levelTiles[level->coords2TileIndex(selectedTile.x, selectedTile.y)].allObjects())

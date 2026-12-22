@@ -59,13 +59,7 @@ tile::tile(sf::Vector2f _worldPosition, textureManager* _textureMaster, std::str
 			pos++;
 			continue;
 		}
-		std::string key;
-		for (int i = 1; i <= _textureMaster->getTextureMapSize(); i++)
-		{
-			std::string candidate = _textureMaster->getTextureKey(i);
-			if (candidate.size() > key.size() && _tileObjectCSVList.compare(pos, candidate.size(), candidate) == 0)
-				key = candidate;
-		}
+		const std::string key = _textureMaster->longestKeyAt(_tileObjectCSVList, pos);
 		if (key.empty())
 		{
 			std::cout << "[ERROR] saved tile has unknown texture data '" << _tileObjectCSVList.substr(pos) << "', rest of tile skipped\n";
@@ -338,51 +332,38 @@ namespace
 	}
 }
 
-void tile::drawAllObjects(sf::RenderWindow& _window, const sf::RenderStates& _states)
-{	//draw every object on this tile in slot order (damaged ones with the damage look)
-	if (subfloor::shown)
-	{
-		if (backgroundSlot)
-			drawFaint(_window, *backgroundSlot, _states, 50);   //the blank grid faint, so the runs stand out
-		drawBuiltObjects(_window, _states);
-		return;
-	}
-	for (tileObject* object : allObjects())
-	{
-		if (!subfloor::under(*object))
-			_window.draw(*object, damageLook::statesFor(*object, _states));
-	}
-}
-void tile::drawBuiltObjects(sf::RenderWindow& _window, const sf::RenderStates& _states) const
+void tile::drawObjects(sf::RenderWindow& _window, const std::vector<tileObject*>& _objects, const sf::RenderStates& _states, bool _background)
 {
-	//the subfloor view: the floor faint, what runs under it as it is, walls and fixtures fainter
-	if (subfloor::shown)
+	if (!subfloor::shown)
 	{
-		if (floorSlot)
-			drawFaint(_window, *floorSlot, _states, 70);
-		for (tileObject* fixture : fixtureSlots)
-			if (subfloor::under(*fixture))
-				_window.draw(*fixture, damageLook::statesFor(*fixture, _states));
-		for (tileObject* wall : wallSlots)
-			if (wall)
-				drawFaint(_window, *wall, _states, 55);
-		for (tileObject* fixture : fixtureSlots)
-			if (!subfloor::under(*fixture))
-				drawFaint(_window, *fixture, _states, 45);
+		for (const tileObject* o : _objects)
+			if ((_background || o->layer != tileLayer::background) && !subfloor::under(*o))
+				_window.draw(*o, damageLook::statesFor(*o, _states));
 		return;
 	}
-	forEachObject([&](tileObject* _object) {
-		if (_object != backgroundSlot && !subfloor::under(*_object))
-			_window.draw(*_object, damageLook::statesFor(*_object, _states));
-	});
+	//the subfloor view: the blank grid and the floor faint, what runs under the floor as it is, walls and fixtures fainter
+	auto faint = [&](tileLayer _layer, sf::Uint8 _alpha) {
+		for (const tileObject* o : _objects)
+			if (o->layer == _layer && !subfloor::under(*o))
+				drawFaint(_window, *o, _states, _alpha);
+	};
+	if (_background)
+		faint(tileLayer::background, 50);
+	faint(tileLayer::floor, 70);
+	for (const tileObject* o : _objects)
+		if (subfloor::under(*o))
+			_window.draw(*o, damageLook::statesFor(*o, _states));
+	faint(tileLayer::wall, 55);
+	faint(tileLayer::fixture, 45);
 }
 
-void tile::drawFrontWalls(sf::RenderWindow& _window, const sf::RenderStates& _states) const
+void tile::drawFrontWalls(sf::RenderWindow& _window, const sf::RenderStates& _states, int _heading) const
 {
-	for (int edge : { 2, 3 })
+	for (int i = 0; i < 4; i++)
 	{
+		const int edge = turning::sidesInOrder(_heading)[i];
 		const tileObject* wall = wallSlots[edge];
-		if (!wall)
+		if (!wall || !turning::inFront(edge, _heading))
 			continue;
 		if (subfloor::shown)
 			drawFaint(_window, *wall, _states, 55);
@@ -402,9 +383,9 @@ void tile::printAllObjectsInTile()
 
 }
 
-sf::Vector2f tile::getRootObjectCoords()
+sf::Vector2f tile::getRootObjectCoords() const
 {
-	return backgroundSlot ? backgroundSlot->getPosition() : root;
+	return root;
 }
 
 void tile::setTileObjectColour(sf::Color _colour)

@@ -356,6 +356,8 @@ struct tileTypeInfo
 	std::vector<portInfo> ports;                   //unturned
 	bool rotates = false;                          //turns with R (every machine does; set for others by rotates = true)
 	std::vector<std::string> turnArt;              //art for 1, 2 and 3 quarter turns, if it has its own (else art is used)
+	//with turnArt, a picture for each eighth of a turn: these are the ones between, for 1, 3, 5 and 7 eighths (turning.h)
+	std::vector<std::string> diagonalArt;
 };
 
 //what something is made of: liquids in pipes and tanks, solids in storage. read from [material.<key>] tables in the
@@ -641,6 +643,13 @@ namespace footprint
 	int cellCount(const tileTypeInfo& _type);
 	//its size after _turns quarter turns: w x h, or h x w
 	sf::Vector2i turnedSize(const tileTypeInfo& _type, int _turns);
+	//its picture so many eighths of a turn round from its own (0-7), as it is found among the textures and as a file. one
+	//without a picture for that: a wall is its neighbour round the corner (wallUL -> wallUR), a flat floor is slanted by the
+	//game (no file), and anything else keeps its nearest
+	std::string pictureKey(const tileTypeInfo& _type, int _eighths);
+	std::string pictureFile(const tileTypeInfo& _type, int _eighths);
+	//a floor (or the blank tile) with no pictures for the odd headings of its own: made from its art (contentArt.cpp)
+	bool slanted(const tileTypeInfo& _type);
 	//where an unturned cell ends up after _turns quarter turns (in the turned footprint)
 	sf::Vector2i turnCell(sf::Vector2i _cell, sf::Vector2i _size, int _turns);
 	//a side after _turns quarter turns clockwise: UL -> UR -> LR -> LL -> UL

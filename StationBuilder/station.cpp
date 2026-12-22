@@ -243,6 +243,14 @@ void station::drawLayer(sf::RenderWindow& _win, float _whichStackLayer, const de
 	isoLayerList[int(_whichStackLayer)].draw(_win, _figure);
 }
 
+bool station::turnTo(int _heading)
+{
+	bool turned = false;
+	for (isometricLevel& level : isoLayerList)
+		turned = level.turnTo(_heading) || turned;
+	return turned;
+}
+
 int station::getLayerListSize()
 {
 	return int(isoLayerList.size());

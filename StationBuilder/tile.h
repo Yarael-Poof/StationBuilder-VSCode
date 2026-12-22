@@ -6,6 +6,7 @@
 #include "tileObject.h"
 #include "engineMacros.h"
 #include "textureManager.h"
+#include "turning.h"
 
 //this a tile, one cell of the map. it has a position in the grid system of the map and holds
 //tileObjects (sprites) in fixed slots:
@@ -46,18 +47,18 @@ public:
 	//only what runs under the floor (the last placed first). false if there is nothing to take
 	bool removeTopObject(bool _underFloor = false);
 	void clearTile();
-	//(the subfloor view, subfloor::shown: what runs under the floor drawn, everything else faint; else what runs under
-	//the floor isn't drawn)
-	void drawAllObjects(sf::RenderWindow& _window, const sf::RenderStates& _states = sf::RenderStates::Default);
-	//what is built on it (not its blank background), drawn moved by _states' transform (a docked ship beside a station)
-	void drawBuiltObjects(sf::RenderWindow& _window, const sf::RenderStates& _states) const;
-	//its front walls (LL and LR) again: drawn over something standing on the tile (the player), which they are in front of
-	void drawFrontWalls(sf::RenderWindow& _window, const sf::RenderStates& _states) const;
+	//what a tile draws, given in its order (isometricLevel::eachOnTile), damaged things with the damage look. _background: its
+	//blank grid too. (the subfloor view, subfloor::shown: what runs under the floor drawn, everything else faint; else what
+	//runs under the floor isn't drawn)
+	static void drawObjects(sf::RenderWindow& _window, const std::vector<tileObject*>& _objects, const sf::RenderStates& _states, bool _background);
+	//its front walls (LL and LR, on a deck that isn't turned) again: drawn over something standing on the tile (the player),
+	//which they are in front of
+	void drawFrontWalls(sf::RenderWindow& _window, const sf::RenderStates& _states, int _heading = 0) const;
 	//the wall on an edge (0 UL, 1 UR, 2 LL, 3 LR), or nullptr
 	const tileObject* wallAt(int _edge) const { return _edge >= 0 && _edge < 4 ? wallSlots[_edge] : nullptr; }
 	void printAllObjectsInTile();
 	void setTileObjectColour(sf::Color _colour);
-	sf::Vector2f getRootObjectCoords();//the world position of the background sprite
+	sf::Vector2f getRootObjectCoords() const;//the world position of the background sprite
 	//every object on this tile, in draw order (background, floor, walls, fixtures)
 	std::vector<tileObject*> allObjects() const;
 	//a floor on it: it is inside the hull. no floor (a bare tile, or a frame): open to space, where outside items mount
@@ -85,6 +86,28 @@ public:
 		for (tileObject* fixture : fixtureSlots)
 			_visit(fixture);
 	}
+
+	//the same in drawing order, on a deck at a heading (turning.h): the walls at the back, what stands on the tile, and the
+	//walls in front of it
+	template <typename F>
+	void forEachObjectTurned(int _heading, F&& _visit) const
+	{
+		if (backgroundSlot)
+			_visit(backgroundSlot);
+		if (floorSlot)
+			_visit(floorSlot);
+		const int* sides = turning::sidesInOrder(_heading);
+		for (int i = 0; i < 4; i++)
+			if (wallSlots[sides[i]] && !turning::inFront(sides[i], _heading))
+				_visit(wallSlots[sides[i]]);
+		for (tileObject* fixture : fixtureSlots)
+			_visit(fixture);
+		for (int i = 0; i < 4; i++)
+			if (wallSlots[sides[i]] && turning::inFront(sides[i], _heading))
+				_visit(wallSlots[sides[i]]);
+	}
+	//where its objects' sprites are placed (their fitting is the level's: isometricLevel::turnTo)
+	void setRoot(sf::Vector2f _root) { root = _root; }
 
 protected:
 	bool hasAnyWall() const;

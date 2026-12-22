@@ -13,13 +13,6 @@ namespace
 		return ImVec2(float(p.x), float(p.y));
 	}
 
-	//the middle of a tile's side, from the tile's centre (world units: the floor diamond is 64 x 32)
-	sf::Vector2f sideMiddle(int _side)
-	{
-		static const sf::Vector2f middles[4] = { sf::Vector2f(-16.f, -8.f), sf::Vector2f(16.f, -8.f), sf::Vector2f(-16.f, 8.f), sf::Vector2f(16.f, 8.f) };
-		return middles[_side & 3];
-	}
-
 	ImU32 withAlpha(ImU32 _colour, int _alpha)
 	{
 		return (_colour & 0x00FFFFFFu) | (ImU32(std::clamp(_alpha, 0, 255)) << IM_COL32_A_SHIFT);
@@ -99,10 +92,10 @@ namespace machineView
 			if (!(_kinds & kindBit(port.carries)))
 				continue;
 			const sf::Vector2f centre = _level.tileCentreWorld(sf::Vector2f(_origin + port.cell));
-			const sf::Vector2f middle = centre + sideMiddle(port.side);
 			//out of the face, towards the neighbour's centre (a step of one tile is 32 across and 16 down per x, the mirror per y)
 			const sf::Vector2i s = footprint::step(port.side);
-			sf::Vector2f out(32.f * float(s.x - s.y), 16.f * float(s.x + s.y));
+			sf::Vector2f out = _level.tileCentreWorld(sf::Vector2f(_origin + port.cell + s)) - centre;
+			const sf::Vector2f middle = centre + out * 0.5f;
 			out /= std::hypot(out.x, out.y);
 			//in pixels: the view may be zoomed (it is never turned, so the direction is the same on screen). the zoom is
 			//measured over a long way, so rounding to whole pixels doesn't bend the tag
@@ -131,10 +124,9 @@ namespace machineView
 		unsigned int _colour, float _width)
 	{
 		const sf::Vector2i last = _origin + _size - sf::Vector2i(1, 1);
-		const ImVec2 top = toPixel(_window, _level.tileCentreWorld(sf::Vector2f(_origin)) + sf::Vector2f(0.f, -16.f));
-		const ImVec2 right = toPixel(_window, _level.tileCentreWorld(sf::Vector2f(float(last.x), float(_origin.y))) + sf::Vector2f(32.f, 0.f));
-		const ImVec2 bottom = toPixel(_window, _level.tileCentreWorld(sf::Vector2f(last)) + sf::Vector2f(0.f, 16.f));
-		const ImVec2 left = toPixel(_window, _level.tileCentreWorld(sf::Vector2f(float(_origin.x), float(last.y))) + sf::Vector2f(-32.f, 0.f));
+		sf::Vector2f corners[4];
+		_level.outline(_origin, last, corners);
+		const ImVec2 top = toPixel(_window, corners[0]), right = toPixel(_window, corners[1]), bottom = toPixel(_window, corners[2]), left = toPixel(_window, corners[3]);
 		_drawList->AddQuad(top, right, bottom, left, IM_COL32(0, 0, 0, 220), _width + 2.f);
 		_drawList->AddQuad(top, right, bottom, left, _colour, _width);
 	}

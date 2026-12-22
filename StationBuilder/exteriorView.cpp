@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include "uiTheme.h"
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 
@@ -93,8 +94,11 @@ namespace exteriorView
 			d.levelIndex = isDeck ? s.deck : -1;   //(a roof: nothing of its deck's is on it)
 			d.offset = s.offset;
 			if (!own)
-				d.moved.translate(shown.tileCentreWorld(sf::Vector2f(float(1 + s.offset.x), float(1 + s.offset.y))) -
-					level->tileCentreWorld(sf::Vector2f(1.f, 1.f)) + sf::Vector2f(0.f, drop(s.below)));
+			{
+				//(to the nearest pixel: on a turned deck tiles aren't whole pixels apart)
+				const sf::Vector2f by = shown.tileCentreWorld(sf::Vector2f(float(1 + s.offset.x), float(1 + s.offset.y))) - level->tileCentreWorld(sf::Vector2f(1.f, 1.f));
+				d.moved.translate(std::round(by.x), std::round(by.y) + drop(s.below));
+			}
 			//(on terrain never the blank tiles: the ground is there)
 			d.builtOnly = !own || _whole || _here.ground != nullptr;
 			d.power = isDeck ? &s.body->power : nullptr;

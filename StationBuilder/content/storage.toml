@@ -5,7 +5,7 @@
 [item.crate]
 name = "Crate"
 tab = "Storage"
-art = "tiles/crate.png"
+art = ["tiles/blackworks/crate_0.png", "tiles/blackworks/crate_1.png", "tiles/blackworks/crate_2.png", "tiles/blackworks/crate_3.png", "tiles/blackworks/crate_4.png", "tiles/blackworks/crate_5.png", "tiles/blackworks/crate_6.png", "tiles/blackworks/crate_7.png"]
 blocked = "cannot place a crate here, it needs a floor or wall"
 storage = { litres = 2500, kg = 4000 }   # 2.5 m3; 4 tonnes at most
 thermal = { mass = 500 }
@@ -14,7 +14,7 @@ thermal = { mass = 500 }
 [item.cargoContainer]
 name = "Cargo container"
 tab = "Storage"
-art = "tiles/cargoContainer.png"
+art = ["tiles/blackworks/cargoContainer_0.png", "tiles/blackworks/cargoContainer_1.png", "tiles/blackworks/cargoContainer_2.png", "tiles/blackworks/cargoContainer_3.png", "tiles/blackworks/cargoContainer_4.png", "tiles/blackworks/cargoContainer_5.png", "tiles/blackworks/cargoContainer_6.png", "tiles/blackworks/cargoContainer_7.png"]
 footprint = [2, 1]
 blocked = "cannot place a cargo container here, it needs 2 x 1 clear floor"
 storage = { litres = 9000, kg = 16000 }

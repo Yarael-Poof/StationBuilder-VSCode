@@ -11,7 +11,7 @@ blocked = "cannot place that here"
 name = "Floor"
 tab = "Floors"
 layer = "floor"
-art = "tiles/floor64.png"
+art = ["tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png", "tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png", "tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png", "tiles/blackworks/bwFloor_0.png", "tiles/blackworks/bwFloor_1.png"]
 blocked = "cannot place another floor"
 thermal = { mass = 5000 }     # J/K: the deck and the air above it
 repair = { iron = 4 }       # kg for a full repair, from storage (a part-damaged one takes its share)
@@ -22,30 +22,42 @@ repair = { iron = 4 }       # kg for a full repair, from storage (a part-damaged
 name = "Frame"
 tab = "Floors"
 layer = "floor"
-art = "tiles/frame.png"
+art = ["tiles/blackworks/frame_0.png", "tiles/blackworks/frame_1.png", "tiles/blackworks/frame_0.png", "tiles/blackworks/frame_1.png", "tiles/blackworks/frame_0.png", "tiles/blackworks/frame_1.png", "tiles/blackworks/frame_0.png", "tiles/blackworks/frame_1.png"]
 frame = true
 kg = 150
 blocked = "cannot place a frame here: the tile already has a floor or frame"
 repair = { iron = 3 }
 
 # The roofs seen from outside (O): never placed, they follow the floors. roof lies over a floor with none on the deck above;
-# the edges fill the gap from a front wall's top (24 px up) to the deck above (40 px up).
+# the edges fill the gap from a front wall's top (24 px up) to the deck above (40 px up). (UL and UR show on a turned ship.)
 [item.roof]
 name = "Roof"
 layer = "floor"
-art = "tiles/roof.png"
+art = ["tiles/blackworks/bwRoof_0.png", "tiles/blackworks/bwRoof_1.png", "tiles/blackworks/bwRoof_0.png", "tiles/blackworks/bwRoof_1.png", "tiles/blackworks/bwRoof_0.png", "tiles/blackworks/bwRoof_1.png", "tiles/blackworks/bwRoof_0.png", "tiles/blackworks/bwRoof_1.png"]
+
+[item.roofEdgeUL]
+name = "Roof edge UL"
+layer = "wall"
+edge = "UL"
+art = ["tiles/blackworks/bwRoofEdge_0.png", "tiles/blackworks/bwRoofEdge_1.png", "tiles/blackworks/bwRoofEdge_2.png", "tiles/blackworks/bwRoofEdge_3.png", "tiles/blackworks/bwRoofEdge_4.png", "tiles/blackworks/bwRoofEdge_5.png", "tiles/blackworks/bwRoofEdge_6.png", "tiles/blackworks/bwRoofEdge_7.png"]
+
+[item.roofEdgeUR]
+name = "Roof edge UR"
+layer = "wall"
+edge = "UR"
+art = ["tiles/blackworks/bwRoofEdge_2.png", "tiles/blackworks/bwRoofEdge_3.png", "tiles/blackworks/bwRoofEdge_4.png", "tiles/blackworks/bwRoofEdge_5.png", "tiles/blackworks/bwRoofEdge_6.png", "tiles/blackworks/bwRoofEdge_7.png", "tiles/blackworks/bwRoofEdge_0.png", "tiles/blackworks/bwRoofEdge_1.png"]
 
 [item.roofEdgeLL]
 name = "Roof edge LL"
 layer = "wall"
 edge = "LL"
-art = "tiles/roofEdgeLL.png"
+art = ["tiles/blackworks/bwRoofEdge_6.png", "tiles/blackworks/bwRoofEdge_7.png", "tiles/blackworks/bwRoofEdge_0.png", "tiles/blackworks/bwRoofEdge_1.png", "tiles/blackworks/bwRoofEdge_2.png", "tiles/blackworks/bwRoofEdge_3.png", "tiles/blackworks/bwRoofEdge_4.png", "tiles/blackworks/bwRoofEdge_5.png"]
 
 [item.roofEdgeLR]
 name = "Roof edge LR"
 layer = "wall"
 edge = "LR"
-art = "tiles/roofEdgeLR.png"
+art = ["tiles/blackworks/bwRoofEdge_4.png", "tiles/blackworks/bwRoofEdge_5.png", "tiles/blackworks/bwRoofEdge_6.png", "tiles/blackworks/bwRoofEdge_7.png", "tiles/blackworks/bwRoofEdge_0.png", "tiles/blackworks/bwRoofEdge_1.png", "tiles/blackworks/bwRoofEdge_2.png", "tiles/blackworks/bwRoofEdge_3.png"]
 
 # Walls: one per edge. Only wallUL is in the menu; R turns it through the others (see [turns.Wall]).
 [item.wallUL]
@@ -53,7 +65,7 @@ name = "Wall UL"
 tab = "Walls"
 layer = "wall"
 edge = "UL"
-art = "tiles/wallUL.png"
+art = ["tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png", "tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png", "tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png", "tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }      # W/K through the wall
 repair = { iron = 6 }
@@ -62,7 +74,7 @@ repair = { iron = 6 }
 name = "Wall UR"
 layer = "wall"
 edge = "UR"
-art = "tiles/wallUR.png"
+art = ["tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png", "tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png", "tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png", "tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -71,7 +83,7 @@ repair = { iron = 6 }
 name = "Wall LL"
 layer = "wall"
 edge = "LL"
-art = "tiles/wallLL.png"
+art = ["tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png", "tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png", "tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png", "tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -80,7 +92,7 @@ repair = { iron = 6 }
 name = "Wall LR"
 layer = "wall"
 edge = "LR"
-art = "tiles/wallLR.png"
+art = ["tiles/blackworks/bwWall_4.png", "tiles/blackworks/bwWall_5.png", "tiles/blackworks/bwWall_6.png", "tiles/blackworks/bwWall_7.png", "tiles/blackworks/bwWall_0.png", "tiles/blackworks/bwWall_1.png", "tiles/blackworks/bwWall_2.png", "tiles/blackworks/bwWall_3.png"]
 blocked = "cannot place another wall"
 thermal = { wall = 0.5 }
 repair = { iron = 6 }
@@ -95,7 +107,7 @@ name = "Door UL"
 tab = "Walls"
 layer = "wall"
 edge = "UL"
-art = "tiles/doorUL.png"
+art = ["tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png", "tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png", "tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png", "tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true               # the player goes through it
 thermal = { wall = 0.8 }      # W/K: a little leakier than a wall
@@ -105,7 +117,7 @@ repair = { iron = 8 }
 name = "Door UR"
 layer = "wall"
 edge = "UR"
-art = "tiles/doorUR.png"
+art = ["tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png", "tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png", "tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png", "tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true
 thermal = { wall = 0.8 }
@@ -115,7 +127,7 @@ repair = { iron = 8 }
 name = "Door LL"
 layer = "wall"
 edge = "LL"
-art = "tiles/doorLL.png"
+art = ["tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png", "tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png", "tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png", "tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true
 thermal = { wall = 0.8 }
@@ -125,7 +137,7 @@ repair = { iron = 8 }
 name = "Door LR"
 layer = "wall"
 edge = "LR"
-art = "tiles/doorLR.png"
+art = ["tiles/blackworks/bwDoor_4.png", "tiles/blackworks/bwDoor_5.png", "tiles/blackworks/bwDoor_6.png", "tiles/blackworks/bwDoor_7.png", "tiles/blackworks/bwDoor_0.png", "tiles/blackworks/bwDoor_1.png", "tiles/blackworks/bwDoor_2.png", "tiles/blackworks/bwDoor_3.png"]
 blocked = "cannot place a door: there is a wall or door on that side already"
 passable = true
 thermal = { wall = 0.8 }

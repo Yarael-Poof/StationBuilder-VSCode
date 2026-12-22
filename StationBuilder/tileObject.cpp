@@ -1,5 +1,6 @@
 #include "tileObject.h"
 #include "tileCatalogue.h"
+#include "turning.h"
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
@@ -33,6 +34,9 @@ tileObject::tileObject(textureManager* _textureMaster, std::string _key, const s
 			break;
 		}
 	}
+	//(art taller than a tile's 64 px, such as a roof edge's, stands on the same place)
+	if (type && getTexture() && !footprint::isMachine(*type))
+		setPosition(_screenPosition + sf::Vector2f(0.f, 64.f - float(getTexture()->getSize().y)));
 	setColor(_colour);
 	setRotation(_rotation);
 	setScale(_scale);
@@ -65,10 +69,7 @@ tileObject* tileObject::makePart(tileObject* _machine, sf::Vector2i _cell)
 
 std::string tileObject::artKey() const
 {
-	const int t = turns();
-	if (type && t > 0 && t <= int(type->turnArt.size()) && !type->turnArt[t - 1].empty())
-		return tileTextureKey + "@" + std::to_string(t);
-	return tileTextureKey;
+	return type ? footprint::pictureKey(*type, turning::picture(turns(), heading)) : tileTextureKey;
 }
 
 void tileObject::fitSprite(textureManager* _textures, sf::Vector2f _frontRoot)
@@ -86,8 +87,31 @@ void tileObject::fitSprite(textureManager* _textures, sf::Vector2f _frontRoot)
 	const sf::Vector2u pixels = texture->getSize();
 	setPosition(_frontRoot + sf::Vector2f(32.f - 32.f * float(size.x), 64.f - float(pixels.y)));
 	//no art of its own for a quarter turn of a non-square footprint: its art mirrored left to right fits it
-	const bool mirrored = (turns() & 1) && type->footprint.x != type->footprint.y && art == tileTextureKey;
+	const bool mirrored = (turns() & 1) && type->footprint.x != type->footprint.y && art == tileTextureKey && type->diagonalArt.empty();
 	setOrigin(mirrored ? float(pixels.x) : 0.f, 0.f);
+	setScale(mirrored ? -1.f : 1.f, 1.f);
+}
+
+void tileObject::fitTurned(textureManager* _textures, sf::Vector2f _middle)
+{
+	if (isPart() || !type)
+		return;
+	const std::string art = _textures->hasTexture(artKey()) ? artKey() : tileTextureKey;
+	if (!_textures->hasTexture(art))
+		return;
+	const sf::Texture* texture = _textures->getTexture(art);
+	setTexture(*texture, true);
+	//the middle of its tiles is on the art's middle column, and so far above its bottom: half the diamond's height, or
+	//(turned an odd eighth) half the depth of its tiles down the screen
+	const sf::Vector2f pixels(texture->getSize());
+	const int shown = turning::picture(turns(), heading);
+	const bool diagonal = (shown & 1) != 0 && (type->diagonalArt.size() == 4 || footprint::slanted(*type));
+	const int depth = shown == 1 || shown == 5 ? type->footprint.x : type->footprint.y;
+	const float foot = diagonal ? 17.5f + std::ceil(float(depth - 1) * 11.31f) : 1.5f + 8.f * float(type->footprint.x + type->footprint.y);
+	setPosition(std::floor(_middle.x + 0.5f) - std::floor(pixels.x * 0.5f), std::floor(_middle.y) - std::round(pixels.y - foot - 0.5f));
+	//(no art of its own for a quarter turn: mirrored, as in fitSprite)
+	const bool mirrored = ((shown / 2) & 1) && type->footprint.x != type->footprint.y && type->turnArt.empty();
+	setOrigin(mirrored ? pixels.x : 0.f, 0.f);
 	setScale(mirrored ? -1.f : 1.f, 1.f);
 }
 

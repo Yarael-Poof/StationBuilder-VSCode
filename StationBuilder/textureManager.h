@@ -1,6 +1,9 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <algorithm>
 #include <iostream>
+#include <map>
+#include <string>
 //class to hold sprite textures so that they are all kept in scope
 class textureManager
 {
@@ -52,6 +55,15 @@ public:
 		return keyMap[_index];
 	}
 
+	//the longest key that _text has at _from ("" if none): what an old save's run of keys starts with
+	std::string longestKeyAt(const std::string& _text, size_t _from)
+	{
+		for (size_t n = std::min(longest, _text.size() - _from); n > 0; n--)
+			if (hasTexture(_text.substr(_from, n)))
+				return _text.substr(_from, n);
+		return "";
+	}
+
 	void setTextureSmooth(std::string _key, bool _toggle)
 	{
 		textureMap[_key].setSmooth(_toggle);
@@ -71,6 +83,7 @@ private:
 		_texture.setSmooth(false);
 		if (!hasTexture(_key))
 			keyMap[int(textureMap.size()) + 1] = _key;
+		longest = std::max(longest, _key.size());
 		textureMap[_key] = _texture;   //the map's entry stays where it is, so sprites pointing at it see the new picture
 	}
 
@@ -78,5 +91,6 @@ private:
 	std::string debugErrorString = "[ERROR] from [Texture Manager].";
 	std::string debuginfoString = "[Texture Manager] ";
 	std::map<int, std::string> keyMap;
+	size_t longest = 0;   //of the keys
 };
 

@@ -404,7 +404,10 @@ float navMap::drawSectorPanel(world& _world, float _top, float _scale, ImFont* _
 		if (ImGui::Button("Travel here"))
 		{
 			std::string why;
-			travelMessage = _world.travelTo(ship, regionPick, &why) ? "" : why;
+			const bool going = _world.travelTo(ship, regionPick, &why);
+			travelMessage = going ? "" : why;
+			if (going)
+				sent = travelShip;
 		}
 		ImGui::EndDisabled();
 		ImGui::SameLine();
@@ -915,7 +918,10 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 			if (ImGui::Button(_world.surfaceOf(v.region) ? "Land here" : "Park here"))
 			{
 				std::string why;
-				parkMessage = _world.parkHere(v, &why) ? "" : why;
+				const bool going = _world.parkHere(v, &why);
+				parkMessage = going ? "" : why;
+				if (going)
+					sent = picked;
 			}
 			ImGui::SameLine();
 			ImGui::TextDisabled("on the region grid, beside what is there");
@@ -1015,7 +1021,10 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 				if (ImGui::Button(link ? "Docking..." : "Dock"))
 				{
 					std::string why;
-					dockMessage = _world.startDocking(v, choice.dock, &why) ? "" : why;
+					const bool going = _world.startDocking(v, choice.dock, &why);
+					dockMessage = going ? "" : why;
+					if (going)
+						sent = picked;
 				}
 				ImGui::SameLine();
 				if (ImGui::Button("Dock now"))
@@ -1140,6 +1149,7 @@ bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsM
 			//a right click: the picked ship goes there
 			flightSystem& f = _world.at(picked).flight;
 			f.goTo(toArea(ImVec2(float(_event.mouseButton.x), float(_event.mouseButton.y))));
+			sent = picked;
 		}
 		return true;
 	default:

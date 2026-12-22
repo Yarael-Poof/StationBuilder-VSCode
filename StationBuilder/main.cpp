@@ -33,6 +33,8 @@
 #include "contentEditor.h"
 #include "world.h"
 #include "navView.h"
+#include "shipView.h"
+#include "turning.h"
 #include "lighting.h"
 #include "player.h"
 #include "terrain.h"
@@ -553,6 +555,21 @@ int main()
             nav.picked = universe.viewedNumber();
         }
     };
+    // the stars behind what is on screen in space, and the ship the nav map just sent off: the screen goes to it (shipView.h)
+    shipView::starfield stars;
+    bool centreOnShip = false;
+    // how the ship on screen is turned (shipView.h), and which it was
+    shipView::attitude turnedTo;
+    const vessel* turnedVessel = nullptr;
+    sf::Clock turnClock;
+    // turns a body's decks on the screen, with its line pieces to be drawn again. how far a place on them moved
+    auto turnBody = [&](vessel& _body, int _heading, sf::Vector2f _about) {
+        const isometricLevel& level = *_body.layout.getCurrentIsoLevel();
+        const sf::Vector2f before = level.tileCentreWorld(_about);
+        if (_body.layout.turnTo(_heading))
+            _body.lineArtRevision = 0;
+        return level.tileCentreWorld(_about) - before;
+    };
     // the Load popup's answer: loaded at the start of the next frame, before anything that frame holds a vessel
     bool loadRequested = false;
 
@@ -593,9 +610,40 @@ int main()
                 selection.select(selectLevel, selectTile);
         }
         selectAfterSwitch = false;
+        if (centreOnShip)
+        {
+            // a ship sent off from the nav map: in the middle of the screen
+            centreOnShip = false;
+            vessel& sent = universe.viewed();
+            const sf::Vector2<double> middle = sent.flight.centreOnGrid();
+            sf::View onIt = window.getView();
+            onIt.setCenter(sent.layout.getCurrentIsoLevel()->tileCentreWorld(sf::Vector2f(float(middle.x), float(middle.y))));
+            window.setView(onIt);
+        }
         // the vessel on screen this frame: building, the tile panel and the views below all work on it
         vessel& here = universe.viewed();
         station& HaxelPort = here.layout;
+        // a ship under way is drawn turned, to the nearest of eight headings, inside and out. a tool or a view that works on
+        // the deck puts it square while it is on. the player (or outside, the ship's middle) stays where it is on the screen
+        {
+            const bool square = HaxelPort.getBuildMode() || deleteMode || repairMode || levelMode || blueprintMaker.active() || deckTools.active() ||
+                (!showExterior && (showPowerView || showHeatView || showLiquidView || showItemsView || (HaxelPort.getDebugMode() && showPowerNetwork)));
+            const float passed = turnClock.restart().asSeconds() * float(simulation.getSpeed());
+            turnedTo.update(here, square, simulation.isPaused() ? 0.f : passed, turnedVessel != &here);
+            if (turnedTo.heading != HaxelPort.getHeading())
+            {
+                const sf::Vector2<double> middle = here.flight.centreOnGrid();
+                const bool onYou = !showExterior && you.placed && you.vessel == universe.viewedNumber() && HaxelPort.getCurrentLevel() == you.deck;
+                const sf::Vector2f by = turnBody(here, turnedTo.heading, onYou ? you.position : sf::Vector2f(float(middle.x), float(middle.y)));
+                sf::View kept = window.getView();
+                kept.move(by);
+                window.setView(kept);
+                stars.viewMoved(by);
+            }
+            turnedVessel = &here;
+        }
+        // (its blank grid is only for building: under way there are the stars)
+        const bool underWay = shipView::turns(here) && !turnedTo.square;
         // the shown deck changed in the whole stack (and on terrain), which is drawn from its floor: the camera goes with it, and
         // the view holds still
         auto showDeckSteady = [&](int _deck) {
@@ -1061,6 +1109,12 @@ int main()
         // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
         // to it. drawn with it, moved onto its grid
         const std::vector<besideVessel> alongside = universe.beside(here);
+        for (const besideVessel& b : alongside)   // (one last seen turned in flight stands square now)
+            if (b.other->layout.getHeading() != 0)
+            {
+                const sf::Vector2<double> middle = b.other->flight.centreOnGrid();
+                b.other->camera.move(turnBody(*b.other, 0, sf::Vector2f(float(middle.x), float(middle.y))));
+            }
         // outside: the deck and tile under the mouse
         exteriorView::stackDeck exteriorHover;
         sf::Vector2i exteriorTile;
@@ -1096,6 +1150,17 @@ int main()
             nav.draw(universe, panelScale, fonts.panel);
         if (nav.takeGoInside())
             setNav(false);
+        // a ship sent somewhere: the map closes, and the screen goes to the ship, seen from outside on its way
+        if (const int sent = nav.takeSent(); sent >= 0 && sent < universe.count())
+        {
+            setNav(false);
+            setExterior(true);
+            universe.requestView(sent);
+            centreOnShip = true;
+            cameraFollows = false;
+        }
+        if (!showNav && shipView::drawStrip(universe, here, panelScale, fonts.panel))
+            setNav(true);
         // "walk on it" on a terrain body: the player is put on its surface (the screen goes there with it)
         if (const int walkOn = nav.takeWalkOn(); walkOn >= 0 && walkOn < universe.count())
         {
@@ -1155,6 +1220,12 @@ int main()
         ImGui::PopStyleVar(2);
 
         window.clear(sf::Color::Black);
+        // the stars, behind everything (not from a cave, nor under a planet's sky)
+        const bool starry = !showNav && !cave.in && shipView::inSpace(universe, here);
+        stars.update(shipView::motionOf(here, turnedTo.lean), simulation.isPaused() ? 0.f : frameTime.asSeconds() * float(simulation.getSpeed()), window.getView(), window.getSize());
+        if (starry)
+            stars.draw(window);
+        lighting.overBackdrop = starry;
         HaxelPort.highlightAllTiles(sf::Color::White);
         // lights, heaters and other loads look as bright as the power they are getting (after the colour reset above,
         // before the cursor highlight below)
@@ -1467,7 +1538,8 @@ int main()
         {
             selection.drawOutline(HaxelPort, HaxelPort.getCurrentLevel(), window);
             // where the deck can be built, and the hull of the deck below
-            decks::drawGuides(window, HaxelPort, deckTools.current() == deckPanel::tool::grow);
+            if (!underWay)
+                decks::drawGuides(window, HaxelPort, deckTools.current() == deckPanel::tool::grow);
         }
 
         if (HaxelPort.getDebugMode() == true)
@@ -1662,6 +1734,9 @@ int main()
             // the deck, and each body beside it at this height (or the whole stack), on one grid, drawn row by row of it together
             const std::vector<exteriorView::stackDeck> stack = exteriorView::stackOf(here, deck, alongside, wholeStack, roofed);
             std::vector<lighting::deck> shown = exteriorView::toDraw(here, deck, stack, wholeStack, fullView);
+            if (underWay)
+                for (lighting::deck& d : shown)
+                    d.builtOnly = true;
             for (const exteriorView::stackDeck& d : stack)
                 if (d.ground)
                     caveFadeOf(*d.body);
@@ -1682,7 +1757,7 @@ int main()
                 const double standing = stack[size_t(yourShown)].body->ground ? you.height : 0.0;   // (the floor it is on: the surface, or a cave's)
                 const sf::Vector2f lift(0.f, float(standing - double(you.deck * terrainTuning::stepsPerDeck)) * terrainTuning::stepPx);
                 youSprite.setTexture(youArt.colours);
-                youSprite.setTextureRect(playerArt::frameRect(playerArt::frameFor(you.facing)));
+                youSprite.setTextureRect(playerArt::frameRect(playerArt::frameFor(turning::turned(you.facing, yourDeck.getHeading()))));
                 youSprite.setOrigin(playerArt::baseX, playerArt::baseY);
                 youSprite.setPosition(yourDeck.tileCentreWorld(you.position) - lift);
                 youFigure.drawable = &youSprite;
@@ -1696,7 +1771,8 @@ int main()
                 youLit.over = youFigure.over;
                 youLit.torchFloor = yourDeck.tileCentreWorld(you.position + you.facing * player::radius) - lift;
                 youLit.torchHeight = playerArt::lensHeight;
-                youLit.torchWay = sf::Vector2f(you.facing.x - you.facing.y, (you.facing.x + you.facing.y) * 0.5f);
+                const sf::Vector2f faces = turning::turned(you.facing, yourDeck.getHeading());
+                youLit.torchWay = sf::Vector2f(faces.x - faces.y, (faces.x + faces.y) * 0.5f);
                 youLit.torchReach = you.torch ? player::torchReach : 0.f;
                 youLit.torchHalfAngle = player::torchHalfAngle;
             }
