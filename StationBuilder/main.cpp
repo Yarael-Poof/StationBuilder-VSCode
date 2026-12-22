@@ -623,13 +623,12 @@ int main()
         // the vessel on screen this frame: building, the tile panel and the views below all work on it
         vessel& here = universe.viewed();
         station& HaxelPort = here.layout;
-        // a ship under way is drawn turned, to the nearest of eight headings, inside and out. a tool or a view that works on
-        // the deck puts it square while it is on. the player (or outside, the ship's middle) stays where it is on the screen
+        // a ship under way is drawn turned, to the nearest of eight headings, inside and out (but not in the middle of a drag
+        // over its tiles). the player (or outside, the ship's middle) stays where it is on the screen
         {
-            const bool square = HaxelPort.getBuildMode() || deleteMode || repairMode || levelMode || blueprintMaker.active() || deckTools.active() ||
-                (!showExterior && (showPowerView || showHeatView || showLiquidView || showItemsView || (HaxelPort.getDebugMode() && showPowerNetwork)));
+            const bool dragging = sf::Mouse::isButtonPressed(sf::Mouse::Left) && (repairMode || blueprintMaker.active() || deckTools.active());
             const float passed = turnClock.restart().asSeconds() * float(simulation.getSpeed());
-            turnedTo.update(here, square, simulation.isPaused() ? 0.f : passed, turnedVessel != &here);
+            turnedTo.update(here, dragging, simulation.isPaused() ? 0.f : passed, turnedVessel != &here);
             if (turnedTo.heading != HaxelPort.getHeading())
             {
                 const sf::Vector2<double> middle = here.flight.centreOnGrid();
@@ -643,7 +642,7 @@ int main()
             turnedVessel = &here;
         }
         // (its blank grid is only for building: under way there are the stars)
-        const bool underWay = shipView::turns(here) && !turnedTo.square;
+        const bool underWay = shipView::turns(here) && !HaxelPort.getBuildMode() && !blueprintMaker.active() && !deckTools.active();
         // the shown deck changed in the whole stack (and on terrain), which is drawn from its floor: the camera goes with it, and
         // the view holds still
         auto showDeckSteady = [&](int _deck) {
@@ -1296,7 +1295,7 @@ int main()
             const sf::Vector2f tileCoords(hoveredTile);
             if (HaxelPort.getBuildMode() == true)
             {
-                buildBar.draw(&textureMaster);
+                buildBar.draw(&textureMaster, HaxelPort.getHeading());
                 std::string screenPos = std::to_string(mousePixel.x) + ","+ std::to_string(mousePixel.y);
                 gui::label(ImVec2(160, 164), ImVec2(67.2f, 18), screenPos);
                 gui::label(ImVec2(160, 184), ImVec2(67.2f, 18), hoveredInLevel ? std::to_string(hoveredTile.x) + "," + std::to_string(hoveredTile.y) : "-");
@@ -1605,9 +1604,9 @@ int main()
         else if ((showPowerView || (HaxelPort.getDebugMode() && showPowerNetwork)) && !guiWantsMouse && hoveredInLevel)
             powerView::drawInspector(power, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel);
         else if (showHeatView && !guiWantsMouse && hoveredInLevel)
-            thermalView::drawInspector(heat, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel);
+            thermalView::drawInspector(heat, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel, HaxelPort.getHeading());
         else if (showLiquidView && !guiWantsMouse && hoveredInLevel)
-            fluidView::drawInspector(liquid, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel);
+            fluidView::drawInspector(liquid, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel, HaxelPort.getHeading());
         else if (showItemsView && !guiWantsMouse && hoveredInLevel)
             logisticsView::drawInspector(items, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel);
         gui::label(ImVec2(13, 70), ImVec2(30, 18), std::to_string(HaxelPort.getCurrentLevel()), true);

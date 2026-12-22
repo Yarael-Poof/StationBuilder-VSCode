@@ -17,8 +17,9 @@ struct ImFont;
 class buildMenu
 {
 public:
-	//draws the panel. call every frame in build mode, between ImGui::SFML::Update and Render
-	void draw(textureManager* _textures);
+	//draws the panel. call every frame in build mode, between ImGui::SFML::Update and Render. _heading: the shown deck's
+	//(turning.h), so the preview is turned as what a click places will be
+	void draw(textureManager* _textures, int _heading = 0);
 	//texture key of the selected menu entry, "" when nothing is selected
 	std::string selectedKey() const;
 	//selects a menu entry as a click on its icon would (a new item starts unturned, a cable or pipe on Auto)
@@ -58,7 +59,7 @@ private:
 	//the mask of sides the placed cable or pipe will connect on
 	int placementMask() const;
 	//the texture that shows what a click places (a wall on its edge, a cable with just its shape's arms)
-	std::string placementTexture(textureManager* _textures) const;
+	std::string placementTexture(textureManager* _textures, int _heading) const;
 	//the texture for an item's menu icon: devices that sit on pipe stubs show the stubs they connect on
 	static std::string iconTexture(const std::string& _key, textureManager* _textures);
 

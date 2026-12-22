@@ -1,3 +1,4 @@
+#include "turning.h"
 #include "fluidView.h"
 #include "machineView.h"
 #include "fluidNetwork.h"
@@ -96,8 +97,11 @@ namespace fluidView
 			else if (liquid)
 				colour = toImGui(liquid->colour, state == fluidState::filled ? 160 : 70);
 			const float k = 0.6f;   //smaller than the tile: the pipe, not the room
-			drawList->AddQuadFilled(toPixel(_window, c + sf::Vector2f(0.f, -16.f * k)), toPixel(_window, c + sf::Vector2f(32.f * k, 0.f)),
-				toPixel(_window, c + sf::Vector2f(0.f, 16.f * k)), toPixel(_window, c + sf::Vector2f(-32.f * k, 0.f)), colour);
+			sf::Vector2f corners[4];
+			_isoLevel->outline(nodes[n].tile, nodes[n].tile, corners);
+			for (sf::Vector2f& corner : corners)
+				corner = c + (corner - c) * k;
+			drawList->AddQuadFilled(toPixel(_window, corners[0]), toPixel(_window, corners[1]), toPixel(_window, corners[2]), toPixel(_window, corners[3]), colour);
 		}
 
 		//pipes, coloured by temperature, with dots moving the way the liquid flows
@@ -172,9 +176,7 @@ namespace fluidView
 			if (nodes[pump.node].level != _level)
 				continue;
 			const sf::Vector2f c = _isoLevel->tileCentreWorld(sf::Vector2f(nodes[pump.node].tile));
-			const sf::Vector2i step = tileSides::neighbourStep(pump.side);
-			//a neighbour's centre is half a tile across and a quarter down for each step in x, back and down for y
-			const sf::Vector2f towards(32.f * float(step.x - step.y), 16.f * float(step.x + step.y));
+			const sf::Vector2f towards = _isoLevel->tileCentreWorld(sf::Vector2f(nodes[pump.node].tile + tileSides::neighbourStep(pump.side))) - c;
 			const ImVec2 base = toPixel(_window, c), tip = toPixel(_window, c + towards * 0.45f);
 			const ImVec2 dir(tip.x - base.x, tip.y - base.y);
 			const float length = std::max(1.f, std::hypot(dir.x, dir.y));
@@ -304,7 +306,7 @@ namespace fluidView
 		return bottom;
 	}
 
-	void drawInspector(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, ImFont* _font)
+	void drawInspector(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, ImFont* _font, int _heading)
 	{
 		const int node = _fluid.network().nodeAt(_level, _tile);
 		if (node < 0)
@@ -357,13 +359,13 @@ namespace fluidView
 			if (pump.node != node)
 				continue;
 			if (!pump.switchedOn)
-				ImGui::TextDisabled("Pump (%s): switched off", tileSides::name(pump.side));
+				ImGui::TextDisabled("Pump (%s): switched off", turning::sideName(pump.side, _heading));
 			else if (pump.powerFraction <= 0.0)
-				ImGui::TextColored(ImVec4(1.f, 0.35f, 0.35f, 1.f), "Pump (%s): no power", tileSides::name(pump.side));
+				ImGui::TextColored(ImVec4(1.f, 0.35f, 0.35f, 1.f), "Pump (%s): no power", turning::sideName(pump.side, _heading));
 			else if (pump.edge < 0)
-				ImGui::TextColored(ImVec4(1.f, 0.75f, 0.2f, 1.f), "Pump (%s): nothing to push into on that side", tileSides::name(pump.side));
+				ImGui::TextColored(ImVec4(1.f, 0.75f, 0.2f, 1.f), "Pump (%s): nothing to push into on that side", turning::sideName(pump.side, _heading));
 			else
-				ImGui::Text("Pump (%s): %.0f kPa, %s", tileSides::name(pump.side), pump.head, flowText(pump.flow).c_str());
+				ImGui::Text("Pump (%s): %.0f kPa, %s", turning::sideName(pump.side, _heading), pump.head, flowText(pump.flow).c_str());
 		}
 		for (const fluidExchanger& exchanger : _fluid.exchangers())
 		{

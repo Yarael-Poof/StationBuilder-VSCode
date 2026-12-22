@@ -25,6 +25,9 @@ namespace turning
 	//the side of the screen's diamond (odd headings: UL stands for up, UR right, LR down, LL left) a side comes to
 	int screenSide(int _side, int _heading);
 
+	//what a side is called as it lies on the screen: "upper left", or "upper" on an odd heading
+	const char* sideName(int _side, int _heading);
+
 	//the tiles of a box of the grid in drawing order: rows down the screen, then along each
 	struct order
 	{

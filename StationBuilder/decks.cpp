@@ -17,15 +17,6 @@ namespace
 		const sf::Vector2i p = _window.mapCoordsToPixel(_world);
 		return ImVec2(float(p.x), float(p.y));
 	}
-	//the ends of a tile's side, in world units: the corners between tiles sit half a tile from their centres
-	void sideEnds(const isometricLevel& _level, sf::Vector2i _tile, int _side, sf::Vector2f& _a, sf::Vector2f& _b)
-	{
-		const float x = float(_tile.x), y = float(_tile.y);
-		static const float ends[4][4] = { { -0.5f, -0.5f, -0.5f, 0.5f }, { -0.5f, -0.5f, 0.5f, -0.5f }, { -0.5f, 0.5f, 0.5f, 0.5f }, { 0.5f, -0.5f, 0.5f, 0.5f } };
-		const float* e = ends[_side & 3];
-		_a = _level.tileCentreWorld(sf::Vector2f(x + e[0], y + e[1]));
-		_b = _level.tileCentreWorld(sf::Vector2f(x + e[2], y + e[3]));
-	}
 	bool builtOn(isometricLevel& _level, sf::Vector2i _tile)
 	{
 		return _level.isInLevel(_tile) && _level.levelTiles[_level.coords2TileIndex(_tile.x, _tile.y)].hasAnything();
@@ -401,7 +392,7 @@ namespace decks
 					{
 						if (lower.hasFloor(sf::Vector2i(x, y) + footprint::step(side)))
 							continue;
-						sideEnds(level, sf::Vector2i(x, y), side, a, b);
+						level.sideEnds(sf::Vector2i(x, y), side, a, b);
 						list->AddLine(pixel(_window, a), pixel(_window, b), IM_COL32(90, 220, 255, 120), 2.f);
 					}
 				}
@@ -418,7 +409,7 @@ namespace decks
 				{
 					if (level.inArea(sf::Vector2i(x, y) + footprint::step(side)))
 						continue;
-					sideEnds(level, sf::Vector2i(x, y), side, a, b);
+					level.sideEnds(sf::Vector2i(x, y), side, a, b);
 					list->AddLine(pixel(_window, a), pixel(_window, b), IM_COL32(255, 200, 80, 190), 2.5f);
 				}
 			}

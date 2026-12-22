@@ -4,6 +4,7 @@
 #include <iostream>
 #include "tileCatalogue.h"
 #include "terrainView.h"
+#include "lineArt.h"
 #include "turning.h"
 #include <imgui.h>
 #include <cmath>
@@ -455,6 +456,34 @@ void isometricLevel::outline(sf::Vector2i _first, sf::Vector2i _last, sf::Vector
 	const int from = 4 - (heading + 1) / 2;
 	for (int i = 0; i < 4; i++)
 		_corners[i] = tileCentreWorld(round[(i + from) % 4]);
+}
+
+void isometricLevel::sideEnds(sf::Vector2i _tile, int _side, sf::Vector2f& _a, sf::Vector2f& _b) const
+{
+	//(the corners between tiles sit half a tile from their centres)
+	static const float ends[4][4] = { { -0.5f, -0.5f, -0.5f, 0.5f }, { -0.5f, -0.5f, 0.5f, -0.5f }, { -0.5f, 0.5f, 0.5f, 0.5f }, { 0.5f, -0.5f, 0.5f, 0.5f } };
+	const float* e = ends[_side & 3];
+	_a = tileCentreWorld(sf::Vector2f(_tile) + sf::Vector2f(e[0], e[1]));
+	_b = tileCentreWorld(sf::Vector2f(_tile) + sf::Vector2f(e[2], e[3]));
+}
+
+tileObject isometricLevel::ghostOf(const std::string& _key, const std::string& _settings, sf::Vector2i _origin) const
+{
+	tileObject ghost(textureMaster, _key);
+	if (!_settings.empty())
+		ghost.applySettingsText(_settings);
+	ghost.origin = _origin;
+	ghost.heading = heading;
+	const sf::Vector2i size = ghost.type ? footprint::turnedSize(*ghost.type, ghost.turns()) : sf::Vector2i(1, 1);
+	const sf::Vector2i front = _origin + size - sf::Vector2i(1, 1);
+	if (heading == 0)
+		ghost.fitSprite(textureMaster, tileCentreWorld(sf::Vector2f(front)) - sf::Vector2f(diamondCentreX, diamondCentreY));
+	else
+		ghost.fitTurned(textureMaster, tileCentreWorld(sf::Vector2f(_origin + front) * 0.5f));
+	const std::string picture = lineArt::pictureOf(ghost, *textureMaster);
+	if (!picture.empty())
+		ghost.setTexture(*textureMaster->getTexture(picture));
+	return ghost;
 }
 
 void isometricLevel::drawTile(sf::RenderWindow& _window, sf::Vector2i _tile, const sf::RenderStates& _states, bool _builtOnly) const

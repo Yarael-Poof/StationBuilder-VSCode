@@ -947,13 +947,12 @@ namespace connections
 		return turned;
 	}
 
-	std::string describe(int _mask)
+	std::string describe(int _mask, int _heading)
 	{
 		if ((_mask & all) == all)
 			return "all sides";
 		if ((_mask & all) == 0)
 			return "none";
-		static const char* names[4] = { "upper left", "upper right", "lower left", "lower right" };
 		std::string text;
 		for (int side : { 0, 1, 3, 2 })   //clockwise, as R turns them
 		{
@@ -961,7 +960,7 @@ namespace connections
 				continue;
 			if (!text.empty())
 				text += ", ";
-			text += names[side];
+			text += turning::sideName(side, _heading);
 		}
 		return text;
 	}

@@ -25,6 +25,11 @@ namespace lineArt
 	int ownSides(const tileTypeInfo& _type);
 	//the texture key for a piece showing just the arms in _mask
 	std::string variantKey(const std::string& _key, int _mask);
+	//a mask of sides as they lie on the screen, on a deck at _heading
+	int screenArms(int _mask, int _heading);
+	//the texture key of a thing on its own, at its turn, shape and heading: a cable with its shape's arms, a pump on its
+	//stubs (what a ghost and the menu's preview show). "" if it has no picture
+	std::string pictureOf(const tileObject& _object, textureManager& _textures);
 	//true for the pieces drawn this way: cables, risers and plain pipes
 	bool isLinePiece(const tileObject& _object);
 	//the sides a piece on a tile links on: those it connects on where the neighbour across has something of the

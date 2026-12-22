@@ -1,3 +1,4 @@
+#include "turning.h"
 #include "thermalView.h"
 #include "thermalNetwork.h"
 #include "isometricLevel.h"
@@ -30,19 +31,6 @@ namespace
 	{
 		const sf::Vector2i p = _window.mapCoordsToPixel(_world);
 		return ImVec2(float(p.x), float(p.y));
-	}
-
-	//the two corners of a tile's side, relative to its centre (world units): the diamond is 64 x 32
-	void sideCorners(int _side, sf::Vector2f& _from, sf::Vector2f& _to)
-	{
-		const sf::Vector2f left(-32.f, 0.f), top(0.f, -16.f), right(32.f, 0.f), bottom(0.f, 16.f);
-		switch (_side)
-		{
-		case 0: _from = left; _to = top; break;      //upper left
-		case 1: _from = top; _to = right; break;     //upper right
-		case 2: _from = left; _to = bottom; break;   //lower left
-		default: _from = bottom; _to = right; break; //lower right
-		}
 	}
 
 	void swatch(sf::Color _colour, const char* _label)
@@ -97,8 +85,9 @@ namespace thermalView
 			const ImVec2 centre = toPixel(_window, c);
 			if (centre.x < -tilePixels || centre.y < -tilePixels || centre.x > display.x + tilePixels || centre.y > display.y + tilePixels)
 				continue;
-			drawList->AddQuadFilled(toPixel(_window, c + sf::Vector2f(0.f, -16.f)), toPixel(_window, c + sf::Vector2f(32.f, 0.f)),
-				toPixel(_window, c + sf::Vector2f(0.f, 16.f)), toPixel(_window, c + sf::Vector2f(-32.f, 0.f)),
+			sf::Vector2f corners[4];
+			_isoLevel->outline(node.tile, node.tile, corners);
+			drawList->AddQuadFilled(toPixel(_window, corners[0]), toPixel(_window, corners[1]), toPixel(_window, corners[2]), toPixel(_window, corners[3]),
 				toImGui(temperatureColour(_heat.temperature(n)), 165));
 			//edges open to space: where the heat pours out
 			for (int s = 0; s < 4; s++)
@@ -107,9 +96,9 @@ namespace thermalView
 				if (side.neighbour >= 0 || side.walls > 0)
 					continue;
 				sf::Vector2f from, to;
-				sideCorners(s, from, to);
-				drawList->AddLine(toPixel(_window, c + from), toPixel(_window, c + to), IM_COL32(0, 0, 0, 200), edgeWidth + 2.f);
-				drawList->AddLine(toPixel(_window, c + from), toPixel(_window, c + to), openToSpaceColour, edgeWidth);
+				_isoLevel->sideEnds(node.tile, s, from, to);
+				drawList->AddLine(toPixel(_window, from), toPixel(_window, to), IM_COL32(0, 0, 0, 200), edgeWidth + 2.f);
+				drawList->AddLine(toPixel(_window, from), toPixel(_window, to), openToSpaceColour, edgeWidth);
 			}
 			//an air duct riser: an arrow up and/or down for its link to the next level, coloured by the air at the
 			//other end (an outline where a level is there but has no floored air duct riser on this tile)
@@ -185,7 +174,7 @@ namespace thermalView
 		return bottom;
 	}
 
-	void drawInspector(const thermalNetwork& _heat, int _level, sf::Vector2i _tile, ImFont* _font)
+	void drawInspector(const thermalNetwork& _heat, int _level, sf::Vector2i _tile, ImFont* _font, int _heading)
 	{
 		const int node = _heat.network().nodeAt(_level, _tile);
 		if (node < 0)
@@ -226,7 +215,7 @@ namespace thermalView
 			else
 				inward = side.conductance * (thermalTuning::outsideTemperature - t);
 			const ImVec4 colour = side.neighbour < 0 && side.walls == 0 ? ImVec4(0.8f, 0.95f, 1.f, 1.f) : ImVec4(1.f, 1.f, 1.f, 1.f);
-			ImGui::TextColored(colour, "  %s, %s %s: %s%s", tileSides::name(s), where, wall, inward >= 0 ? "+" : "-",
+			ImGui::TextColored(colour, "  %s, %s %s: %s%s", turning::sideName(s, _heading), where, wall, inward >= 0 ? "+" : "-",
 				powerView::formatPower(std::abs(inward)).c_str());
 		}
 		const networkNode& n = _heat.network().nodes()[node];

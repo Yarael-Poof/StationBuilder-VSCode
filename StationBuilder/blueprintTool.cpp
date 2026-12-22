@@ -5,6 +5,7 @@
 #include "station.h"
 #include "textureManager.h"
 #include "tileCatalogue.h"
+#include "turning.h"
 #include <imgui.h>
 #include "uiTheme.h"
 #include <imgui-SFML.h>
@@ -95,28 +96,10 @@ blueprintTool::blueprintTool(const std::string& _folder)
 
 std::string blueprintTool::artFor(const blueprintObject& _object, textureManager& _textures)
 {
-	const tileTypeInfo* type = findTileType(_object.key);
-	if (!type)
-		return _object.key;
-	//a line piece: its shape's art
-	if (findSetting(*type, connections::settingKey))
-	{
-		const std::string variant = lineArt::variantKey(_object.key, settingIn(_object.settings, connections::settingKey, connections::all));
-		return _textures.hasTexture(variant) ? variant : _object.key;
-	}
-	//a machine: its art for its turn (if it has its own), on the stubs it connects on, turned (as the build menu's ghost)
-	if (footprint::isMachine(*type))
-	{
-		const int t = ((settingIn(_object.settings, footprint::rotationKey, 0) % 4) + 4) % 4;
-		const std::string turned = _object.key + "@" + std::to_string(t);
-		const std::string art = t > 0 && _textures.hasTexture(turned) ? turned : _object.key;
-		int sides = lineArt::ownSides(*type);
-		for (int i = 0; i < t; i++)
-			sides = connections::rotate(sides);
-		const std::string variant = lineArt::variantKey(art, sides);
-		return _textures.hasTexture(variant) ? variant : art;
-	}
-	return _object.key;
+	tileObject shown(&_textures, _object.key);
+	shown.applySettingsText(_object.settings);
+	const std::string picture = lineArt::pictureOf(shown, _textures);
+	return picture.empty() ? _object.key : picture;
 }
 
 void blueprintTool::say(const std::string& _text, bool _problem)
@@ -271,22 +254,37 @@ void blueprintTool::drawGhost(sf::RenderWindow& _window, station& _station, text
 	isometricLevel* level = _station.getCurrentIsoLevel();
 	const sf::Vector2i origin = placing.originFor(_hovered);
 	const std::vector<blueprints::objectCheck> checks = blueprints::check(*level, placing, origin);
-	//everything relative to the pointed tile's sprite, as the build menu's ghost is
-	const sf::Vector2f anchor = level->tileWorldPosition(sf::Vector2f(_hovered)) +
-		(level->tileCentreWorld(sf::Vector2f(origin)) - level->tileCentreWorld(sf::Vector2f(_hovered)));
 	bool allFit = true;
 	for (const blueprints::objectCheck& c : checks)
 		allFit = allFit && c.fits;
-	for (const drawn& d : layout(placing, _textures))
+	//in the order they would be drawn, as the deck is turned: floors under everything, then each tile's back walls, what
+	//stands on it and its front walls, a big machine with the last of its tiles
+	const int heading = level->getHeading();
+	struct placed { tileObject object; sf::Vector2i tile; int rank; int index; };
+	std::vector<placed> ghosts;
+	for (int i = 0; i < int(placing.objects.size()); i++)
 	{
-		sf::Sprite ghost(*d.texture);
-		ghost.setPosition(anchor + d.corner);
-		if (d.mirrored)
+		const blueprintObject& object = placing.objects[i];
+		if (!_textures.hasTexture(object.key))
+			continue;
+		placed p{ level->ghostOf(object.key, object.settings, origin + object.at), origin + object.at, 2, i };
+		if (const tileTypeInfo* type = p.object.type)
 		{
-			ghost.setOrigin(float(d.texture->getSize().x), 0.f);
-			ghost.setScale(-1.f, 1.f);
+			const sf::Vector2i size = footprint::turnedSize(*type, p.object.turns());
+			p.tile = turning::lastOf(p.object.origin, p.object.origin + size - sf::Vector2i(1, 1), heading);
+			p.rank = type->layer == tileLayer::floor ? 0 : type->layer == tileLayer::wall ? (turning::inFront(type->wallEdge, heading) ? 3 : 1) : 2;
 		}
-		const blueprints::objectCheck& c = checks[d.object];
+		ghosts.push_back(p);
+	}
+	std::stable_sort(ghosts.begin(), ghosts.end(), [&](const placed& _a, const placed& _b) {
+		if ((_a.rank == 0) != (_b.rank == 0))
+			return _a.rank == 0;
+		return _a.tile == _b.tile ? _a.rank < _b.rank : turning::before(_a.tile, _b.tile, heading);
+	});
+	for (placed& p : ghosts)
+	{
+		tileObject& ghost = p.object;
+		const blueprints::objectCheck& c = checks[p.index];
 		//see-through where it goes, fainter where the same is there already, a dark silhouette where it won't go
 		ghost.setColor(c.already ? sf::Color(255, 255, 255, 80) : c.fits ? sf::Color(255, 255, 255, 170) : sf::Color(25, 25, 25, 200));
 		_window.draw(ghost);

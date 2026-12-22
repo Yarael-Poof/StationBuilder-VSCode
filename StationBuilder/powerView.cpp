@@ -261,8 +261,11 @@ namespace powerView
 			else
 				colour = toImGui(faultColour, int(110 + 80 * pulse));
 			const float k = 0.92f;   //a little smaller than the tile, so neighbouring tiles stay distinct
-			drawList->AddQuadFilled(toPixel(_window, c + sf::Vector2f(0.f, -16.f * k)), toPixel(_window, c + sf::Vector2f(32.f * k, 0.f)),
-				toPixel(_window, c + sf::Vector2f(0.f, 16.f * k)), toPixel(_window, c + sf::Vector2f(-32.f * k, 0.f)), colour);
+			sf::Vector2f corners[4];
+			_isoLevel->outline(node.tile, node.tile, corners);
+			for (sf::Vector2f& corner : corners)
+				corner = c + (corner - c) * k;
+			drawList->AddQuadFilled(toPixel(_window, corners[0]), toPixel(_window, corners[1]), toPixel(_window, corners[2]), toPixel(_window, corners[3]), colour);
 		}
 
 		//cable links, coloured by current, with dots moving the way the power flows

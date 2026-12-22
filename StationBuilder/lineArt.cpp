@@ -83,6 +83,35 @@ namespace lineArt
 		return _key + "#" + std::to_string(_mask & connections::all);
 	}
 
+	int screenArms(int _mask, int _heading)
+	{
+		int arms = 0;
+		for (int side = 0; side < 4; side++)
+			if (_mask & (1 << side))
+				arms |= 1 << turning::screenSide(side, _heading);
+		return arms;
+	}
+
+	std::string pictureOf(const tileObject& _object, textureManager& _textures)
+	{
+		if (!_object.type)
+			return _textures.hasTexture(_object.tileTextureKey) ? _object.tileTextureKey : "";
+		int sides = 0;
+		if (isLinePiece(_object))
+			sides = connections::sides(*_object.type, _object.allSettingValues());
+		else
+		{
+			sides = ownSides(*_object.type);
+			for (int t = 0; t < _object.turns(); t++)
+				sides = connections::rotate(sides);
+		}
+		const std::string art = _object.artKey();
+		for (const std::string& key : { variantKey(art, screenArms(sides, _object.heading)), art, _object.tileTextureKey })
+			if (_textures.hasTexture(key))
+				return key;
+		return "";
+	}
+
 	bool isLinePiece(const tileObject& _object)
 	{
 		return _object.type && (_object.type->electrical.conductor || _object.type->items.tube || isPlainPipe(*_object.type));
@@ -178,11 +207,7 @@ namespace lineArt
 						return;
 					//(the sides as they lie on the screen)
 					const int linked = linkedSides(_station, lv, tile, *_object);
-					int arms = 0;
-					for (int side = 0; side < 4; side++)
-						if (linked & (1 << side))
-							arms |= 1 << turning::screenSide(side, level->getHeading());
-					const std::string key = variantKey(_object->artKey(), arms);
+					const std::string key = variantKey(_object->artKey(), screenArms(linked, level->getHeading()));
 					if (_textures.hasTexture(key))
 						_object->setTexture(*_textures.getTexture(key));
 				});

@@ -1,6 +1,7 @@
 #include "buildMenu.h"
 #include "tileCatalogue.h"
 #include "lineArt.h"
+#include "turning.h"
 #include "machineView.h"
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -132,28 +133,14 @@ void buildMenu::nextShape()
 	rotation = 0;
 }
 
-std::string buildMenu::placementTexture(textureManager* _textures) const
+std::string buildMenu::placementTexture(textureManager* _textures, int _heading) const
 {
 	const std::string key = placementKey();
-	if (selectedIsLine())
-	{
-		const std::string variant = lineArt::variantKey(key, placementMask());
-		if (_textures->hasTexture(variant))
-			return variant;
-	}
-	if (selectedIsMachine())
-	{
-		//its art for the turn (if it has its own), on the stubs it connects on, turned
-		const tileTypeInfo* type = findTileType(key);
-		const std::string turned = key + "@" + std::to_string(rotation);
-		const std::string art = rotation > 0 && _textures->hasTexture(turned) ? turned : key;
-		int sides = lineArt::ownSides(*type);
-		for (int t = 0; t < rotation; t++)
-			sides = connections::rotate(sides);
-		const std::string variant = lineArt::variantKey(art, sides);
-		return _textures->hasTexture(variant) ? variant : art;
-	}
-	return iconTexture(key, _textures);
+	tileObject placed(_textures, key);
+	placed.applySettingsText(placementSettings());
+	placed.heading = _heading;
+	const std::string picture = lineArt::pictureOf(placed, *_textures);
+	return picture.empty() ? key : picture;
 }
 
 std::string buildMenu::iconTexture(const std::string& _key, textureManager* _textures)
@@ -170,28 +157,11 @@ void buildMenu::drawGhost(sf::RenderWindow& _window, isometricLevel* _level, sf:
 	if (key.empty() || !_level->isInLevel(_tile) || !_textures->hasTexture(key))
 		return;
 	const sf::Vector2f tileCoords(_tile);
-	const sf::Texture& texture = *_textures->getTexture(placementTexture(_textures));
-	sf::Sprite ghost(texture);
-	ghost.setPosition(_level->tileWorldPosition(tileCoords));
+	//a machine goes over its whole footprint, turned, with the pointed tile at its middle
 	const tileTypeInfo* type = findTileType(key);
-	sf::Vector2i origin = _tile, size(1, 1);
-	if (type && footprint::isMachine(*type))
-	{
-		//a machine: over its whole footprint, turned, with the pointed tile at its middle; drawn from its front tile as
-		//the placed one is (mirrored on a quarter turn when it is not square and has no art of its own for it)
-		size = footprint::turnedSize(*type, rotation);
-		origin = footprint::originFor(_tile, size);
-		const sf::Vector2i front = origin + size - sf::Vector2i(1, 1);
-		const sf::Vector2f frontRoot = _level->tileWorldPosition(sf::Vector2f(_tile)) +
-			(_level->tileCentreWorld(sf::Vector2f(front)) - _level->tileCentreWorld(sf::Vector2f(_tile)));
-		ghost.setPosition(frontRoot + sf::Vector2f(32.f - 32.f * float(size.x), 64.f - float(texture.getSize().y)));
-		const bool ownArt = rotation > 0 && _textures->hasTexture(key + "@" + std::to_string(rotation));
-		if ((rotation & 1) && type->footprint.x != type->footprint.y && !ownArt)
-		{
-			ghost.setOrigin(float(texture.getSize().x), 0.f);
-			ghost.setScale(-1.f, 1.f);
-		}
-	}
+	const sf::Vector2i size = type && footprint::isMachine(*type) ? footprint::turnedSize(*type, rotation) : sf::Vector2i(1, 1);
+	const sf::Vector2i origin = footprint::originFor(_tile, size);
+	tileObject ghost = _level->ghostOf(key, placementSettings(), origin);
 	//see-through if a click would place it, a dark silhouette if the tile would refuse it (a red tint wouldn't show on
 	//the red walls, or on the hovered tile, which build mode already tints red)
 	const bool fits = placesHere() && _level->canAddToTile(tileCoords, key, placementSettings());
@@ -212,7 +182,7 @@ void buildMenu::setScale(float _scale, ImFont* _font)
 	font = _font;
 }
 
-void buildMenu::draw(textureManager* _textures)
+void buildMenu::draw(textureManager* _textures, int _heading)
 {
 	const float s = scale;
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -308,7 +278,7 @@ void buildMenu::draw(textureManager* _textures)
 	if (chosen && _textures->hasTexture(chosen->key))
 	{
 		//the picture shows what a click places: turned, or just the arms of a cable's or pipe's shape
-		ImGui::Image(*_textures->getTexture(placementTexture(_textures)), sf::Vector2f(previewSize * s, previewSize * s));
+		ImGui::Image(*_textures->getTexture(placementTexture(_textures, _heading)), sf::Vector2f(previewSize * s, previewSize * s));
 		ImGui::SameLine(0.f, panelMargin * s);
 		ImGui::BeginGroup();
 		ImGui::PushTextWrapPos(0.f);
@@ -327,11 +297,10 @@ void buildMenu::draw(textureManager* _textures)
 		}
 		else
 			ImGui::TextColored(uiTheme::bright(), "%s", family ? family->name.c_str() : chosen->name.c_str());
-		static const char* sides[4] = { "upper left", "upper right", "lower left", "lower right" };
 		if (family && chosen->layer == tileLayer::wall)
-			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "on the %s edge (R turns it)", sides[chosen->wallEdge]);
+			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "on the %s edge (R turns it)", turning::sideName(chosen->wallEdge, _heading));
 		else if (family && chosen->fluid.pump && chosen->fluid.pumpSide >= 0)
-			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "pushes %s (R turns it)", sides[chosen->fluid.pumpSide]);
+			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "pushes %s (R turns it)", turning::sideName(chosen->fluid.pumpSide, _heading));
 		else if (footprint::isMachine(*chosen))
 		{
 			//a machine: its size as turned, and its ports (marked on the ghost in the world)
@@ -349,7 +318,7 @@ void buildMenu::draw(textureManager* _textures)
 		else if (selectedIsLine())
 		{
 			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "%s: %s", connections::shapeName(lineShape),
-				lineShape == connections::shape::automatic ? "joins whatever is next to it" : connections::describe(placementMask()).c_str());
+				lineShape == connections::shape::automatic ? "joins whatever is next to it" : connections::describe(placementMask(), _heading).c_str());
 			ImGui::TextDisabled("R turns it, Shift+R changes shape");
 		}
 		const std::string electricalText = electrical::summary(chosen->electrical);

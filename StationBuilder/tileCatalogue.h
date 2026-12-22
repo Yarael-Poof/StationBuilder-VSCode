@@ -397,8 +397,8 @@ namespace connections
 	int opposite(int _side);
 	//turns a mask a quarter turn clockwise on screen: UL -> UR -> LR -> LL -> UL
 	int rotate(int _mask);
-	//"upper left, lower right" etc.; "none" for 0, "all sides" for 15
-	std::string describe(int _mask);
+	//"upper left, lower right" etc.; "none" for 0, "all sides" for 15. as they lie on the screen, on a deck at _heading
+	std::string describe(int _mask, int _heading = 0);
 
 	//the shapes a cable or pipe can be placed as, picked with Shift+R and turned with R
 	enum class shape { automatic, straight, corner, junction };

@@ -18,5 +18,5 @@ namespace fluidView
 	//the colour key and the station's liquid totals, pinned to the right edge with its top at _top. returns its bottom
 	float drawLegend(const fluidNetwork& _fluid, float _top, float _scale, ImFont* _font);
 	//a tile's liquid: its network, temperature, pressure, the flow on each side, its tanks, pumps and exchangers
-	void drawInspector(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, ImFont* _font);
+	void drawInspector(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, ImFont* _font, int _heading = 0);
 }

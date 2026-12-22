@@ -39,6 +39,12 @@ namespace turning
 		return round[faces(_side, wrap(_heading) & ~1) / 2];
 	}
 
+	const char* sideName(int _side, int _heading)
+	{
+		static const char* const names[8] = { "upper left", "upper", "upper right", "right", "lower right", "lower", "lower left", "left" };
+		return names[faces(_side, _heading)];
+	}
+
 	sf::Vector2i order::at(int _row, int _column) const
 	{
 		switch (way())

@@ -2,6 +2,7 @@
 #include "player.h"
 #include "station.h"
 #include "tileCatalogue.h"
+#include "turning.h"
 #include "electricalNetwork.h"
 #include "powerView.h"
 #include "thermalNetwork.h"
@@ -178,7 +179,7 @@ namespace
 
 	//a fluid item's liquid: its network, temperature and flow; a tank's contents; a pump's push; an exchanger's heat.
 	//_fluidIndex: which of the tile's fluid objects it is; _tankIndex: which of its tanks
-	void fluidReadings(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, const tileTypeInfo& _type, int _fluidIndex, int _tankIndex)
+	void fluidReadings(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, const tileTypeInfo& _type, int _fluidIndex, int _tankIndex, int _heading)
 	{
 		const int node = _fluid.network().nodeAt(_level, _tile);
 		if (node < 0)
@@ -237,9 +238,9 @@ namespace
 				else if (pump.powerFraction <= 0.0)
 					ImGui::TextColored(red, "no power: it needs a cable on its tile, on a live network");
 				else if (pump.edge < 0)
-					ImGui::TextColored(amber, "nothing on its %s side to push into", tileSides::name(pump.side));
+					ImGui::TextColored(amber, "nothing on its %s side to push into", turning::sideName(pump.side, _heading));
 				else
-					ImGui::Text("pushing %s: %.0f kPa, %.2f L/s", tileSides::name(pump.side), pump.head, pump.flow);
+					ImGui::Text("pushing %s: %.0f kPa, %.2f L/s", turning::sideName(pump.side, _heading), pump.head, pump.flow);
 			}
 		}
 		if (_type.fluid.exchange > 0.0)
@@ -438,7 +439,7 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 		if (type.electrical.conductor && type.electrical.vertical)
 			riserLinks(_power, selectedLevel, selectedTile);
 		if (type.fluid.carriesLiquid && _fluid)
-			fluidReadings(*_fluid, selectedLevel, liquidTile, type, bigMachine ? 0 : fluidIndex, bigMachine ? 0 : tankIndex);
+			fluidReadings(*_fluid, selectedLevel, liquidTile, type, bigMachine ? 0 : fluidIndex, bigMachine ? 0 : tankIndex, level->getHeading());
 		if (type.fluid.vertical && _fluid)
 			pipeRiserLinks(*_fluid, selectedLevel, selectedTile);
 		if (type.thermal.ductConductance > 0.0 && _heat)
@@ -527,7 +528,7 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 			{
 				const sf::Vector2i at = object->origin + port.cell;
 				line += std::string(line.empty() ? "" : ", ") + portKindName(port.carries) + (port.flow == portInfo::direction::both ? "" : std::string(" ") +
-					portFlowName(port.flow)) + " at " + std::to_string(at.x) + "," + std::to_string(at.y) + " " + tileSides::name(port.side);
+					portFlowName(port.flow)) + " at " + std::to_string(at.x) + "," + std::to_string(at.y) + " " + turning::sideName(port.side, level->getHeading());
 			}
 			ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 420.f * s);
 			ImGui::TextDisabled("ports: %s", line.c_str());
@@ -536,7 +537,7 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 
 		//a cable's, riser's or pipe's shape: the sides it connects on (set when it was placed)
 		if (findSetting(type, connections::settingKey))
-			ImGui::TextDisabled("connects on: %s", connections::describe(connections::sides(type, object->allSettingValues())).c_str());
+			ImGui::TextDisabled("connects on: %s", connections::describe(connections::sides(type, object->allSettingValues()), level->getHeading()).c_str());
 
 		//a riser: what it carries. switching it switches the risers stacked above and below with it (done after the
 		//panel is drawn, since it swaps the objects)

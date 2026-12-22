@@ -19,5 +19,5 @@ namespace thermalView
 	//the colour key and the station's temperatures, pinned to the right edge with its top at _top. returns its bottom
 	float drawLegend(const thermalNetwork& _heat, float _top, float _scale, ImFont* _font);
 	//a floored tile's temperature, what it holds, the heat coming in from devices and across each side
-	void drawInspector(const thermalNetwork& _heat, int _level, sf::Vector2i _tile, ImFont* _font);
+	void drawInspector(const thermalNetwork& _heat, int _level, sf::Vector2i _tile, ImFont* _font, int _heading = 0);
 }

@@ -2,7 +2,8 @@
 
 Status: agreed in part (2026-12-22): the deck turns with the ship. Questions 2 and 3 go by the recommendation unless Mike
 says otherwise. Step 1 is built (shipView.h/.cpp, shipview_test, shipview_render), tried and liked; its trails were then made
-shorter and slower. Step 2 is built (turning.h/.cpp, below), tried and liked. Step 3 is next.
+shorter and slower. Step 2 is built (turning.h/.cpp, below), tried and liked; both are on
+master. Step 3 is built and on master too. Step 4 is next.
 
 ## What was asked (Mike, 2026-12-22)
 - Player ships turn in 45 degree steps in the game. The Black Works art is made in eight headings from now on.
@@ -82,6 +83,12 @@ shorter and slower. Step 2 is built (turning.h/.cpp, below), tried and liked. St
    - The blank "Empty" grid isn't drawn under way.
 3. Working on a turned deck: picking, building and the other tools, overlays, walking. (Added by turning the deck too. Until
    it is in, picking a tool shows the deck unturned.)
+   Built 2026-12-22. As built:
+   - Nothing puts the deck square any more: every tool and view works at all eight headings (this replaces step 2's rule).
+   - The deck doesn't turn in the middle of a drag (copy, repair, deck areas). It catches up when the mouse is let go.
+   - A ghost is made as the placed thing is, so it shows just what a click places (isometricLevel::ghostOf).
+   - The panels name sides as they lie on the screen ("upper", "right") on a turned deck.
+   - The blank grid shows while building, placing a blueprint or changing the deck's area, and is hidden otherwise under way.
 4. The station, asteroids and other ships drawn around a flying ship, so leaving and docking can be watched.
 5. Flying by hand from the ship view. (Question 3.)
 

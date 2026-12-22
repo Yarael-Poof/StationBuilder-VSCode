@@ -107,6 +107,11 @@ public:
 	//the corners of some tiles on the screen, from _first to _last, clockwise from the highest (the upper left one on an
 	//odd heading)
 	void outline(sf::Vector2i _first, sf::Vector2i _last, sf::Vector2f _corners[4]) const;
+	//the ends of one side of a tile on the screen
+	void sideEnds(sf::Vector2i _tile, int _side, sf::Vector2f& _a, sf::Vector2f& _b) const;
+	//something as it would look placed with its upper tile (or its one tile) there, on the deck as it is turned; it isn't
+	//placed, and may be off the deck. the build menu's and the blueprints' ghosts
+	tileObject ghostOf(const std::string& _key, const std::string& _settings, sf::Vector2i _origin) const;
 	//what a tile draws, in its order (_visit(tileObject*)). a big machine comes with the last of its tiles
 	//to be drawn, whichever one it stands on
 	template <typename F>

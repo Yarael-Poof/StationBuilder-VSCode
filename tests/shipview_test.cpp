@@ -52,8 +52,13 @@ int main()
     f.heading = 3.14159265358979 / 2.0;
     check(near2(shipView::motionOf(ship).way, { -32.f, 16.f }), "turned a quarter, the same way is still the same way on the screen");
     shipView::attitude at;
-    at.update(ship, true, 0.f, true);
-    check(at.heading == 0 && near2(shipView::motionOf(ship, at.lean).way, { 32.f, 16.f }), "drawn square for a tool, it is along its own x");
+    at.update(ship, false, 0.f, true);
+    check(at.heading == 2, "a quarter turn is the second heading");
+    f.heading = 3.14159265358979;
+    at.update(ship, true, 0.1f, false);
+    check(at.heading == 2, "it doesn't turn on in the middle of a drag");
+    at.update(ship, false, 0.1f, false);
+    check(at.heading == 4, "but does once that is let go");
 
     // ---- which of the eight headings ----
     const double degree = 3.14159265358979 / 180.0;
@@ -175,6 +180,67 @@ int main()
         check(near2(x1, { 0.f, 22.63f }) && near2(y1, { -45.25f, 0.f }), "an eighth round: x straight down the screen, y to the left");
         check(near2(walking::screenToGrid({ 0.f, 1.f }, 1), { 1.f, 0.f }) && near2(walking::screenToGrid({ 1.f, 0.f }, 2), walking::screenToGrid({ 0.f, -1.f }, 0)),
             "walking keeps to the screen's ways");
+        // ---- working on it turned: a ghost shows just what a click places ----
+        {
+            station yard(&tm);
+            yard.appendNewIsoLevel(9, 9, 64, "floor");
+            isometricLevel& ground = *yard.getIsoLevel(0.f);
+            int placed = 0;
+            std::string wrong;
+            for (const tileTypeInfo& type : tileCatalogue())
+            {
+                if (type.layer == tileLayer::background || type.layer == tileLayer::floor || type.outside || type.removed || !tm.hasTexture(type.key))
+                    continue;
+                for (int h = 0; h < 8; h++)
+                {
+                    yard.turnTo(h);
+                    const std::string settings = footprint::isMachine(type) ? "r=" + std::to_string(h % 4) : "";
+                    if (!ground.addObjectToTile({ 5.f, 5.f }, type.key, settings))
+                        continue;
+                    placed++;
+                    tileObject* real = nullptr;
+                    for (const tile& t : ground.levelTiles)
+                        t.forEachObject([&](tileObject* o) { if (!o->isPart() && o->type == &type) real = o; });
+                    const sf::Vector2i from = footprint::originFor({ 5, 5 }, footprint::turnedSize(type, footprint::isMachine(type) ? h % 4 : 0));
+                    const tileObject ghost = ground.ghostOf(type.key, settings, from);
+                    if (!real || ghost.getPosition() != real->getPosition() || ghost.getScale() != real->getScale() || ghost.getOrigin() != real->getOrigin() ||
+                        ghost.getTextureRect() != real->getTextureRect() || (!tm.hasTexture(lineArt::variantKey(real->artKey(), 0)) && ghost.getTexture() != real->getTexture()))
+                        wrong += " " + type.key + "@" + std::to_string(h);
+                    if (real)
+                    {
+                        // (built on a turned deck, it is where it belongs when the deck comes square)
+                        const sf::Vector2f there = real->getPosition();
+                        yard.turnTo(h + 3);
+                        yard.turnTo(h);
+                        if (real->getPosition() != there)
+                            wrong += " " + type.key + " moved";
+                    }
+                    ground.removeTopObjectFromTile({ 5.f, 5.f });
+                }
+            }
+            check(placed > 100 && wrong.empty(), std::to_string(placed) + " things built on a deck at every heading, each where its ghost was" + wrong);
+        }
+        check(std::string(turning::sideName(0, 0)) == "upper left" && std::string(turning::sideName(0, 1)) == "upper" && std::string(turning::sideName(3, 3)) == "left" &&
+            connections::describe(1 | 8, 0) == "upper left, lower right" && connections::describe(1 | 8, 1) == "upper, lower", "sides are named as they lie on the screen");
+        check(lineArt::screenArms(1 | 8, 2) == (2 | 4), "a cable's arms turn with the deck");
+        {
+            sf::Vector2f a, b, c[4];
+            bool on = true;
+            for (int h = 0; h < 8; h++)
+            {
+                s.turnTo(h);
+                deck.outline({ 4, 4 }, { 4, 4 }, c);
+                for (int side = 0; side < 4; side++)
+                {
+                    deck.sideEnds({ 4, 4 }, side, a, b);
+                    int corners = 0;
+                    for (const sf::Vector2f& corner : c) corners += near2(corner, a) + near2(corner, b);
+                    const sf::Vector2f out = (a + b) * 0.5f - deck.tileCentreWorld({ 4.f, 4.f });
+                    on = on && corners == 2 && (out.y > 1.f ? turning::inFront(side, h) : out.y < -1.f ? !turning::inFront(side, h) : true);
+                }
+            }
+            check(on, "a tile's side runs between two of its corners, on the side of it the walls are drawn");
+        }
         s.turnTo(0);
         lineArt::update(s, tm);
         check(sprites() == square, "square again, every sprite is back where it was");

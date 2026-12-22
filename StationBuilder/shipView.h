@@ -26,9 +26,9 @@ namespace shipView
 		//rad: how far space is turned on the screen from how it lies, so that a ship flying straight at a heading between two
 		//has its stars go straight back past it. it eases, so while the ship turns the stars keep their way
 		double lean = 0.0;
-		bool square = false;
-		//_square: drawn unturned, whatever its heading (a tool or a view is on). _steady seconds went by. _first: just come on screen
-		void update(const vessel& _body, bool _square, float _seconds, bool _first);
+		//_hold: the deck keeps as it is turned for now (a drag over its tiles is going on). _seconds went by. _first: just
+		//come on screen
+		void update(const vessel& _body, bool _hold, float _seconds, bool _first);
 	};
 	//a body that turns on the screen: a ship under way (parked, landed and docked ones stand square on their grid)
 	bool turns(const vessel& _body);

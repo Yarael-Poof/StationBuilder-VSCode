@@ -42,19 +42,20 @@ namespace shipView
 
 	bool turns(const vessel& _body) { return _body.ship && !_body.onGrid && !_body.flight.docked && !_body.ground; }
 
-	void attitude::update(const vessel& _body, bool _square, float _seconds, bool _first)
+	void attitude::update(const vessel& _body, bool _hold, float _seconds, bool _first)
 	{
 		const double eighth = 3.14159265358979 / 4.0;
-		const bool put = _first || square != _square;   //(put square for a tool, or turned back after it: at once)
-		square = _square;
-		heading = _square || !turns(_body) ? 0 : headingFor(_body.flight.heading, _first ? int(std::lround(_body.flight.heading / eighth)) : heading);
+		if (!turns(_body))
+			heading = 0;
+		else if (_first || !_hold)
+			heading = headingFor(_body.flight.heading, _first ? int(std::lround(_body.flight.heading / eighth)) : heading);
 		if (_body.ground || _body.onGrid || _body.flight.docked)
 		{
 			lean = 0.0;
 			return;
 		}
 		const double wanted = std::remainder(double(heading) * eighth - _body.flight.heading, 8.0 * eighth);
-		lean = put || _square ? wanted : lean + std::remainder(wanted - lean, 8.0 * eighth) * (1.0 - std::exp(-double(_seconds) / 2.5));
+		lean = _first ? wanted : lean + std::remainder(wanted - lean, 8.0 * eighth) * (1.0 - std::exp(-double(_seconds) / 2.5));
 	}
 
 	motion motionOf(const vessel& _body, double _lean)
