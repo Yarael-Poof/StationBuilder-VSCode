@@ -486,29 +486,29 @@ namespace lighting
 		s.generation = catalogueGeneration();
 		s.joinsFloors = _joinFloors;
 		const int w = int(_level.getSizeW()), h = int(_level.getSizeH());
-		auto wallOn = [&](int _x, int _y, int _edge) {
-			if (!_level.isInLevel(sf::Vector2i(_x, _y)))
-				return false;
-			bool found = false;
-			_level.levelTiles[size_t(_level.coords2TileIndex(_x, _y))].forEachObject([&](tileObject* _o) {
-				if (_o->layer == tileLayer::wall && _o->wallEdge == _edge)
-					found = true;
+		//each tile's walls (bits 0-3, by edge) and its floor (bit 4), read from the tiles with something built on them (a
+		//bare tile has neither): the flood below looks them up for every tile it passes
+		std::vector<std::uint8_t> built(_level.levelTiles.size(), 0);
+		for (int i : _level.builtTiles())
+		{
+			const tile& t = _level.levelTiles[size_t(i)];
+			t.forEachObject([&](tileObject* _o) {
+				if (_o->layer == tileLayer::wall && _o->wallEdge >= 0 && _o->wallEdge < 4)
+					built[size_t(i)] |= std::uint8_t(1 << _o->wallEdge);
 			});
-			return found;
+			if (t.hasFloor())
+				built[size_t(i)] |= 16;
+		}
+		auto wallOn = [&](int _x, int _y, int _edge) {
+			return _level.isInLevel(sf::Vector2i(_x, _y)) && (built[size_t(_level.coords2TileIndex(_x, _y))] & (1 << _edge)) != 0;
 		};
+		auto floorOn = [&](sf::Vector2i _t) { return _level.isInLevel(_t) && (built[size_t(_level.coords2TileIndex(_t.x, _t.y))] & 16) != 0; };
 		//rooms: tiles joined to their neighbours where no wall stands between them, floors with floors and open tiles with
 		//open tiles (walls: 0 UL the -x side, 1 UR -y, 2 LL +y, 3 LR +x)
 		s.rooms.assign(_level.levelTiles.size(), 0);
 		//(a deck with nothing built on it, as a big site's decks over the ground mostly are: one open room, nothing that
 		//lights; no need to flood through it tile by tile)
-		bool anything = false;
-		for (const tile& t : _level.levelTiles)
-			if (t.hasAnything())
-			{
-				anything = true;
-				break;
-			}
-		if (!anything)
+		if (_level.builtTiles().empty())
 		{
 			for (int y = 1; y <= h; y++)
 				for (int x = 1; x <= w; x++)
@@ -525,7 +525,7 @@ namespace lighting
 				const int start = _level.coords2TileIndex(x0, y0);
 				if (s.rooms[size_t(start)] != 0 || !_level.inArea(sf::Vector2i(x0, y0)))
 					continue;
-				const bool floored = _level.hasFloor(sf::Vector2i(x0, y0));
+				const bool floored = floorOn(sf::Vector2i(x0, y0));
 				const int room = ++s.roomCount;
 				s.rooms[size_t(start)] = room;
 				std::vector<sf::Vector2i> todo{ { x0, y0 } };
@@ -540,7 +540,7 @@ namespace lighting
 						if (!_level.isInLevel(n) || !_level.inArea(n))
 							continue;
 						const int i = _level.coords2TileIndex(n.x, n.y);
-						if (s.rooms[size_t(i)] != 0 || (!_joinFloors && _level.hasFloor(n) != floored))
+						if (s.rooms[size_t(i)] != 0 || (!_joinFloors && floorOn(n) != floored))
 							continue;
 						if (wallOn(t.x, t.y, way.mine) || wallOn(n.x, n.y, way.theirs))
 							continue;
@@ -555,17 +555,16 @@ namespace lighting
 			for (int x = 1; x <= w; x++)
 			{
 				const int room = s.rooms[size_t(_level.coords2TileIndex(x, y))];
-				if (room != 0 && !_level.hasFloor(sf::Vector2i(x, y)))
+				if (room != 0 && !floorOn(sf::Vector2i(x, y)))
 					s.outdoor[size_t(room)] = 1;
 			}
 		//what lights, gives off steam or smoke, and where sparks can fly
 		std::uniform_real_distribution<float> phase(0.f, 6.283f);
-		for (int y = 1; y <= h; y++)
-			for (int x = 1; x <= w; x++)
+		for (int index : _level.builtTiles())
 			{
+				const int x = index % w + 1, y = index / w + 1;
 				if (!_level.inArea(sf::Vector2i(x, y)))
 					continue;
-				const int index = _level.coords2TileIndex(x, y);
 				_level.levelTiles[size_t(index)].forEachObject([&](tileObject* _o) {
 					if (!_o->type || _o->isPart())
 						return;

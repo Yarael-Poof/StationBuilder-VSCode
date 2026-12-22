@@ -8,6 +8,7 @@
 #include "processing.h"
 #include "flight.h"
 #include "repair.h"
+#include "levelling.h"
 #include "tileCatalogue.h"
 #include "terrain.h"
 #include "terrainView.h"
@@ -176,6 +177,7 @@ struct vessel
 	processingSystem machines;
 	flightSystem flight;         //a ship's engines and motion; the station just keeps still
 	repairSystem repairs;        //what is being mended (repair.h)
+	levellingSystem levelling;   //its terrain being levelled (levelling.h)
 	//its terrain (an asteroid, a planet's surface), if it has one: on its decks' grid, its heights from its deck 0's floor;
 	//and what is drawn of it (made again when it, or the deck it is seen from, changes)
 	std::unique_ptr<terrain> ground;
@@ -304,6 +306,10 @@ public:
 	vessel& add(const std::string& _name, bool _ship);
 	//a new ship with the starter layout (shipLayout::starter), a little way from the others, facing up the map
 	vessel& newShip();
+	//(debug) a ship of the player's (a new one if they have none) jumped for free to a region of a kind with a landing
+	//site (charted first if there is none of it yet) and set straight down on the flat ground in its middle. the
+	//ship's number, or -1 and why
+	int debugLand(const regionKindInfo& _kind, std::string* _whyNot = nullptr);
 	//takes away every body but the station, and every region but home (before loading)
 	void clearShips();
 

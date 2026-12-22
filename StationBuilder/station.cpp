@@ -168,7 +168,10 @@ int station::insertNewIsoLevel(int _at, float _levelSizeW, float _levelSizeH, fl
 void station::relinkLevels()
 {
 	for (int i = 0; i < int(isoLayerList.size()); i++)
+	{
 		isoLayerList[i].setLevelBelow(i > 0 ? &isoLayerList[i - 1] : nullptr);
+		isoLayerList[i].setGround(groundRef, i);
+	}
 }
 void station::setTextureManager(textureManager* _textureManager)
 {

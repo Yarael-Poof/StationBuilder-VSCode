@@ -110,6 +110,7 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/lighting.cpp
     ${SRC_DIR}/damageLook.cpp
     ${SRC_DIR}/repair.cpp
+    ${SRC_DIR}/levelling.cpp
     ${SRC_DIR}/player.cpp
     ${SRC_DIR}/inventoryView.cpp
 )

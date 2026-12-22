@@ -69,9 +69,9 @@ void processingSystem::refresh()
 	for (int l = 0; l < stationRef->getLayerListSize(); l++)
 	{
 		isometricLevel* level = stationRef->getIsoLevel(float(l));
-		for (tile& t : level->levelTiles)
+		for (int i : level->builtTiles())
 		{
-			t.forEachObject([&](tileObject* _object) {
+			level->levelTiles[size_t(i)].forEachObject([&](tileObject* _object) {
 				if (!_object->type || _object->isPart() || !recipes::isProcessor(*_object->type))
 					return;
 				processorState state;

@@ -211,11 +211,12 @@ void tileNetwork::build(station& _station)
 		const int height = int(isoLevel->getSizeH());
 		const int tileCount = int(isoLevel->levelTiles.size());
 		levelSize[level] = sf::Vector2i(width, height);
-		nodeOfTile[level].assign(tileCount, -1);
-		if (width <= 0)
+		//(a deck with nothing built has no nodes: nodeAt finds none on it with its list left empty)
+		if (width <= 0 || isoLevel->builtTiles().empty())
 			continue;
+		nodeOfTile[level].assign(tileCount, -1);
 
-		for (int i = 0; i < tileCount; i++)
+		for (int i : isoLevel->builtTiles())
 		{
 			//most tiles have nothing of this medium: check before building a node
 			bool any = false;

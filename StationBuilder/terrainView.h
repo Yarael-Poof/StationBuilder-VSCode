@@ -21,6 +21,9 @@ namespace terrainCut
 //the tile whose drawn top a point on the screen is over, seen from _shownDeck (the same cutaway as the mesh, or none if
 //_uncut): the tile's top is drawn up the screen by its height, so the tops round the point are tried, the front one first
 sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck, bool _uncut = false);
+//a tile's top as drawn (as pickOnTerrain sees it): its corners on the screen, top, right, bottom, left. false where
+//nothing of it is drawn
+bool terrainTileOnScreen(const isometricLevel& _level, const terrain& _ground, sf::Vector2i _tile, int _shownDeck, bool _uncut, sf::Vector2f _corners[4]);
 //a tile's top as drawn with the cutaway at a deck's top (_cutDeck; terrainCut::none for no cut): its own top, if that is
 //under the cut; else cut there: the cut plane where rock is under it (_cutPlane), or the floor of a cave the cut goes
 //through. a cave's mouth is drawn flat at its floor. _has: false where nothing of it is drawn

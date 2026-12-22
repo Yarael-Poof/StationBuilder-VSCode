@@ -500,6 +500,8 @@ struct groundInfo
 	sf::Color top = sf::Color(140, 124, 104);   //its surface
 	sf::Color face = sf::Color(112, 98, 84);    //its rock where the ground drops (in bands: the strata)
 	double kg = 10000.0;                        //a cell of it: a tile across (2 m x 2 m), half a deck deep
+	std::string yields;                         //the solid material cutting it gives (levelling: into storage, and filling
+	                                            //with it takes it back); "" if none: it can't be cut or filled
 };
 //every ground in the content files
 const std::vector<groundInfo>& groundCatalogue();

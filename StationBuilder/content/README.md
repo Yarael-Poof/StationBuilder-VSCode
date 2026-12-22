@@ -520,6 +520,7 @@ nav panel's "Add terrain (test)": rolling hills, a cliff with a cave in it, seam
 | `top` | `"#rrggbb"`: its surface |
 | `face` | `"#rrggbb"`: its rock where the ground drops. Default: its top, darker |
 | `kg` | One cell's mass (a tile across, half a deck deep), above 0. Default 10000 |
+| `yields` | The solid material (`[material.<key>]`) cutting it gives. The levelling tool puts what it cuts in containers, and fills with it from them. Left out: the ground can't be levelled |
 
 ```toml
 [ground.ironRock]
@@ -527,6 +528,7 @@ name = "Iron rock"
 top = "#946450"
 face = "#8a5440"
 kg = 16000
+yields = "stonyiron_chunk"
 ```
 
 ## Lighting: lights, glow, steam and smoke

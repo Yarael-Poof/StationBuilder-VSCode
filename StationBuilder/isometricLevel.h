@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string>
 #include <cstdint>
+class terrain;
 
 //something that moves about a deck (the player), drawn in among its tiles: after the tile `after` (the last, in drawing
 //order, of the tiles it is over), then the front walls of each tile it is over drawn again, in front of it
@@ -138,6 +139,9 @@ public:
 	bool setDamage(tileObject* _object, double _damage);
 	//a new, never used before revision number (shared by every level and the station)
 	static std::uint64_t newRevision();
+	//the tiles with something built on them (a floor, a wall or a fixture; indices into levelTiles, in order), found
+	//again when the revision changes: a big site's decks are mostly bare, so what scans a deck for what is on it scans these
+	const std::vector<int>& builtTiles() const;
 
 	//the deck's area: where on it things can be built. every deck uses the station's whole grid, so they line up (a
 	//riser on tile 5,6 meets the one on 5,6 of the deck above); the area is what makes one deck small, another large,
@@ -155,14 +159,24 @@ public:
 	//the deck directly below (kept up to date by the station), whose roofs things can be mounted on. nullptr for the lowest
 	void setLevelBelow(const isometricLevel* _below) { below = _below; }
 	const isometricLevel* levelBelow() const { return below; }
+	//the terrain of the body this deck is on (an asteroid's, a planet's surface), and which of its decks this is (kept up
+	//to date by the station): rock reaching into the deck's height on a tile keeps anything from being built there
+	//(the levelling tool cuts it away first). rock below the deck's floor doesn't: a floor can stand over lower ground
+	void setGround(const terrain* _ground, int _deck) { ground = _ground; groundDeck = _deck; }
+	const terrain* groundUnder() const { return ground; }
+	bool rockIn(sf::Vector2i _tile) const;
 	//would something mounted outside, covering these tiles, be held on: beside the hull (a floored tile next to one of
 	//them, on this deck) or on a roof (a floor directly below one of them, on the deck below)
 	bool mountedOutside(const std::vector<sf::Vector2i>& _tiles) const;
 
 protected:
 	std::uint64_t revision = newRevision();
+	mutable std::vector<int> builtList;          //builtTiles, as at builtListRevision
+	mutable std::uint64_t builtListRevision = 0;
 	std::vector<char> area;                  //see inArea: one per tile (1 = in it), or empty for all of it
 	const isometricLevel* below = nullptr;
+	const terrain* ground = nullptr;
+	int groundDeck = 0;
 
 	float levelSizeW;
 	float levelSizeH;

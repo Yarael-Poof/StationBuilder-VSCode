@@ -101,6 +101,21 @@ std::array<int, 4> shownTopOf(const terrain& _ground, int _x, int _y, int _cutDe
 	return { z + 1, z + 1, z + 1, z + 1 };
 }
 
+bool terrainTileOnScreen(const isometricLevel& _level, const terrain& _ground, sf::Vector2i _tile, int _shownDeck, bool _uncut, sf::Vector2f _corners[4])
+{
+	bool has = false, cutPlane = false;
+	const std::array<int, 4> top = shownTopOf(_ground, _tile.x, _tile.y, _uncut ? terrainCut::none : _shownDeck, has, cutPlane);
+	if (!has)
+		return false;
+	const float ref = float(_shownDeck * terrainTuning::stepsPerDeck);
+	for (int c = 0; c < 4; c++)
+	{
+		const int ci = _tile.x - 1 + (c == 1 || c == 2), cj = _tile.y - 1 + (c >= 2);
+		_corners[c] = _level.tileCentreWorld(sf::Vector2f(float(ci) + 0.5f, float(cj) + 0.5f)) - sf::Vector2f(0.f, (float(top[size_t(c)]) - ref) * H);
+	}
+	return true;
+}
+
 sf::Vector2i pickOnTerrain(const isometricLevel& _level, const terrain& _ground, sf::Vector2f _world, int _shownDeck, bool _uncut)
 {
 	//the drawn top of a tile: its corners on the screen, each at its height, as the mesh draws it (shownTopOf)

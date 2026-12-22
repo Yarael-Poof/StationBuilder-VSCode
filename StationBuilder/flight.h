@@ -104,7 +104,7 @@ public:
 	//finds its parts again if the station changed (each tick does this itself)
 	void update();
 	//its terrain (terrain.h), if it has one: its mass, and its shape on the nav map
-	void setGround(const terrain* _ground) { ground = _ground; built = false; }
+	void setGround(const terrain* _ground) { ground = _ground; built = false; groundSummed = false; }
 
 	//where it is and how it moves
 	vec2 position;
@@ -198,6 +198,13 @@ private:
 	bool built = false;
 	std::uint64_t seenRevision = 0;
 	std::uint64_t seenGroundRevision = 0;
+	//its terrain, summed up when the terrain changes (not each time something is built: a site has 65,000 columns):
+	//its kg, and its kg times each column's place and times its place squared (metres from the grid's corner), for the
+	//centre of mass and the moment of inertia; and the columns with rock, for the outline
+	bool groundSummed = false;
+	double groundKg = 0.0, groundSquares = 0.0;
+	vec2 groundMoment = vec2(0.0, 0.0);
+	std::vector<sf::Vector2i> groundCells;
 
 	std::vector<part> engines, thrusterParts, gyros, helms;
 	std::vector<tileObject*> holders;   //everything that holds materials (its mass changes)

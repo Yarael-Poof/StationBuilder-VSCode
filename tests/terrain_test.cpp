@@ -491,6 +491,30 @@ int main()
         check(rounded >= 10 && rough >= 10 && knobbly >= 20, "of 60: " + std::to_string(rounded) + " rounded, " + std::to_string(rough) + " very rough, " +
             std::to_string(knobbly) + " with knobs");
         check(caves >= 2 && caves <= 15, "caves only now and then: " + std::to_string(caves) + " of 60");
+        // each cave opens at the asteroid's edge: a tile on its edge (beside open space) with the cave's floor in it, not
+        // sealed by the thin rock at the rim
+        {
+            int caved = 0, open = 0;
+            for (std::uint32_t seed = 1; seed <= 1200; seed++)
+            {
+                terrain t;
+                const terrainMaker::asteroidShape sh = terrainMaker::asteroid(t, seed * 7919u, 8 + int(seed % 13), mix);
+                if (!sh.cave) continue;
+                caved++;
+                bool opens = false;
+                for (int y = 1; y <= t.depth() && !opens; y++)
+                    for (int x = 1; x <= t.width() && !opens; x++)
+                    {
+                        if (!t.hasGround(x, y)) continue;
+                        const bool edge = !t.hasGround(x - 1, y) || !t.hasGround(x + 1, y) || !t.hasGround(x, y - 1) || !t.hasGround(x, y + 1);
+                        if (!edge) continue;
+                        for (int f : t.caveFloors(x, y))
+                            opens = opens || f == sh.rim - 1;
+                    }
+                open += opens;
+            }
+            check(caved >= 3 && open == caved, "every cave opens at the asteroid's edge (" + std::to_string(open) + " of " + std::to_string(caved) + ")");
+        }
         // the underside: each column from its foot (under the rim, deepest in the middle) up to its top; nothing under its
         // foot, and that open space isn't a cave
         const int m = (a.width() + 1) / 2;

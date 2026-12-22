@@ -2,37 +2,43 @@
 #
 # Grounds ([ground.<key>]): what terrain is made of, a cell (a tile across, half a deck deep) at a time. A terrain's
 # surface takes its colour from the ground under it; where the ground drops, its rock shows in bands (the strata) of
-# each cell's face colour. kg: one cell's mass.
+# each cell's face colour. kg: one cell's mass. yields: the material cutting it gives (the levelling tool puts it in
+# storage, and fills with it).
 
 [ground.regolith]
 name = "Regolith"            # loose dust and grit over the rock: the skin of an airless world
 top = "#ac9676"
 face = "#8c7a64"
 kg = 8000
+yields = "regolith"
 
 [ground.rock]
 name = "Rock"
 top = "#8c7c68"
 face = "#7c6c5c"
 kg = 12000
+yields = "rock"
 
 [ground.ironRock]
 name = "Iron rock"           # rock with iron ore through it: rusty, heavier
 top = "#946450"
 face = "#8a5440"
 kg = 16000
+yields = "stonyiron_chunk"
 
 [ground.frost]
 name = "Frost"              # rime and packed snow over an icy world's rock: bright, light
 top = "#d8e2ea"
 face = "#b8c8d6"
 kg = 3000
+yields = "ice"
 
 [ground.iceRock]
 name = "Ice rock"            # rock packed with ice: pale, light
 top = "#b4c8dc"
 face = "#94acc4"
 kg = 5500
+yields = "ice"
 
 # Items: the solid rock tiles today's asteroids are made of (until asteroids are made of terrain).
 

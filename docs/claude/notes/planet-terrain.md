@@ -33,6 +33,17 @@ Decisions 2026-12-01 for step 5 (landing sites + levelling), several against my 
   5b day and night, 5c levelling (rock to/from containers: a cell is tonnes, too heavy for the player's slots — confirm
   with the user before 5c) + building only on levelled ground. Details in docs/claude/plans/terrain.md.
 
+Decisions 2026-12-03 for 5c (levelling):
+- **Terraces meet with a ramp:** corners are shared, so neighbouring tiles can't both be flat at different decks; where
+  two terraces meet, the higher stays flat and the lower terrace's edge tile becomes a walkable ramp (not buildable).
+- **Yields:** grounds get a `yields` material. Iron rock -> the user's stonyiron_chunk; regolith and rock -> new Regolith
+  and Rock materials (ice rock and frost -> Ice, my choice, easy to repoint).
+- **Storage:** containers on the site and on ships landed/parked beside it.
+- **Building on terrain:** blocked only where rock reaches into the deck; floors over lower ground are allowed (upper
+  storeys, platforms over slopes).
+- **5c built 2026-12-03** (levelling.h/.cpp, G tool, rockIn building rule, levelling_test): waiting for in-game testing.
+- **The cutaway, 2026-12-03 (user):** outdoors on terrain (the player on its ground, not in a cave) the whole stack is drawn: the ground uncut, and every built deck of the body and of the bodies beside it at its height. Cutting at the shown deck stays only inside ships, stations and buildings; in a cave only the cave's deck shows. (Inside a building = a floor on the deck above the player's tile: my rule.)
+
 **Why:** the user wants non-flat planet surfaces with caves, for planetary exploration, and one system for asteroids.
 
 **How to apply:** follow the steps above; stop after each for in-game testing. Plan and progress:
