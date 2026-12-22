@@ -25,6 +25,8 @@
 #include "tileCatalogue.h"
 #include "content.h"
 #include "decks.h"
+#include "exteriorView.h"
+#include "roofs.h"
 #include "simulation.h"
 #include "electricalNetwork.h"
 #include "fluidNetwork.h"
@@ -35,7 +37,6 @@
 #include "thermalView.h"
 #include "fluidView.h"
 #include "logisticsView.h"
-#include "exteriorView.h"
 #include "tilePanel.h"
 #include "buildMenu.h"
 #include "blueprint.h"
@@ -449,9 +450,8 @@ int main(int argc, char** argv)
 
 			//the right-hand column: time controls, the view's key, the selected tile's panel
 			float bottom = timeControls(sim, panel);
-			const int hoveredDeck = s.shown == view::exterior ? 1 : -1;
 			if (s.shown == view::exterior)
-				bottom = exteriorView::drawLegend(st, hoveredDeck, bottom + 8.f, 1.f, panel);
+				bottom = exteriorView::drawLegend(st, nullptr, bottom + 8.f, 1.f, panel);
 			else if (s.shown == view::power)
 				bottom = powerView::drawLegend(power, bottom + 8.f, 1.f, panel);
 			else if (s.shown == view::heat)
@@ -507,7 +507,33 @@ int main(int argc, char** argv)
 			label(ImVec2(13, 70), ImVec2(30, 18), std::to_string(s.level), true);
 
 			if (s.shown == view::exterior)
-				exteriorView::draw(window, st, hoveredDeck);
+			{
+				//the whole stack, as the game's O shows it: each deck a deck's height above the one below
+				//with its roofs
+				roofing roofs;
+				roofs.update(st, textures, false);
+				std::vector<gridDeck> stack;
+				auto add = [&](isometricLevel& _level, int _height, sf::Vector2i _at) {
+					gridDeck d;
+					d.level = &_level;
+					d.offset = _at;
+					d.moved.translate(level->tileCentreWorld(sf::Vector2f(_at + sf::Vector2i(1, 1))) - _level.tileCentreWorld(sf::Vector2f(1.f, 1.f)) +
+						sf::Vector2f(0.f, float(s.level - _height) * 40.f));
+					d.builtOnly = true;
+					stack.push_back(d);
+				};
+				for (int k = 0; k <= st.getLayerListSize(); k++)
+				{
+					if (k > 0 && roofs.of(k - 1).anyPlates)
+						add(roofs.of(k - 1).plates, k, roofs.of(k - 1).at);
+					if (k == st.getLayerListSize())
+						break;
+					add(*st.getIsoLevel(float(k)), k, sf::Vector2i());
+					if (roofs.of(k).anyEdges)
+						add(roofs.of(k).edges, k, roofs.of(k).at);
+				}
+				drawDecksTogether(window, stack);
+			}
 			else
 				st.drawLayer(window, s.level);
 			if (s.building && !clickingTab)

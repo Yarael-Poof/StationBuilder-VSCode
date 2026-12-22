@@ -1,6 +1,7 @@
 // built by CMake (tests/CMakeLists.txt): SB_GAME_DIR is the game's folder (StationBuilder/, where it runs from),
 // SB_WORK_DIR a folder in the build tree for the files a test writes
-// the exterior view of a three-deck station with things mounted outside; then the deck view with its guides (the area
+// the exterior view (O) of a three-deck station with things mounted outside, a ship and an asteroid beside it, unlit and
+// lit, and seen from the ship; then the deck view with its guides (the area
 // edge, the hull of the deck below) and the Decks panel
 #include <SFML/Graphics.hpp>
 #include <imgui.h>
@@ -12,6 +13,7 @@
 #include "decks.h"
 #include "exteriorView.h"
 #include "lineArt.h"
+#include "world.h"
 
 int main(int argc, char** argv)
 {
@@ -27,7 +29,10 @@ int main(int argc, char** argv)
     textureManager tm;
     content::load("content");
     content::loadArt(tm);
-    station st(&tm);
+    simulationManager sim;
+    world w(tm, sim);
+    vessel& home = w.add("Haxel_Port", false);
+    station& st = home.layout;
     decks::startingStation(st);
     isometricLevel& lowest = *st.getIsoLevel(0);
     isometricLevel& middle = *st.getIsoLevel(1);
@@ -54,27 +59,68 @@ int main(int argc, char** argv)
     for (int x = 22; x <= 24; x++) { put(upper, x, 22, "wallUR"); put(upper, x, 24, "wallLL"); }
     for (int y = 22; y <= 24; y++) { put(upper, 22, y, "wallUL"); put(upper, 24, y, "wallLR"); }
     put(upper, 26, 24, "solarArray");
-    lineArt::update(st, tm);
+    vessel& ship = w.newShip();
+    vessel& rock = w.addAsteroid(0, 11);
+    for (int i = 0; i < 5; i++) sim.step();
+    // the ship parked at the nearest clear place to the room's front, a deck up; the asteroid a deck down behind
+    auto park = [&](vessel& _v, sf::Vector2i _near, int _deck) {
+        w.leaveGrid(_v);
+        for (int ring = 0; ring < 40; ring++)
+            for (int dy = -ring; dy <= ring; dy++)
+                for (int dx = -ring; dx <= ring; dx++)
+                    if (std::max(std::abs(dx), std::abs(dy)) == ring && !w.overlapping(_v, _near + sf::Vector2i(dx, dy), _deck, 1))
+                    {
+                        w.placeOnGrid(_v, _near + sf::Vector2i(dx, dy), _deck);
+                        return;
+                    }
+    };
+    park(ship, sf::Vector2i(14, 22), 1);
+    park(rock, sf::Vector2i(2, 14), -1);
+    for (int i = 0; i < 30; i++) sim.step();
+    for (int i = 0; i < w.count(); i++) lineArt::update(w.at(i).layout, tm);
+    lighting::renderer lit;
+    lit.sun = &w.regionAt(0).sun;
+    lit.outside = true;
+    auto outside = [&](vessel& _from, int _deck, bool _lit) {
+        _from.layout.setCurrentLevel(_deck);
+        _from.layout.highlightAllTiles(sf::Color::White);
+        const std::vector<lighting::deck> shown = exteriorView::toDraw(_from, _deck, exteriorView::stackOf(_from, _deck, w.beside(_from), true, true), true, true);
+        lit.options.enabled = _lit;
+        if (lit.draw(window, shown, 1.f / 60.f, false, false))
+            return;
+        std::vector<gridDeck> together;
+        for (const lighting::deck& d : shown)
+            together.push_back({ d.level, d.offset, d.moved, d.builtOnly, nullptr, d.ground });
+        drawDecksTogether(window, together);
+    };
 
     sf::View view = window.getDefaultView();
-    view.setCenter(lowest.tileCentreWorld(sf::Vector2f(25.f, 24.f)) + sf::Vector2f(-60.f, -40.f));
+    view.setCenter(st.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(25.f, 24.f)) + sf::Vector2f(-60.f, -40.f));
     view.zoom(0.85f);
     window.setView(view);
     deckPanel decksPanel;
-    for (int pass = 0; pass < 3; pass++)
+    for (int pass = 0; pass < 5; pass++)
     {
         if (pass == 1) { st.setCurrentLevel(1); decksPanel.toggle(); }
         if (pass == 2) { st.setCurrentLevel(0); }
+        // (0 unlit, 3 lit; 4 lit, seen from the ship)
+        window.setView(view);
+        if (pass == 4)
+        {
+            sf::View from = view;
+            from.setCenter(ship.layout.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(12.f, 12.f)));
+            window.setView(from);
+        }
         for (int frame = 0; frame < 4; frame++)
         {
             ImGui::SFML::Update(window, sf::seconds(1.f / 60.f));
             st.highlightAllTiles(sf::Color::White);
             window.clear(sf::Color::Black);
-            if (pass == 0)
+            if (pass == 0 || pass >= 3)
             {
-                const int hovered = 1;
-                exteriorView::draw(window, st, hovered);
-                exteriorView::drawLegend(st, hovered, 10.f, 1.2f, panel);
+                outside(pass == 4 ? ship : home, 0, pass >= 3);
+                const exteriorView::stackDeck hovered{ &home, 1 };
+                exteriorView::drawLegend(pass == 4 ? ship.layout : st, &hovered, 10.f, 1.2f, panel);
             }
             else
             {

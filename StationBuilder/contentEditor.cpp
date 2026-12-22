@@ -986,7 +986,7 @@ void contentEditor::drawItemForm(float _s)
 		}
 	}
 
-	if (section("Ship: engines, thrusters, gyroscope, mass", false))
+	if (section("Ship: engines, thrusters, gyroscope, mining laser, limpet bay, mass", false))
 		drawShipParts(_s);
 	if (section("Light: its light, its glow, steam or smoke", false))
 		drawLighting(_s);
@@ -1311,6 +1311,36 @@ void contentEditor::drawShipParts(float _s)
 	label("Gyroscope");
 	editNumber("##gyro", t.gyroTorque, narrow, 0.0);
 	hint("N m (0: not one)");
+	label("Mining laser");
+	if (editNumber("##mining", t.mining.kgPerSecond, narrow, 0.0) && t.mining.isLaser() && t.mining.reach <= 0.0)
+		t.mining.reach = 8.0;
+	hint("kg/s of asteroid it cuts, on its ship parked beside one (0: not one)");
+	if (t.mining.isLaser())
+	{
+		label("  reach");
+		editNumber("##miningReach", t.mining.reach, narrow, 1.0, 50.0);
+		hint("tiles");
+	}
+	label("Limpet bay");
+	if (editNumber("##limpet", t.limpet.carryKg, narrow, 0.0) && t.limpet.isBay() && t.limpet.speed <= 0.0)
+	{
+		t.limpet.speed = 3.0;
+		t.limpet.reach = 20.0;
+		t.limpet.batterySeconds = 240.0;
+	}
+	hint("kg its drone fetches at a time (0: not one)");
+	if (t.limpet.isBay())
+	{
+		label("  speed");
+		editNumber("##limpetSpeed", t.limpet.speed, narrow, 0.1, 20.0);
+		hint("tiles/s");
+		label("  reach");
+		editNumber("##limpetReach", t.limpet.reach, narrow, 1.0, 100.0);
+		hint("tiles");
+		label("  battery");
+		editNumber("##limpetBattery", t.limpet.batterySeconds, narrow, 10.0);
+		hint("s of flight, on its own cells");
+	}
 	label("Flight console");
 	ImGui::Checkbox("##helm", &t.helm);
 	hint("a ship takes orders while one has power");

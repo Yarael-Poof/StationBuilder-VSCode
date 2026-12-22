@@ -16,6 +16,7 @@
 #include "fluidNetwork.h"
 #include "thermalNetwork.h"
 #include "processing.h"
+#include "old_smelter.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -141,6 +142,7 @@ static blueprint poweredRoom(station& _st)
 
 int main(int argc, char** argv)
 {
+    check(oldSmelter::load(cases + "_old_smelter"), "the game's content loads with the old smelter (the iron line is made for it)");
     for (const char* key : { "empty", "floor", "wallUL", "wallUR", "wallLL", "wallLR", "cable", "generator", "light", "heater", "tube", "crate", "pipe", "tank",
         "miningIntake", "smelter", "recycler" })
         tm.addTexture(key, "no_such_file.png");

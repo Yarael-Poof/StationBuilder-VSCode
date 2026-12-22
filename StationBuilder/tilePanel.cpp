@@ -11,6 +11,8 @@
 #include "logistics.h"
 #include "processing.h"
 #include "repair.h"
+#include "mining.h"
+#include "limpets.h"
 #include <imgui.h>
 #include "uiTheme.h"
 #include <algorithm>
@@ -307,7 +309,7 @@ void tilePanel::clear()
 
 void tilePanel::draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, float _top,
 	float _scale, ImFont* _font, const logisticsNetwork* _items, const processingSystem* _machines, repairSystem* _repairs,
-	player* _player, int _vessel)
+	player* _player, int _vessel, const miningSystem* _mining, const limpetSystem* _limpets)
 {
 	if (!selected)
 		return;
@@ -459,6 +461,43 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 			storageControls(object, s, _items, _player, _player && _player->reaches(_vessel, selectedLevel, level->machineTiles(*object)));
 		if (recipes::isProcessor(type))
 			processorControls(&object->machine(), level, s, _machines, _items);
+		//a mining laser: what it is cutting, how far through, and why it waits
+		if (const miningLaser* laser = type.mining.isLaser() && _mining ? _mining->laserOf(object->machine()) : nullptr)
+		{
+			const bool cutting = laser->status == miningStatus::cutting;
+			const bool wrong = laser->status == miningStatus::piledUp || laser->status == miningStatus::noPower || laser->status == miningStatus::broken;
+			if (cutting)
+			{
+				ImGui::TextColored(green, "cutting %s", laser->asteroid.c_str());
+				char text[64];
+				snprintf(text, sizeof(text), "%.1f of %.1f t", laser->cutKg / 1000.0, laser->cut.kg / 1000.0);
+				ImGui::ProgressBar(float(laser->progress()), ImVec2(-FLT_MIN, 0.f), text);
+				for (const auto& [key, kg] : laser->cut.yields)
+				{
+					const materialInfo* m = findMaterial(key);
+					ImGui::TextDisabled("  gives %.1f t of %s", kg / 1000.0, m ? m->name.c_str() : key.c_str());
+				}
+			}
+			else if (wrong)
+				ImGui::TextColored(amber, "%s", miningStatusName(laser->status));
+			else
+				ImGui::TextDisabled("%s", miningStatusName(laser->status));
+		}
+		//a limpet's bay: what its drone is doing, what it carries, and its own battery
+		if (const limpet* drone = type.limpet.isBay() && _limpets ? _limpets->limpetOf(*object) : nullptr)
+		{
+			const bool wrong = drone->status == limpetStatus::noRoom || drone->status == limpetStatus::broken;
+			ImGui::TextColored(wrong ? amber : drone->out ? green : uiTheme::info, "%s", limpetStatusName(drone->status));
+			if (drone->kg > 0.0)
+			{
+				const materialInfo* m = findMaterial(drone->material);
+				ImGui::Text("  carrying %.1f t of %s", drone->kg / 1000.0, m ? m->name.c_str() : drone->material.c_str());
+			}
+			char text[64];
+			const double left = std::max(drone->battery, 0.0);
+			snprintf(text, sizeof(text), "battery: %.0f s of flight", left);
+			ImGui::ProgressBar(float(left / std::max(type.limpet.batterySeconds, 1.0)), ImVec2(-FLT_MIN, 0.f), text);
+		}
 		//an item tube: its network's rate and what it is moving
 		if (type.items.tube && _items)
 		{

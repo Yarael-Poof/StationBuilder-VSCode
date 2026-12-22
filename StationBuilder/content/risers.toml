@@ -31,7 +31,7 @@ art = "tiles/riserTube.png"
 draw_arms = "cross_upright"
 shape = true
 blocked = "cannot place a tube riser here, it needs a floor or wall"
-items.riser = { kg_per_s = 2 }
+items.riser = { kg_per_s = 20 }
 
 [kinds.Riser]
 items = ["riser", "riserPipe", "riserDuct", "riserTube"]

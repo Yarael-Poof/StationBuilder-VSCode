@@ -1081,6 +1081,16 @@ namespace shipParts
 			snprintf(line, sizeof(line), "Gyroscope: turns its ship with %.0f kN m", _type.gyroTorque / 1000.0);
 			add(line);
 		}
+		if (_type.mining.isLaser())
+		{
+			snprintf(line, sizeof(line), "Mining laser: cuts %.0f kg/s from an asteroid within %.0f tiles, while its ship is parked", _type.mining.kgPerSecond, _type.mining.reach);
+			add(line);
+		}
+		if (_type.limpet.isBay())
+		{
+			snprintf(line, sizeof(line), "Limpet: fetches loose pieces, up to %.1f t at a time, from %.0f tiles round", _type.limpet.carryKg / 1000.0, _type.limpet.reach);
+			add(line);
+		}
 		if (_type.helm)
 			add("Flight console: a ship takes orders while one has power");
 		if (_type.dock.isDock)

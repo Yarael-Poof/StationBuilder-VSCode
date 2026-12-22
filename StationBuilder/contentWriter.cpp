@@ -340,6 +340,11 @@ namespace contentWriter
 				{ "fuel", _t.thrusters.electric() ? "" : quoted(_t.thrusters.fuel) } }));
 		if (_t.gyroTorque > 0.0)
 			line("gyroscope", inlineTable({ { "newton_metres", number(_t.gyroTorque) } }));
+		if (_t.mining.isLaser())
+			line("mining", inlineTable({ { "kg_per_s", number(_t.mining.kgPerSecond) }, { "reach", number(_t.mining.reach) } }));
+		if (_t.limpet.isBay())
+			line("limpet", inlineTable({ { "carry_kg", number(_t.limpet.carryKg) }, { "speed", number(_t.limpet.speed) }, { "reach", number(_t.limpet.reach) },
+				{ "battery_s", number(_t.limpet.batterySeconds) } }));
 		if (_t.helm)
 			line("helm", "true");
 		if (_t.dock.isDock)

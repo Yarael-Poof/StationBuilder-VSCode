@@ -42,6 +42,8 @@ public:
 	int getSpeed() const;
 
 	std::uint64_t getTickCount() const;
+	//how far into the next tick it is, 0..1: for drawing what moves between two ticks
+	double tickFraction() const { return accumulator / tickLength; }
 	//seconds of game time simulated so far (tick count x tick length)
 	double getSimTime() const;
 	//true if the last update hit the catch-up cap, so the simulation is running slower than asked

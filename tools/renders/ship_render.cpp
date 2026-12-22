@@ -119,11 +119,12 @@ int main(int argc, char** argv)
             }
             else
             {
-                std::vector<exteriorView::alongside> outside;
-                for (const besideVessel& b : w.beside(home))
-                    outside.push_back({ &b.other->layout, b.offset, b.deckOffset });
-                exteriorView::draw(window, home.layout, -1, outside);
-                exteriorView::drawLegend(home.layout, -1, 90.f, 1.f, panel);
+                home.layout.highlightAllTiles(sf::Color::White);
+                std::vector<gridDeck> together;
+                for (const lighting::deck& d : exteriorView::toDraw(home, 0, exteriorView::stackOf(home, 0, w.beside(home), true, true), true, true))
+                    together.push_back({ d.level, d.offset, d.moved, d.builtOnly, nullptr, d.ground });
+                drawDecksTogether(window, together);
+                exteriorView::drawLegend(home.layout, nullptr, 90.f, 1.f, panel);
             }
             ImGui::Render();
             decoder.apply(ImGui::GetDrawData(), 0.016f);

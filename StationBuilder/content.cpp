@@ -813,6 +813,28 @@ namespace
 			_type.gyroTorque = q.number("newton_metres", 0.0, true, 0.0, unlimited, true);
 			q.finish();
 		}
+		//mining = { kg_per_s, reach }: a laser that cuts asteroids
+		if (const toml::table* t = r.subTable("mining"))
+		{
+			fieldReader q(*t, r.location(), "mining.", r.messages());
+			_type.mining.kgPerSecond = q.number("kg_per_s", 0.0, true, 0.0, unlimited, true);
+			_type.mining.reach = q.number("reach", 8.0, false, 1.0, 50.0);
+			q.finish();
+			if (_type.layer != tileLayer::fixture)
+				r.error("mining: only fixtures can be mining lasers");
+		}
+		//limpet = { carry_kg, speed, reach, battery_s }: the bay of a drone that fetches loose pieces
+		if (const toml::table* t = r.subTable("limpet"))
+		{
+			fieldReader q(*t, r.location(), "limpet.", r.messages());
+			_type.limpet.carryKg = q.number("carry_kg", 0.0, true, 0.0, unlimited, true);
+			_type.limpet.speed = q.number("speed", 3.0, false, 0.1, 20.0);
+			_type.limpet.reach = q.number("reach", 20.0, false, 1.0, 100.0);
+			_type.limpet.batterySeconds = q.number("battery_s", 240.0, false, 10.0, unlimited);
+			q.finish();
+			if (_type.layer != tileLayer::fixture || _type.footprint != sf::Vector2i(1, 1))
+				r.error("limpet: only fixtures of one tile can be limpet bays");
+		}
 		//helm = true: a flight console
 		_type.helm = r.flag("helm", false);
 		//dock = { tile = [x, y], face = "LR" }: a docking point

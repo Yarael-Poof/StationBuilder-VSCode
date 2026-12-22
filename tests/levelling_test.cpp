@@ -14,6 +14,7 @@
 #include "world.h"
 #include "terrain.h"
 #include "levelling.h"
+#include "fixed_sizes.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -35,6 +36,7 @@ static tileObject* find(isometricLevel& _l, int _x, int _y, const char* _key)
 
 int main()
 {
+    if (!fixedSizes::load(SB_WORK_DIR "/levelling_sizes")) return 1;   // (its sums are for containers, tanks and tubes of these sizes)
     fs::current_path(game);
     content::loadArt(tm);
 

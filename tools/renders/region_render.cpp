@@ -66,41 +66,21 @@ int main(int argc, char** argv)
 
     lighting::renderer lit;
     navMap nav;
-    auto drawDeckView = [&](vessel& _viewed, sf::Vector2f _centre, float _zoom, bool _lit) {
+    auto drawDeckView = [&](vessel& _viewed, sf::Vector2f _centre, float _zoom, bool _lit, bool _whole = false) {
         window.setView(sf::View(_centre, sf::Vector2f(float(W), float(H)) * _zoom));
         window.clear(sf::Color::Black);
         const int deck = 0;
-        std::vector<lighting::deck> shown;
-        lighting::deck own;
-        own.level = _viewed.layout.getIsoLevel(0.f);
-        own.levelIndex = deck;
-        own.power = &_viewed.power;
-        own.machines = &_viewed.machines;
-        shown.push_back(own);
         _viewed.layout.highlightAllTiles(sf::Color::White);
-        for (const besideVessel& b : w.beside(_viewed))
-        {
-            const int theirDeck = deck - b.deckOffset;
-            if (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
-                continue;
-            isometricLevel* theirs = b.other->layout.getIsoLevel(float(theirDeck));
-            lighting::deck d;
-            d.level = theirs;
-            d.levelIndex = theirDeck;
-            d.offset = b.offset;
-            d.moved.translate(own.level->tileCentreWorld(sf::Vector2f(float(1 + b.offset.x), float(1 + b.offset.y))) - theirs->tileCentreWorld(sf::Vector2f(1.f, 1.f)));
-            d.builtOnly = true;
-            d.power = &b.other->power;
-            d.machines = &b.other->machines;
-            b.other->layout.highlightAllTiles(sf::Color::White);
-            shown.push_back(d);
-        }
+        // (_whole: from outside, as O shows it)
+        const std::vector<lighting::deck> shown = exteriorView::toDraw(_viewed, deck, exteriorView::stackOf(_viewed, deck, w.beside(_viewed), _whole, _whole), _whole, _whole);
+        lit.sun = &w.regionAt(0).sun;
+        lit.outside = _whole;
         lit.options.enabled = _lit;
         if (!lit.draw(window, shown, 1.f / 60.f, false, false))
         {
             std::vector<gridDeck> together;
             for (const lighting::deck& d : shown)
-                together.push_back({ d.level, d.offset, d.moved, d.builtOnly, nullptr });
+                together.push_back({ d.level, d.offset, d.moved, d.builtOnly, nullptr, d.ground });
             drawDecksTogether(window, together);
         }
     };
@@ -125,15 +105,13 @@ int main(int argc, char** argv)
         drawDeckView(rock, rockMiddle, 0.8f, true);
     save("from_asteroid");
     // from outside: the station, the asteroid and the parked ship
-    {
-        window.setView(sf::View(home.layout.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(26.f, 22.f)), sf::Vector2f(float(W), float(H)) * 1.2f));
-        window.clear(sf::Color::Black);
-        std::vector<exteriorView::alongside> outside;
-        for (const besideVessel& b : w.beside(home))
-            outside.push_back({ &b.other->layout, b.offset, b.deckOffset });
-        exteriorView::draw(window, home.layout, -1, outside);
-        save("exterior");
-    }
+    w.setViewed(0);
+    const sf::Vector2f outside = home.layout.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(26.f, 22.f));
+    drawDeckView(home, outside, 1.2f, false, true);
+    save("exterior");
+    for (int i = 0; i < 4; i++)
+        drawDeckView(home, outside, 1.2f, true, true);
+    save("exterior_lit");
     // the nav map
     w.setViewed(0);
     window.setView(window.getDefaultView());

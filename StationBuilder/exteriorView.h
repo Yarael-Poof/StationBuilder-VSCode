@@ -1,34 +1,50 @@
 #pragma once
 #include <vector>
-#include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Vector2.hpp>
+#include "lighting.h"
+#include "world.h"
 
 class station;
 struct ImFont;
 
-//the station from outside (O): every deck stacked, the lowest first, each raised a deck's height above the one below.
-//its hull is built from the floors: each floored tile is a block whose roof shows where nothing is built on the deck
-//above, and whose two near sides show where the tile beside it is open (no floor). a walled side is hull plating with a
-//window; a side with no wall is open to space (the same gaps the heat model loses heat through), drawn dark with a red
-//edge. what is mounted outside (radiators, solar arrays, jetties: anything on a tile with no floor) is drawn on its
-//deck. the insides are hidden. stars behind
+//the whole stack: every deck of a body, and of the bodies beside it on the region grid, each drawn with its own art a
+//deck's height above the one below it, with asteroids and the ground uncut. the exterior view (O) shows it, and so does
+//being out in the open: on the ground (main.cpp), or on a jetty, collar or frame in space (outInSpace).
+//what is drawn is only what is built (no blank tiles, no guides), and the roofs that follow it (roofs.h)
 namespace exteriorView
 {
-	const float deckHeight = 40.f;   //world units a deck rises above the one below (a tile's floor diamond is 64 x 32)
+	const float deckHeight = 40.f;   //world px a deck rises above the one below (a tile's floor diamond is 64 x 32)
 
-	//another vessel drawn alongside (a ship docked to it): its tile + offset lies on the station's grid, its deck +
-	//deckOffset beside the station's
-	struct alongside
+	//a deck to draw: which body's, where its grid lies on the grid of the body on screen (its tile + offset), and how many
+	//decks below the shown one it is (negative: above)
+	struct stackDeck
 	{
-		station* layout = nullptr;
+		vessel* body = nullptr;
+		int deck = 0;
 		sf::Vector2i offset;
-		int deckOffset = 0;
+		int below = 0;
+		bool ground = false;   //its body's terrain is drawn with it (once a body)
+		//the deck itself; or its roof (which lies a deck higher: below counts that) or its roof's edges
+		enum class part { roof, deck, edges } what = part::deck;
+		isometricLevel* level = nullptr;
 	};
-	//draws it all (in place of the shown deck), with any vessels alongside. _hoveredDeck is lit
-	void draw(sf::RenderWindow& _window, station& _station, int _hoveredDeck, const std::vector<alongside>& _alongside = {});
-	//the deck under the mouse (its roof or near sides), -1 if none
-	int deckAt(station& _station, sf::Vector2f _mouseWorld);
-	//the view's key: decks, hull, what is outside, and the deck under the mouse. pinned to the right edge at _top.
-	//returns its bottom
-	float drawLegend(station& _station, int _hoveredDeck, float _top, float _scale, ImFont* _font);
+	//the decks to draw round _here, seen from its deck _shown, lowest first (so on a tile a deck is drawn before the one
+	//over it). _whole: every deck with something built on it, and the terrain of each body; else only those level with it. _roofs: and the roofs over them
+	std::vector<stackDeck> stackOf(vessel& _here, int _shown, const std::vector<besideVessel>& _beside, bool _whole, bool _roofs = false);
+	//the same, ready to draw (lighting.h): each moved to its place on the screen, its terrain's mesh brought up to date
+	//(_uncut: none of it cut away). _whole: only what is built on _here's own decks too
+	std::vector<lighting::deck> toDraw(vessel& _here, int _shown, const std::vector<stackDeck>& _stack, bool _whole, bool _uncut);
+	//how far down the screen a deck so many decks below the shown one is drawn (negative: up)
+	float drop(int _decksBelow);
+
+	//the deck and tile under the mouse, the highest first (a roof: the deck under it). deck.body nullptr if there is none
+	struct hit { stackDeck deck; sf::Vector2i tile; };
+	hit pick(vessel& _here, int _shown, const std::vector<stackDeck>& _stack, sf::Vector2f _mouseWorld);
+
+	//out in the open in space: on a tile with no floor (a jetty, a docking collar, a frame), and no floor on the deck over it
+	bool outInSpace(vessel& _body, int _deck, sf::Vector2i _tile);
+
+	//the view's key: decks, hull, what is outside, and the deck under the mouse (_hovered, nullptr: none). pinned to the
+	//right edge at _top. returns its bottom
+	float drawLegend(station& _station, const stackDeck* _hovered, float _top, float _scale, ImFont* _font);
 }

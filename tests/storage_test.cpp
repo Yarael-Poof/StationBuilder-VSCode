@@ -7,6 +7,8 @@
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
+#include "flight.h"
+#include "fixed_sizes.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -35,6 +37,15 @@ static std::string readFile(const std::string& _path)
 
 int main()
 {
+    // ---- the game's own containers and tanks fit in their tiles: 2 m x 2 m, a deck 2 m high ----
+    for (const tileTypeInfo& type : tileCatalogue())
+    {
+        const double litres = std::max(type.storage.litres, type.fluid.tank ? type.fluid.capacity : 0.0);
+        if (type.removed || litres <= 0.0) continue;
+        const double most = type.footprint.x * type.footprint.y * shipTuning::tileMetres * shipTuning::tileMetres * shipTuning::deckMetres * 1000.0;
+        check(litres <= most, type.name + ": " + std::to_string(int(litres)) + " L fits in its tiles (" + std::to_string(int(most)) + " L)");
+    }
+    if (!fixedSizes::load(SB_WORK_DIR "/storage_sizes")) return 1;   // (its sums are for containers, tanks and tubes of these sizes)
     for (const char* key : { "empty", "floor", "crate", "cargoContainer", "tank", "pipe" })
         tm.addTexture(key, "no_such_file.png");
     const materialInfo* ore = findMaterial("iron_ore");
@@ -125,7 +136,7 @@ int main()
         check(said("[item.both]", "a tank (liquids) or storage (solids), not both"), "a tank that is also storage: an error");
         check(said("[item.noRoom]", "storage.litres: missing"), "storage without litres: an error");
         check(said("[item.storeFloor]", "only fixtures can be storage"), "a floor that is storage: an error");
-        content::load(game + "/content");
+        fixedSizes::load(SB_WORK_DIR "/storage_sizes");
         check(content::lastReport().errors() == 0, "back to the game's content");
     }
 

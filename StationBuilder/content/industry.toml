@@ -24,7 +24,7 @@ settings = [
 [[item.miningIntake.recipe]]
 name = "Mine iron ore"
 time = 10                       # seconds a cycle at full power
-out = { iron_ore = 20 }         # kg a cycle: 2 kg/s, as much as one tube carries
+out = { iron_ore = 20 }         # kg a cycle: 2 kg/s
 
 [[item.miningIntake.recipe]]
 name = "Mine ice"

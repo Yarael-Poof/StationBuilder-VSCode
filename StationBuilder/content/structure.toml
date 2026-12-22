@@ -28,6 +28,25 @@ kg = 150
 blocked = "cannot place a frame here: the tile already has a floor or frame"
 repair = { iron = 3 }
 
+# The roofs seen from outside (O): never placed, they follow the floors. roof lies over a floor with none on the deck above;
+# the edges fill the gap from a front wall's top (24 px up) to the deck above (40 px up).
+[item.roof]
+name = "Roof"
+layer = "floor"
+art = "tiles/roof.png"
+
+[item.roofEdgeLL]
+name = "Roof edge LL"
+layer = "wall"
+edge = "LL"
+art = "tiles/roofEdgeLL.png"
+
+[item.roofEdgeLR]
+name = "Roof edge LR"
+layer = "wall"
+edge = "LR"
+art = "tiles/roofEdgeLR.png"
+
 # Walls: one per edge. Only wallUL is in the menu; R turns it through the others (see [turns.Wall]).
 [item.wallUL]
 name = "Wall UL"

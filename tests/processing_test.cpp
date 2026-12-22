@@ -12,6 +12,8 @@
 #include "fluidNetwork.h"
 #include "thermalNetwork.h"
 #include "processing.h"
+#include "old_smelter.h"
+#include "fixed_sizes.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -64,6 +66,8 @@ static bool said(const std::string& _where, const std::string& _text, bool _erro
 
 int main()
 {
+    check(oldSmelter::load(cases + "/old_smelter"), "the game's content loads with the old smelter");
+    check(fixedSizes::write(cases + "/old_smelter") && content::load(cases + "/old_smelter").errors() == 0, "and with containers, tanks and tubes of fixed sizes");
     for (const char* key : { "empty", "floor", "tube", "crate", "cable", "generator", "pipe", "tank", "miningIntake", "smelter", "recycler", "freezer" })
         tm.addTexture(key, "no_such_file.png");
     const materialInfo& ore = *findMaterial("iron_ore");
@@ -245,10 +249,12 @@ int main()
 
     // ---- liquids in, and a machine defined here: a freezer takes water from a tank, gives ice to a crate ----
     {
-        content::load(folder("freezer", { { "freezer.toml",
+        const std::string path = folder("freezer", { { "freezer.toml",
             "[item.freezer]\nart = \"tiles/heater.png\"\nfootprint = [2, 1]\n"
             "ports = [ { tile = [0, 0], side = \"UL\", carries = \"liquid\", flow = \"in\" }, { tile = [1, 0], side = \"LR\", carries = \"items\", flow = \"out\" } ]\n"
-            "[[item.freezer.recipe]]\nname = \"Freeze\"\ntime = 2\nin = { water = 4 }\nout = { ice = 4 }\nheat = -500\n" } }));
+            "[[item.freezer.recipe]]\nname = \"Freeze\"\ntime = 2\nin = { water = 4 }\nout = { ice = 4 }\nheat = -500\n" } });
+        fixedSizes::write(path);
+        content::load(path);
         check(content::lastReport().errors() == 0 && findTileType("freezer") && recipes::isProcessor(*findTileType("freezer")), "a freezer defined in a test file loads");
         station st(&tm); st.appendNewIsoLevel(9, 5, 64, "floor");
         put(st, 1, 2, "tank"); put(st, 2, 2, "pipe");

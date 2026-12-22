@@ -9,6 +9,9 @@
 #include "flight.h"
 #include "repair.h"
 #include "levelling.h"
+#include "mining.h"
+#include "limpets.h"
+#include "roofs.h"
 #include "tileCatalogue.h"
 #include "terrain.h"
 #include "terrainView.h"
@@ -178,6 +181,8 @@ struct vessel
 	flightSystem flight;         //a ship's engines and motion; the station just keeps still
 	repairSystem repairs;        //what is being mended (repair.h)
 	levellingSystem levelling;   //its terrain being levelled (levelling.h)
+	miningSystem mining;         //its lasers cutting an asteroid it is parked beside (mining.h)
+	limpetSystem limpets{ *this };   //the drones on its limpet bays, fetching loose pieces (limpets.h)
 	//its terrain (an asteroid, a planet's surface), if it has one: on its decks' grid, its heights from its deck 0's floor;
 	//and what is drawn of it (made again when it, or the deck it is seen from, changes)
 	std::unique_ptr<terrain> ground;
@@ -189,6 +194,8 @@ struct vessel
 	sf::View camera;
 	bool cameraSet = false;
 	std::uint64_t lineArtRevision = 0;
+	roofing roofs;               //its roofs, seen from outside (roofs.h)
+	textureManager* art = nullptr;
 	//its docking points, found again when its revision changes (world::docksOf)
 	std::vector<dockPoint> dockCache;
 	std::uint64_t dockRevision = ~std::uint64_t(0);
@@ -217,6 +224,12 @@ public:
 	//which regions tick: those with the player, or anything of the player's, in them. their bodies' simulations go on
 	//the clock, the others' come off it. (each change of region calls it)
 	void updateActive();
+
+	//the loose pieces mining has thrown off, in every region (limpets.h). they stay when the ship goes
+	orePieces pieces;
+	//the top of whatever is on a region's grid at a place, in half steps over its deck 0: terrain, or something built (a
+	//deck high). far below everything where there is nothing
+	double topAt(int _region, sf::Vector2<double> _at) const;
 
 	//---- the region grid ----
 	//where a body sits on its region's grid, if it does: at rest there, or docked to something that is. false if not

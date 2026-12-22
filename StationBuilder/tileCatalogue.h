@@ -277,6 +277,26 @@ struct thrusterProperties
 	bool electric() const { return fuel.empty(); }
 };
 
+//a mining laser (content: mining = { kg_per_s, reach }): cuts an asteroid its ship is parked beside (mining.h). its power
+//(electrical.load) is only drawn while it cuts
+struct miningProperties
+{
+	double kgPerSecond = 0.0;   //rock it cuts, at full power
+	double reach = 0.0;         //tiles
+	bool isLaser() const { return kgPerSecond > 0.0; }
+};
+
+//a limpet's bay (content: limpet = { carry_kg, speed, reach, battery_s }): the home of a small drone that fetches loose
+//pieces into its ship's containers (limpets.h). it has its own cells: it takes nothing from the ship
+struct limpetProperties
+{
+	double carryKg = 0.0;         //the most it brings back at once
+	double speed = 0.0;           //tiles/s
+	double reach = 0.0;           //tiles from its bay
+	double batterySeconds = 0.0;  //flight before it must charge
+	bool isBay() const { return carryKg > 0.0; }
+};
+
 //one entry per thing that can be placed on a tile. the build menu, the placement rules, the save/load keys
 //and the simulations all come from this list, which is read from the content files (StationBuilder/content/*.toml,
 //see content.h and content/README.md): a new item is a new [item.<key>] table there, no code
@@ -309,6 +329,8 @@ struct tileTypeInfo
 	engineProperties engine = {};           //a ship's main engine
 	thrusterProperties thrusters = {};      //manoeuvring thrusters
 	double gyroTorque = 0.0;                //N m a gyroscope turns its ship with (content: gyroscope = { newton_metres })
+	miningProperties mining = {};           //a mining laser
+	limpetProperties limpet = {};           //a limpet's bay
 	dockProperties dock = {};               //a docking point
 	bool helm = false;                      //a flight console: a ship takes orders only with one that has power
 	lightProperties light = {};             //the light it gives, and what of its art glows (lighting.h)

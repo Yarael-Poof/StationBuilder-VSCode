@@ -19,6 +19,7 @@ using vec2 = sf::Vector2<double>;
 namespace shipTuning
 {
 	const double tileMetres = 2.0;          //a tile's side
+	const double deckMetres = 2.0;          //a deck's height (40 px on screen); a cell of ground is half of it deep
 	//(an item's own mass, and its default: shipParts::kg in tileCatalogue.h)
 	const double defaultMaxSpeed = 40.0;    //m/s, the autopilot's speed limit until it's changed
 	const double arriveRadius = 3.0;        //m: close enough to a target

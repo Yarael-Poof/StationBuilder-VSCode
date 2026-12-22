@@ -9,7 +9,7 @@ tab = "Tanks"
 art = "tiles/largeTank.png"
 footprint = [2, 2]
 blocked = "cannot place a large tank here, it needs 2 x 2 clear floor"
-fluid.tank = { litres = 8000, conductance = 5, liquid = "water" }
+fluid.tank = { litres = 16000, conductance = 5, liquid = "water" }
 ports = [
     { tile = [0, 0], side = "UL", carries = "liquid" },
     { tile = [1, 1], side = "LR", carries = "liquid" },

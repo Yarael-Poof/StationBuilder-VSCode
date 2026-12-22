@@ -44,6 +44,8 @@ sources go in `CMakeLists.txt` (`stationCode`). New dependencies go in through C
 
 ## Design decisions to keep
 
+- Scale: a tile is 2 m x 2 m and a deck is 2 m high (40 px), so a tile holds 8 m3 at most and a cell of ground is 4 m3
+  (`shipTuning::tileMetres`, `deckMetres`). Containers and tanks hold about what their art shows at that scale.
 - The game stays 2D and isometric (SFML), with no move to 3D. The lighting is in `lighting.h/.cpp` (F9 to toggle,
   Shift+F9 for settings).
 - The GUI is an amber terminal look (`uiTheme`, `screenEffects`, `textDecode`, the VT323 font). The effects apply to
@@ -67,9 +69,11 @@ sources go in `CMakeLists.txt` (`stationCode`). New dependencies go in through C
   then run `ctest --test-dir <build dir> -L suite --output-on-failure`. On Linux with no screen, put `xvfb-run -a` in
   front, since some suites use SFML render textures.
   - Add a suite for each new area, and add checks when you change an area.
-  - Known failures, from the owner's smelter redesign: `processing_test`, `blueprint_test` and one check in
-    `contentwriter_test` still expect the old iron ore -> iron + slag smelter. Update them when the owner's new chain
-    (crusher -> magnetic separator -> smelter) settles, and ask first.
+  - No known failures. `processing_test`, `blueprint_test` and `contentwriter_test` use a copy of the first smelter (iron
+    ore -> iron + slag) from `tests/content/old_smelter.toml`, loaded by `tests/old_smelter.h`, so the owner's own
+    smelter in `content/industry.toml` can change freely.
+  - Suites whose sums need fixed containers, tanks and tubes load them with `tests/fixed_sizes.h`, so the game's own sizes
+    and speeds can be rebalanced in the content files. `storage_test` checks the game's own fit inside their tiles.
 - **Screenshots:** `tools/renders/<area>_render.cpp` draws parts of the game with its own drawing code into a hidden
   window, and saves PNGs. Use them to see how something looks, with no input.
   - Build with `--target all_renders` (or one).
@@ -82,7 +86,7 @@ sources go in `CMakeLists.txt` (`stationCode`). New dependencies go in through C
 ## Notes carried over from local sessions
 
 These are the notes Claude keeps on the owner's machine. `scripts/sync_claude_notes.py` copies them here from that
-machine. They are dated, and the code wins where they disagree with it. Longer plans are in `docs/claude/plans/`
+machine. They are dated, and the code wins where they disagree with it. Longer plans are in `obsidian/StationBuilder/Claude Plans/`
 (terrain.md is the one in progress).
 
 @docs/claude/notes/vscode-cmake-only.md
@@ -97,4 +101,4 @@ machine. They are dated, and the code wins where they disagree with it. Longer p
 @docs/claude/notes/planet-terrain.md
 
 When something here changes in a cloud session (a decision, a finished step), update the note in `docs/claude/notes/`
-or the plan in `docs/claude/plans/`, and say so, so the owner's local notes can be brought up to date.
+or the plan in `obsidian/StationBuilder/Claude Plans/`, and say so, so the owner's local notes can be brought up to date.

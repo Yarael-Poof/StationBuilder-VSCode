@@ -34,8 +34,10 @@ bodyKind bodyKindFrom(const std::string& _name, bodyKind _otherwise)
 vessel::vessel(textureManager& _textures, const std::string& _name, bool _ship)
 	: name(_name), ship(_ship), kind(_ship ? bodyKind::ship : bodyKind::station), layout(&_textures),
 	power(layout), liquid(layout, &power), heat(layout, &power), items(layout),
-	machines(layout, &power, &liquid, &heat), flight(layout, &power, &liquid, _ship), repairs(layout), levelling(layout)
+	machines(layout, &power, &liquid, &heat), flight(layout, &power, &liquid, _ship), repairs(layout), levelling(layout),
+	mining(layout, &power)
 {
+	art = &_textures;
 	//as main.cpp wired the station's: heat exchangers and machines warm the air; the liquid, the thermostats, hot
 	//generators and cables read the air's temperature
 	heat.addHeatSource(&liquid);
@@ -82,7 +84,7 @@ void world::setTicking(vessel& _body, bool _on)
 	//each tick: its power, then liquids, heat, item tubes and machines (as before), then its flight, which uses that
 	//tick's power and fuel
 	for (simulationSystem* s : std::initializer_list<simulationSystem*>{ &_body.power, &_body.liquid, &_body.heat, &_body.items, &_body.machines,
-		&_body.flight, &_body.repairs, &_body.levelling })
+		&_body.flight, &_body.repairs, &_body.levelling, &_body.mining, &_body.limpets })
 	{
 		if (_on)
 			sim->addSystem(s);
@@ -109,6 +111,44 @@ vessel& world::add(const std::string& _name, bool _ship)
 		for (const besideVessel& b : beside(*body))
 			levellingSystem::storesOn(b.other->layout, _list);
 	});
+	//a ship's mining lasers work on the asteroids it is parked beside
+	v.mining.setTargets([this, body](std::vector<miningTarget>& _list) {
+		if (!body->ship || !body->onGrid)
+			return false;
+		for (const besideVessel& b : beside(*body))
+			if (b.other->kind == bodyKind::asteroid && b.other->ground)
+				_list.push_back({ b.other->ground.get(), b.other->name, b.offset, b.deckOffset });
+		return true;
+	});
+	//what they cut flies off as loose pieces, and floats a little over the ground near by
+	v.mining.setLoose([this, body](const miningTarget& _from, sf::Vector2i _tile, int _top, const std::vector<std::pair<std::string, double>>& _yields) {
+		const sf::Vector2i on = _tile + _from.offset + body->gridOffset;
+		const double top = double(_top + (_from.deckOffset + body->deckOffset) * terrainTuning::stepsPerDeck);
+		int k = int(pieces.all().size());
+		for (const auto& [material, kg] : _yields)
+		{
+			const int parts = std::clamp(int(std::ceil(kg / limpetTuning::pieceKg - 1e-9)), 1, limpetTuning::mostPieces);
+			for (int i = 0; i < parts; i++, k++)
+			{
+				orePiece p;
+				p.region = body->region;
+				p.material = material;
+				p.kg = kg / parts;
+				p.thrown = gameSeconds();
+				p.from = sf::Vector2<double>(on.x, on.y);
+				p.fromHeight = top;
+				//round the cut, no two the same way
+				const double way = 2.399963 * (k + on.x * 3 + on.y * 7), far = 0.8 + 0.35 * ((k * 5 + on.x) % 5);
+				p.at = p.from + sf::Vector2<double>(std::cos(way), std::sin(way)) * far;
+				p.height = std::max(top, topAt(p.region, p.at)) + 1.0 + 0.3 * ((k * 3 + on.y) % 4);
+				pieces.add(p);
+			}
+		}
+	}, [this, body](const miningTarget& _at, sf::Vector2i _tile) {
+		const sf::Vector2i on = _tile + _at.offset + body->gridOffset;
+		return pieces.countNear(body->region, sf::Vector2<double>(on.x, on.y), limpetTuning::pileRadius);
+	});
+	v.limpets.setWorld(this);
 	updateActive();
 	return v;
 }
@@ -315,6 +355,33 @@ bool world::takenAt(const vessel& _body, int _deck, sf::Vector2i _tile)
 			return true;
 	}
 	return _body.ground && _body.ground->solidWithin(_tile.x, _tile.y, _deck * terrainTuning::stepsPerDeck, (_deck + 1) * terrainTuning::stepsPerDeck);
+}
+
+double world::topAt(int _region, sf::Vector2<double> _at) const
+{
+	const sf::Vector2i on(int(std::lround(_at.x)), int(std::lround(_at.y)));
+	double top = -1e6;
+	for (const std::unique_ptr<vessel>& v : vessels)
+	{
+		sf::Vector2i offset;
+		int deckOffset = 0;
+		if (v->region != _region || !gridPlace(*v, offset, deckOffset))
+			continue;
+		const sf::Vector2i tile = on - offset;
+		const double base = double(deckOffset * terrainTuning::stepsPerDeck);
+		if (v->ground && v->ground->inside(tile.x, tile.y) && v->ground->hasGround(tile.x, tile.y))
+			top = std::max(top, base + v->ground->columnTop(tile.x, tile.y));
+		for (int lv = v->layout.getLayerListSize() - 1; lv >= 0; lv--)
+		{
+			const isometricLevel& level = *v->layout.getIsoLevel(float(lv));
+			if (level.isInLevel(tile) && level.levelTiles[size_t(level.coords2TileIndex(tile.x, tile.y))].hasAnything())
+			{
+				top = std::max(top, base + (lv + 1) * terrainTuning::stepsPerDeck);
+				break;
+			}
+		}
+	}
+	return top;
 }
 
 sf::Vector2i world::nearestGridOffset(const vessel& _body)
@@ -1104,6 +1171,8 @@ void world::clearShips()
 	for (size_t i = 1; i < vessels.size(); i++)
 		setTicking(*vessels[i], false);
 	vessels.resize(1);
+	vessels[0]->limpets.forget();
+	pieces.clear();
 	regions.resize(1);
 	regions[0].gridSet = false;   //found again from the station as loaded (or as saved)
 	viewedIndex = 0;
@@ -1358,6 +1427,18 @@ namespace worldFiles
 				out << "liquid = " << link->liquid << "\n";
 			}
 		}
+		//the loose pieces from mining, and those the limpets are carrying (they are back on their bays when it is loaded)
+		auto writePiece = [&](int _region, sf::Vector2<double> _at, double _height, const std::string& _material, double _kg) {
+			if (_region < 0 || _region >= _world.regionCount() || _kg <= 0.0)
+				return;
+			out << "\n[[piece]]\nregion = " << quoted(_world.regionAt(_region).name) << "\nat = [" << num(_at.x) << ", " << num(_at.y) << "]\nheight = " <<
+				num(_height) << "\nmaterial = " << quoted(_material) << "\nkg = " << num(_kg) << "\n";
+		};
+		for (const orePiece& p : _world.pieces.all())
+			writePiece(p.region, p.at, p.height, p.material, p.kg);
+		for (int i = 0; i < _world.count(); i++)
+			for (const limpet& l : _world.at(i).limpets.limpets())
+				writePiece(l.region, l.at, l.height, l.material, l.kg);
 		//the player: where it is, and what it carries (slots numbered the pack's 0-31, then the hotbar's 32-36)
 		const player& you = _world.character;
 		if (you.placed && you.vessel >= 0 && you.vessel < _world.count())
@@ -1577,6 +1658,21 @@ namespace worldFiles
 						v->levelling.restore(sf::Vector2i(int((*job)["x"].value<int64_t>().value_or(0)), int((*job)["y"].value<int64_t>().value_or(0))), moved);
 					}
 		}
+		//the loose pieces from mining
+		if (const toml::array* list = table["piece"].as_array())
+			for (const toml::node& each : *list)
+				if (const toml::table* t = each.as_table())
+				{
+					orePiece p;
+					p.region = _world.regionNamed((*t)["region"].value<std::string>().value_or(""));
+					const vec2 at = pair(*t, "at");
+					p.at = p.from = sf::Vector2<double>(at.x, at.y);
+					p.height = p.fromHeight = (*t)["height"].value<double>().value_or(0.0);
+					p.material = (*t)["material"].value<std::string>().value_or("");
+					p.kg = (*t)["kg"].value<double>().value_or(0.0);
+					if (p.region >= 0 && p.kg > 0.0 && findMaterial(p.material))
+						_world.pieces.add(p);
+				}
 		//asteroids from before they were terrain: made again as lumps of terrain (where they were)
 		for (int i = 0; i < _world.count(); i++)
 			_world.convertOldAsteroid(_world.at(i));

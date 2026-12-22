@@ -348,9 +348,11 @@ int main()
     buildMenu buildBar;             // the panel along the bottom: tabs, item icons and a preview
     // copy and paste, and blueprints: C selects tiles to copy, B opens the Blueprints menu (blueprints/ folder)
     blueprintTool blueprintMaker;
-    // the decks: each one's area (any shape) and adding or taking them away (Shift+D); the station seen from outside (O)
+    // the decks: each one's area (any shape) and adding or taking them away (Shift+D); the whole stack seen
+    // from outside (O): on too as the player steps out into space, off as it walks inside
     deckPanel deckTools;
     bool showExterior = false;
+    bool wasOut = false;            // the player was out in space when it last walked
     // the nav map (N): the station and the ships from above, where ships are flown (navView.h)
     navMap nav;
     bool showNav = false;
@@ -418,6 +420,7 @@ int main()
     selection.onEditDefinition = [&](const std::string& _key) { editor.editItem(_key); };
     content::load(contentFolder);
     content::loadArt(textureMaster);
+    miningView::loadArt(textureMaster);
     if (content::lastReport().errors() > 0)
         contentWindow.open();
     if (!findTileType("empty") || !textureMaster.hasTexture("empty"))
@@ -453,15 +456,19 @@ int main()
     bool selectAfterSwitch = false;
     int selectLevel = 0;
     sf::Vector2i selectTile;
-    auto goSeamlessly = [&](vessel& _from, vessel& _to, sf::Vector2i _offset, int _deckOffset) {
+    auto goSeamlessly = [&](vessel& _from, vessel& _to, sf::Vector2i _offset, int _deckOffset, int _theirDeck = -1) {
         isometricLevel& mine = *_from.layout.getCurrentIsoLevel();
         isometricLevel& theirs = *_to.layout.getIsoLevel(0.f);
         const sf::Vector2f shift = mine.tileCentreWorld(sf::Vector2f(float(1 + _offset.x), float(1 + _offset.y))) - theirs.tileCentreWorld(sf::Vector2f(1.f, 1.f));
         sf::View same = window.getView();
         same.move(-shift);
+        const int level = _from.layout.getCurrentLevel() - _deckOffset;
+        // (a deck of its picked in the whole stack: it stays where it was on the screen)
+        if (_theirDeck >= 0)
+            same.move(0.f, -exteriorView::drop(level - _theirDeck));
         _to.camera = same;
         _to.cameraSet = true;
-        _to.layout.setCurrentLevel(std::clamp(_from.layout.getCurrentLevel() - _deckOffset, 0, _to.layout.getLayerListSize() - 1));
+        _to.layout.setCurrentLevel(std::clamp(_theirDeck >= 0 ? _theirDeck : level, 0, _to.layout.getLayerListSize() - 1));
         universe.requestView(universe.numberOf(_to));
     };
     // a content change saved from the editor reaches the station and every ship
@@ -589,6 +596,24 @@ int main()
         // the vessel on screen this frame: building, the tile panel and the views below all work on it
         vessel& here = universe.viewed();
         station& HaxelPort = here.layout;
+        // the shown deck changed in the whole stack (and on terrain), which is drawn from its floor: the camera goes with it, and
+        // the view holds still
+        auto showDeckSteady = [&](int _deck) {
+            sf::View steady = window.getView();
+            steady.move(0.f, exteriorView::drop(_deck - HaxelPort.getCurrentLevel()));
+            window.setView(steady);
+            HaxelPort.setCurrentLevel(_deck);
+        };
+        // up or down a deck
+        auto stepDeck = [&](int _by) {
+            const int to = HaxelPort.getCurrentLevel() + _by;
+            if (to < 0 || to >= HaxelPort.getLayerListSize())
+                return;
+            if (showExterior)
+                showDeckSteady(to);
+            else
+                HaxelPort.setCurrentLevel(to);
+        };
         electricalNetwork& power = here.power;
         fluidNetwork& liquid = here.liquid;
         thermalNetwork& heat = here.heat;
@@ -768,9 +793,9 @@ int main()
                     else if (event.key.code == sf::Keyboard::Delete)
                         setDeleteMode(!deleteMode);
                     else if (event.key.code == sf::Keyboard::PageUp)
-                        HaxelPort.incCurrentLevel();
+                        stepDeck(1);
                     else if (event.key.code == sf::Keyboard::PageDown)
-                        HaxelPort.decCurrentLevel();
+                        stepDeck(-1);
                     else if (event.key.code == sf::Keyboard::P)
                         setPowerView(!showPowerView);
                     else if (event.key.code == sf::Keyboard::T)
@@ -870,7 +895,7 @@ int main()
             you.placeAtStart(0, 0, *universe.home().layout.getIsoLevel(0.f));   // a game loaded from before there was a player
         const bool modifier = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift) ||
             sf::Keyboard::isKeyPressed(sf::Keyboard::LControl) || sf::Keyboard::isKeyPressed(sf::Keyboard::RControl);
-        if (you.placed && !showNav && !showExterior && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier &&
+        if (you.placed && !showNav && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier &&
             you.vessel >= 0 && you.vessel < universe.count())
         {
             sf::Vector2f way;
@@ -886,14 +911,11 @@ int main()
                 else if (HaxelPort.getCurrentLevel() != you.deck)
                 {
                     // on terrain the ground is drawn from the shown deck's floor, so a deck up draws it all a deck's height
-                    // lower on the screen: the camera goes with it, and the view holds still
-                    if (here.ground)
-                    {
-                        sf::View steady = window.getView();
-                        steady.move(0.f, float((you.deck - HaxelPort.getCurrentLevel()) * terrainTuning::stepsPerDeck) * terrainTuning::stepPx);
-                        window.setView(steady);
-                    }
-                    HaxelPort.setCurrentLevel(you.deck);
+                    // lower on the screen
+                    if (here.ground || showExterior)
+                        showDeckSteady(you.deck);
+                    else
+                        HaxelPort.setCurrentLevel(you.deck);
                 }
                 else
                 {
@@ -951,6 +973,15 @@ int main()
                         goSeamlessly(here, *b.other, b.offset, b.deckOffset);
                     }
                 }
+                // stepping out into space (a jetty, a collar, a frame) shows the whole stack, as it does out on the ground;
+                // walking about inside goes back to the one deck
+                const bool out = exteriorView::outInSpace(universe.at(you.vessel), you.deck, you.tile());
+                if (!out && showExterior)
+                    setExterior(false);
+                else if (out && !wasOut && !showExterior && !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !levelMode &&
+                    !blueprintMaker.active() && !deckTools.active() && !showPowerView && !showHeatView && !showLiquidView && !showItemsView)
+                    setExterior(true);
+                wasOut = out;
             }
         }
         // the camera glides after it (until it is there, or the view is dragged)
@@ -969,9 +1000,9 @@ int main()
 
         // ---- GUI: build the widgets for this frame (positions from the old stationGUI.txt) ----
         if (gui::iconButton("upLayer", upIcon, ImVec2(4, 20)))
-            HaxelPort.incCurrentLevel();
+            stepDeck(1);
         if (gui::iconButton("downLayer", downIcon, ImVec2(4, 90)))
-            HaxelPort.decCurrentLevel();
+            stepDeck(-1);
         if (gui::iconToggle("uncutView", uncutIcon, ImVec2(56, 90), uncutView))
             uncutView = !uncutView;
         if (gui::iconButton("build", buildIcon, ImVec2(4, 160))) {
@@ -1027,13 +1058,24 @@ int main()
             ImGui::OpenPopup("Load station?");
         // the right-hand column: time controls, then the power view's key, then the selected tile's panel
         float rightColumnBottom = gui::timeControls(simulation, HaxelPort.getDebugMode(), HaxelPort.getRevision(), panelScale, fonts.panel);
-        // outside: the deck under the mouse
-        const int exteriorHover = showExterior && !guiWantsMouse ?
-            exteriorView::deckAt(HaxelPort, window.mapPixelToCoords(sf::Mouse::getPosition(window), window.getView())) : -1;
+        // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
+        // to it. drawn with it, moved onto its grid
+        const std::vector<besideVessel> alongside = universe.beside(here);
+        // outside: the deck and tile under the mouse
+        exteriorView::stackDeck exteriorHover;
+        sf::Vector2i exteriorTile;
+        if (showExterior && !guiWantsMouse)
+        {
+            const std::vector<exteriorView::stackDeck> stack = exteriorView::stackOf(here, HaxelPort.getCurrentLevel(), alongside, true, true);
+            const exteriorView::hit under = exteriorView::pick(here, HaxelPort.getCurrentLevel(), stack,
+                window.mapPixelToCoords(sf::Mouse::getPosition(window), window.getView()));
+            exteriorHover = under.deck;
+            exteriorTile = under.tile;
+        }
         if (showNav)
             rightColumnBottom = nav.drawPanel(universe, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
         else if (showExterior)
-            rightColumnBottom = exteriorView::drawLegend(HaxelPort, exteriorHover, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
+            rightColumnBottom = exteriorView::drawLegend(HaxelPort, exteriorHover.body ? &exteriorHover : nullptr, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
         else if (showPowerView)
             rightColumnBottom = powerView::drawLegend(power, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
         else if (showHeatView)
@@ -1043,9 +1085,9 @@ int main()
         else if (showItemsView)
             rightColumnBottom = logisticsView::drawLegend(items, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel, &machines);
         selection.draw(HaxelPort, power, &heat, &liquid, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel, &items, &machines, &here.repairs,
-            &you, universe.viewedNumber());
+            &you, universe.viewedNumber(), &here.mining, &here.limpets);
         // the hotbar in the bottom right, and the inventory (Tab)
-        if (!showNav && !showExterior)
+        if (!showNav)
             inventoryView::drawHotbar(you, panelScale, fonts.panel);
         inventoryView::drawInventory(you, showInventory, panelScale, fonts.panel);
         // the nav map behind the GUI. "Go inside" closes it (the screen switches vessel at the start of the next frame);
@@ -1126,23 +1168,19 @@ int main()
         // out in the open on terrain (the player on its ground, not in a cave or a building): the whole stack is drawn, the ground uncut and
         // every deck built on of it and of the bodies beside it at its height. inside ships, stations and caves the view
         // stays cut at the shown deck
-        // (under a roof, a floor on the deck above, is inside a building)
+        // (under a roof, a floor on the deck above or a room with walls all round, is inside a building)
         auto underRoof = [&]() {
-            if (you.deck + 1 >= here.layout.getLayerListSize())
-                return false;
-            const isometricLevel& above = *here.layout.getIsoLevel(float(you.deck + 1));
-            const sf::Vector2i t = you.tile();
-            return above.isInLevel(t) && above.levelTiles[size_t(above.coords2TileIndex(t.x, t.y))].hasFloor();
+            here.roofs.update(here.layout, textureMaster, true);
+            return here.roofs.over(you.deck, you.tile()) || (you.deck + 1 < here.layout.getLayerListSize() &&
+                here.layout.getIsoLevel(float(you.deck + 1))->hasFloor(you.tile()));
         };
         const bool outdoors = here.ground && you.placed && you.vessel == universe.viewedNumber() &&
             !here.ground->inCave(you.tile().x, you.tile().y, you.height) && !underRoof();
-        const bool fullView = uncutView || outdoors;
+        const bool wholeStack = outdoors || showExterior;   // (O: anywhere, and in space)
+        const bool fullView = uncutView || wholeStack;
         const sf::Vector2i hoveredTile = here.ground ? pickOnTerrain(*HaxelPort.getCurrentIsoLevel(), *here.ground, mouseWorld, HaxelPort.getCurrentLevel(), fullView) :
             HaxelPort.getCurrentIsoLevel()->tileAtWorld(mouseWorld);
         const bool hoveredInLevel = !showNav && HaxelPort.getCurrentIsoLevel()->isInLevel(hoveredTile);
-        // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
-        // to it. drawn with it, moved onto its grid
-        const std::vector<besideVessel> alongside = universe.beside(here);
         // a tile of one of them under the mouse, where this one has nothing: a click goes to it (and selects the tile)
         if (!showNav && !showExterior && !guiWantsMouse)
         {
@@ -1390,11 +1428,22 @@ int main()
         items.update();
         machines.update();
         // when not building or bulldozing, a click selects a tile (and opens its panel); a click off the map clears it
-        // outside, a click on a deck goes inside to it
-        if (showExterior && leftClicked && !guiWantsMouse && exteriorHover >= 0)
+        // outside, a click on a deck goes inside to it, with the tile clicked selected
+        if (showExterior && leftClicked && !guiWantsMouse && exteriorHover.body)
         {
-            HaxelPort.setCurrentLevel(exteriorHover);
             showExterior = false;
+            if (exteriorHover.body == &here)
+            {
+                showDeckSteady(exteriorHover.deck);
+                selection.select(exteriorHover.deck, exteriorTile);
+            }
+            else
+            {
+                goSeamlessly(here, *exteriorHover.body, exteriorHover.offset, HaxelPort.getCurrentLevel() - exteriorHover.below - exteriorHover.deck, exteriorHover.deck);
+                selectAfterSwitch = true;
+                selectLevel = exteriorHover.deck;
+                selectTile = exteriorTile;
+            }
         }
         else if (leftClicked && !guiWantsMouse && !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !levelMode && !blueprintMaker.active() && !deckTools.active() && !showExterior && !showNav)
         {
@@ -1570,17 +1619,10 @@ int main()
         }
         if (showNav)
             ;   // the nav map is drawn with the GUI
-        else if (showExterior)
-        {
-            std::vector<exteriorView::alongside> outside;
-            for (const besideVessel& b : alongside)
-                outside.push_back({ &b.other->layout, b.offset, b.deckOffset });
-            exteriorView::draw(window, HaxelPort, exteriorHover, outside);
-        }
         else
         {
             // the deck, and the deck level with it on each vessel beside it (moved onto its grid): those behind the dock
-            // first, those in front after. lit (F9), or as the art is drawn
+            // first, those in front after. outside (O, or out in the open) the whole stack. lit (F9), or as the art is drawn
             const int deck = HaxelPort.getCurrentLevel();
             // in a cave or not: the uncut view off going in and back as it was coming out; the fade towards the cave
             {
@@ -1602,7 +1644,7 @@ int main()
                     cave.keep = on->ground->caveAround(you.tile().x, you.tile().y, you.height);
                 }
                 const float step = frameTime.asSeconds() / caveFadeSeconds;
-                cave.fade = inCave ? std::min(1.f, cave.fade + step) : std::max(0.f, cave.fade - step);
+                cave.fade = inCave && !showExterior ? std::min(1.f, cave.fade + step) : std::max(0.f, cave.fade - step);
                 if (cave.fade <= 0.f)
                     cave.body = nullptr;
             }
@@ -1613,95 +1655,21 @@ int main()
                 else
                     _body.groundMesh.setFade(keepAll, 0.f);
             };
-            // the deck, and each body beside it at this height, on one grid (drawn row by row of it together)
-            std::vector<lighting::deck> shown;
-            std::vector<vessel*> shownBodies;
-            lighting::deck own;
-            own.level = HaxelPort.getCurrentIsoLevel();
-            own.levelIndex = deck;
-            own.power = &power;
-            own.machines = &machines;
-            // a body with terrain: its ground drawn from this deck's floor, and only what is built on the deck (no blank
-            // tiles over the ground)
-            if (here.ground)
-            {
-                here.groundMesh.update(*here.ground, *own.level, deck, fullView);
-                caveFadeOf(here);
-                own.ground = &here.groundMesh;
-                own.builtOnly = true;
-            }
-            shown.push_back(own);
-            shownBodies.push_back(&here);
-            // a deck of a body, _decksDown decks below the one shown (negative: above), at _offset on the grid: drawn
-            // a deck's height (40 px) down the screen for each deck it is below
-            auto addDeck = [&](vessel& _body, int _deck, sf::Vector2i _offset, int _decksDown, bool _withGround) {
-                isometricLevel* theirs = _body.layout.getIsoLevel(float(_deck));
-                lighting::deck d;
-                d.level = theirs;
-                d.levelIndex = _deck;
-                d.offset = _offset;
-                d.moved.translate(HaxelPort.getCurrentIsoLevel()->tileCentreWorld(sf::Vector2f(float(1 + _offset.x), float(1 + _offset.y))) -
-                    theirs->tileCentreWorld(sf::Vector2f(1.f, 1.f)) + sf::Vector2f(0.f, float(_decksDown * terrainTuning::stepsPerDeck) * terrainTuning::stepPx));
-                d.builtOnly = true;
-                d.power = &_body.power;
-                d.machines = &_body.machines;
-                if (_withGround && _body.ground)
-                {
-                    _body.groundMesh.update(*_body.ground, *theirs, _deck, fullView);
-                    caveFadeOf(_body);
-                    d.ground = &_body.groundMesh;
-                }
-                _body.layout.highlightAllTiles(sf::Color::White);
-                shown.push_back(d);
-                shownBodies.push_back(&_body);
-            };
-            std::vector<int> heightOf = { deck };   // (each shown deck's height on the grid, in decks above the shown one's)
-            if (outdoors)
-            {
-                // the whole stack: every other deck built on, of this body and of each beside it, lowest first (so on a
-                // tile a deck is drawn before the one over it)
-                for (int k = 0; k < here.layout.getLayerListSize(); k++)
-                    if (k != deck && !here.layout.getIsoLevel(float(k))->builtTiles().empty())
-                    {
-                        addDeck(here, k, sf::Vector2i(), deck - k, false);
-                        heightOf.push_back(k);
-                    }
-                for (const besideVessel& b : alongside)
-                    for (int k = 0; k < b.other->layout.getLayerListSize(); k++)
-                    {
-                        const bool level = k == deck - b.deckOffset;
-                        if (!level && b.other->layout.getIsoLevel(float(k))->builtTiles().empty())
-                            continue;
-                        addDeck(*b.other, k, b.offset, deck - b.deckOffset - k, level);
-                        heightOf.push_back(k + b.deckOffset);
-                    }
-                // lowest first (the shown deck before the ones level with it: its ground)
-                std::vector<size_t> order(shown.size());
-                for (size_t k = 0; k < order.size(); k++)
-                    order[k] = k;
-                std::stable_sort(order.begin(), order.end(), [&](size_t _a, size_t _b) { return heightOf[_a] < heightOf[_b]; });
-                std::vector<lighting::deck> sortedDecks;
-                std::vector<vessel*> sortedBodies;
-                for (size_t k : order)
-                {
-                    sortedDecks.push_back(shown[k]);
-                    sortedBodies.push_back(shownBodies[k]);
-                }
-                shown.swap(sortedDecks);
-                shownBodies.swap(sortedBodies);
-            }
-            else
-                for (const besideVessel& b : alongside)
-                {
-                    const int theirDeck = deck - b.deckOffset;
-                    if (theirDeck >= 0 && theirDeck < b.other->layout.getLayerListSize())
-                        addDeck(*b.other, theirDeck, b.offset, 0, true);
-                }
+            // roofs go on when the stack is seen from outside, but not out on the ground while building or with a view on: the
+            // rooms are being worked in
+            const bool roofed = showExterior || (outdoors && !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !levelMode &&
+                !blueprintMaker.active() && !deckTools.active() && !showPowerView && !showHeatView && !showLiquidView && !showItemsView);
+            // the deck, and each body beside it at this height (or the whole stack), on one grid, drawn row by row of it together
+            const std::vector<exteriorView::stackDeck> stack = exteriorView::stackOf(here, deck, alongside, wholeStack, roofed);
+            std::vector<lighting::deck> shown = exteriorView::toDraw(here, deck, stack, wholeStack, fullView);
+            for (const exteriorView::stackDeck& d : stack)
+                if (d.ground)
+                    caveFadeOf(*d.body);
             // the player, on whichever of them it stands on: drawn among its tiles (after the last tile it is over, the
             // front walls of those tiles over it), its lens on the side it faces; lit by its own maps, its torch shining ahead
             int yourShown = -1;
             for (size_t k = 0; k < shown.size(); k++)
-                if (you.placed && youArt.ready() && universe.numberOf(*shownBodies[k]) == you.vessel && shown[k].levelIndex == you.deck)
+                if (you.placed && youArt.ready() && universe.numberOf(*stack[k].body) == you.vessel && shown[k].levelIndex == you.deck)
                     yourShown = int(k);
             const bool youHere = yourShown >= 0;
             isometricLevel& yourDeck = *shown[size_t(std::max(yourShown, 0))].level;
@@ -1711,7 +1679,7 @@ int main()
             if (youHere)
             {
                 // standing on terrain: its surface is above the deck's floor by the height (its half steps) it stands at
-                const double standing = shownBodies[size_t(yourShown)]->ground ? you.height : 0.0;   // (the floor it is on: the surface, or a cave's)
+                const double standing = stack[size_t(yourShown)].body->ground ? you.height : 0.0;   // (the floor it is on: the surface, or a cave's)
                 const sf::Vector2f lift(0.f, float(standing - double(you.deck * terrainTuning::stepsPerDeck)) * terrainTuning::stepPx);
                 youSprite.setTexture(youArt.colours);
                 youSprite.setTextureRect(playerArt::frameRect(playerArt::frameFor(you.facing)));
@@ -1734,7 +1702,9 @@ int main()
             }
             if (youHere)
                 shown[size_t(yourShown)].figures.push_back(&youLit);
-            const bool viewOn = showPowerView || showHeatView || showLiquidView || showItemsView;
+            // (on a world with a day, the sun or the night lights the outside)
+            lighting.outside = showExterior && !(here.region >= 0 && universe.regionAt(here.region).sun.moves());
+            const bool viewOn = !showExterior && (showPowerView || showHeatView || showLiquidView || showItemsView);
             if (!lighting.draw(window, shown, frameTime.asSeconds(), simulation.isPaused(), viewOn))
             {
                 std::vector<gridDeck> together;
@@ -1742,6 +1712,17 @@ int main()
                     together.push_back({ shown[k].level, shown[k].offset, shown[k].moved, shown[k].builtOnly, int(k) == yourShown ? &youFigure : nullptr, shown[k].ground });
                 drawDecksTogether(window, together);
             }
+        }
+        // the mining lasers' beams, over the decks (this body's, and those beside it)
+        if (!showNav)
+        {
+            const isometricLevel& shownLevel = *HaxelPort.getCurrentIsoLevel();
+            const float beamTime = float(std::fmod(universe.gameSeconds(), 1000.0));
+            miningView::draw(window, shownLevel, HaxelPort.getCurrentLevel(), here.mining, { 0, 0 }, 0, fullView, beamTime);
+            for (const besideVessel& b : alongside)
+                miningView::draw(window, shownLevel, HaxelPort.getCurrentLevel(), b.other->mining, b.offset, b.deckOffset, fullView, beamTime);
+            // and the loose pieces and limpets flying about
+            miningView::drawLoose(window, textureMaster, universe, here, HaxelPort.getCurrentLevel(), fullView, float(simulation.tickFraction()), lighting.options.enabled);
         }
         // in build mode, a see-through copy of what a click would place, turned as R has set it
         if (HaxelPort.getBuildMode() && hoveredInLevel && !guiWantsMouse)

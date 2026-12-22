@@ -7,6 +7,7 @@
 #include "electricalNetwork.h"
 #include "thermalNetwork.h"
 #include "fluidNetwork.h"
+#include "fixed_sizes.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -52,6 +53,7 @@ static void buildRing(station& _st, const char* _tankTile = "tank")
 
 int main()
 {
+    if (!fixedSizes::load(SB_WORK_DIR "/fluid_sizes")) return 1;   // (its sums are for containers, tanks and tubes of these sizes)
     for (const char* key : { "empty", "floor", "wallUL", "wallUR", "wallLL", "wallLR", "light", "cable", "riser", "generator", "generator60", "heater",
                              "pipe", "pumpUL", "pumpUR", "pumpLL", "pumpLR", "tank", "exchanger" })
         tm.addTexture(key, "no_such_file.png");

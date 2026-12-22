@@ -100,6 +100,7 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/blueprintTool.cpp
     ${SRC_DIR}/decks.cpp
     ${SRC_DIR}/exteriorView.cpp
+    ${SRC_DIR}/roofs.cpp
     ${SRC_DIR}/uiTheme.cpp
     ${SRC_DIR}/screenEffects.cpp
     ${SRC_DIR}/textDecode.cpp
@@ -111,6 +112,8 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/damageLook.cpp
     ${SRC_DIR}/repair.cpp
     ${SRC_DIR}/levelling.cpp
+    ${SRC_DIR}/mining.cpp
+    ${SRC_DIR}/limpets.cpp
     ${SRC_DIR}/player.cpp
     ${SRC_DIR}/inventoryView.cpp
 )

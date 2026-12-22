@@ -62,37 +62,7 @@ void flightSystem::update()
 
 int flightSystem::findDevice(const tileObject& _object, int _level, sf::Vector2i _tile) const
 {
-	if (!power)
-		return -1;
-	const tileTypeInfo& type = *_object.type;
-	//its power comes in at its power port's tile (a one-tile item: its own tile; only machines know their origin)
-	sf::Vector2i at = footprint::isMachine(type) ? _object.origin : _tile;
-	if (footprint::isMultiTile(type))
-		at = _object.origin + footprint::mainCell(type, _object.turns(), portInfo::kind::power);
-	const int node = power->network().nodeAt(_level, at);
-	if (node < 0)
-		return -1;
-	//its load is the same-numbered one among the loads of its type on that tile
-	isometricLevel* level = stationRef->getIsoLevel(float(_level));
-	if (!level->isInLevel(at))
-		return -1;
-	int before = 0;
-	bool seen = false;
-	level->levelTiles[level->coords2TileIndex(at.x, at.y)].forEachObject([&](tileObject* _o) {
-		if (seen || _o->type != &type)
-			return;
-		if (&_o->machine() == &_object)
-			seen = true;
-		else
-			before++;
-	});
-	for (int d : power->devicesOnNode(node))
-	{
-		const electricalDevice& device = power->devices()[d];
-		if (!device.isSource && device.type == &type && before-- == 0)
-			return d;
-	}
-	return -1;
+	return power ? power->loadOf(_object, _level, _tile) : -1;
 }
 
 double flightSystem::powerShare(const part& _part) const

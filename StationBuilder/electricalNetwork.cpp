@@ -372,6 +372,39 @@ void electricalNetwork::setLoadIdle(const generatorKey& _load, bool _idle)
 		idleLoads.erase(_load);
 }
 
+int electricalNetwork::loadOf(const tileObject& _object, int _level, sf::Vector2i _tile) const
+{
+	const tileTypeInfo& type = *_object.type;
+	//its power comes in at its power port's tile (a one-tile item: its own tile; only machines know their origin)
+	sf::Vector2i at = footprint::isMachine(type) ? _object.origin : _tile;
+	if (footprint::isMultiTile(type))
+		at = _object.origin + footprint::mainCell(type, _object.turns(), portInfo::kind::power);
+	const int node = net.nodeAt(_level, at);
+	if (node < 0)
+		return -1;
+	//its load is the same-numbered one among the loads of its type on that tile
+	isometricLevel* level = stationRef->getIsoLevel(float(_level));
+	if (!level->isInLevel(at))
+		return -1;
+	int before = 0;
+	bool seen = false;
+	level->levelTiles[level->coords2TileIndex(at.x, at.y)].forEachObject([&](tileObject* _o) {
+		if (seen || _o->type != &type)
+			return;
+		if (&_o->machine() == &_object)
+			seen = true;
+		else
+			before++;
+	});
+	for (int d : devicesOnNode(node))
+	{
+		const electricalDevice& device = deviceList[d];
+		if (!device.isSource && device.type == &type && before-- == 0)
+			return d;
+	}
+	return -1;
+}
+
 bool electricalNetwork::loadIdle(int _device) const
 {
 	return _device >= 0 && _device < int(deviceList.size()) && !deviceList[_device].isSource && idleLoads.count(deviceList[_device].key) > 0;

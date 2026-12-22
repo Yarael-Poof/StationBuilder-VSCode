@@ -1,0 +1,28 @@
+# The first smelter (iron ore -> iron + slag), kept for the tests only: old_smelter.h puts it in place of the game's own.
+# The suites need a machine with fixed numbers, so the game's smelter can be changed freely in content/industry.toml.
+[item.smelter]
+name = "Smelter"
+tab = "Industry"
+art = "tiles/smelter.png"
+footprint = [2, 2]
+blocked = "cannot place a smelter here, it needs 2 x 2 clear floor"
+electrical.load = { watts = 4000 }
+thermal = { mass = 40000 }
+max_temperature = 60            # C: it stops above this, and starts again 2 C below
+ports = [
+    { tile = [0, 0], side = "UL", carries = "items", flow = "in" },
+    { tile = [1, 0], side = "UR", carries = "power", flow = "in" },
+    { tile = [1, 1], side = "LR", carries = "items", flow = "out" },
+]
+settings = [
+    { key = "on", label = "Running", toggle = true, default = true },
+]
+light = { colour = "#ff8029", brightness = 1.5, reach = 9, height = 20, follows = "working", flicker = 0.3, glow = 0.75 }
+emits = { kind = "smoke", at = [64, 18], follows = "working" }   # from its chimney, while it works
+
+[[item.smelter.recipe]]
+name = "Smelt iron"
+time = 8
+in = { iron_ore = 10 }
+out = { iron = 6, slag = 4 }
+heat = 2000                     # W given off while working, on top of its power

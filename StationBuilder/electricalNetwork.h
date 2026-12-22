@@ -244,6 +244,8 @@ public:
 	//full...): an idle load is disconnected from the next tick on. kept by the load's key, so it survives rebuilds
 	void setLoadIdle(const generatorKey& _load, bool _idle);
 	bool loadIdle(int _device) const;
+	//an object's load, as an index into devices(), or -1. _tile is the tile it is on (a machine: any of its tiles)
+	int loadOf(const tileObject& _object, int _level, sf::Vector2i _tile) const;
 	//the temperature of the cables on a network node's tile, C. NaN if the tile has no cables
 	double cableTemperature(int _node) const;
 	//the tile temperature the electrical side is using for a node (20 C with no temperature source or no floor)

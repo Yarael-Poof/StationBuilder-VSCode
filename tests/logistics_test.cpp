@@ -9,6 +9,7 @@
 #include "content.h"
 #include "logistics.h"
 #include "lineArt.h"
+#include "fixed_sizes.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -47,6 +48,7 @@ static void run(logisticsNetwork& _items, double _seconds)
 
 int main()
 {
+    if (!fixedSizes::load(SB_WORK_DIR "/logistics_sizes")) return 1;   // (its sums are for containers, tanks and tubes of these sizes)
     for (const char* key : { "empty", "floor", "tube", "riserTube", "crate", "cargoContainer", "slowTube" })
         tm.addTexture(key, "no_such_file.png");
     const materialInfo& ore = *findMaterial("iron_ore");
@@ -152,7 +154,7 @@ int main()
         logisticsNetwork items(st);
         run(items, 2.0);
         check(near(at(items, 5, 2).capacity, 0.5) && near(storage::amountOf(*find(st, 7, 2, "crate"), "iron_ore"), 1.0), "a 0.5 kg/s tube in the line: 1 kg in 2 s");
-        content::load(game + "/content");
+        fixedSizes::load(SB_WORK_DIR "/logistics_sizes");
 
         station touch(&tm); touch.appendNewIsoLevel(9, 5, 64, "floor");
         put(touch, 2, 2, "cargoContainer");

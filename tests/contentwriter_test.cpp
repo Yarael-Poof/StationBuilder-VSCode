@@ -8,6 +8,7 @@
 #include "content.h"
 #include "contentWriter.h"
 #include "tileCatalogue.h"
+#include "old_smelter.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -83,7 +84,8 @@ int main()
     }
     check(materials >= 7 && sameMaterials == materials, std::to_string(sameMaterials) + " of " + std::to_string(materials) + " materials read back the same");
     {
-        const tileTypeInfo& smelter = *findTileType("smelter");
+        tileTypeInfo smelter;
+        check(errorsIn(content::readItemText(oldSmelter::text(), "smelter", "test", smelter)) == 0, "the old smelter reads");
         const std::string text = contentWriter::itemText(smelter);
         check(text.find("[item.smelter]\nname = \"Smelter\"\ntab = \"Industry\"\nart = \"tiles/smelter.png\"") == 0 &&
             text.find("electrical.load = { watts = 4000 }") != std::string::npos && text.find("max_temperature = 60") != std::string::npos &&

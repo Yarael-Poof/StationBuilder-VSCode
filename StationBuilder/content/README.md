@@ -75,7 +75,7 @@ The key is the item's name in save files. It must start with a letter, then lett
 | `fluid` | What it does with liquid (below) | nothing |
 | `thermal` | Heat capacity, walls and air ducts (below) | nothing |
 | `storage` | A container of solids: `{ litres = 1000, kg = 2000 }` (below) | not storage |
-| `items` | An item tube: `items.tube = { kg_per_s = 2 }`, or a tube riser `items.riser = { kg_per_s = 2 }` (below) | not a tube |
+| `items` | An item tube: `items.tube = { kg_per_s = 20 }`, or a tube riser `items.riser = { kg_per_s = 20 }` (below) | not a tube |
 | `settings` | Values the player can change on each placed one (below) | none |
 | `footprint` | `[w, h]`: tiles it covers, w along the lower right, h along the lower left (see Machines) | `[1, 1]` |
 | `ports` | Its connections, one per face (see Machines) | none |
@@ -90,6 +90,8 @@ The key is the item's name in save files. It must start with a letter, then lett
 | `engine` | A ship's main engine: `{ newtons, exhaust_velocity, fuel, pushes }` (see Ships) | not an engine |
 | `thrusters` | Manoeuvring thrusters: `{ newtons, exhaust_velocity, fuel }` (see Ships) | none |
 | `gyroscope` | Turns a ship: `{ newton_metres = 300000 }` | none |
+| `mining` | A mining laser: `{ kg_per_s, reach }` (see Ships) | none |
+| `limpet` | A limpet's bay: `{ carry_kg, speed, reach, battery_s }` (see Ships) | none |
 | `helm` | `true`: a flight console, which a ship needs (powered) to take orders | `false` |
 | `dock` | A docking point: `{ tile = [x, y], face = "LR" }` (see Docking) | not one |
 
@@ -146,7 +148,8 @@ both faces. Like an exchanger, a radiator only works on a full network with liqu
 ### `storage`: a container of solids
 
 `storage = { litres = 1000, kg = 2000 }`: it holds as much as fits in `litres` (1000 L = 1 m3), each material taking
-`kg / density` of it, and if it gives `kg`, no more than that mass. It holds several solids at once; liquids go in tanks.
+`kg / density` of it, and if it gives `kg`, no more than that mass. A tile is 2 m x 2 m and a deck 2 m high, so a tile holds
+8 m3 at the very most (and a cell of ground, half a deck deep, is 4 m3). It holds several solids at once; liquids go in tanks.
 
 - **Saving.** What it holds is kept on it and saved with it: `crate{@iron_ore=500;@ice=120}`. If a save holds more than
   it fits now (its size changed), it keeps what fits and says so.
@@ -157,12 +160,12 @@ both faces. Like an exchanger, a radiator only works on a full network with liqu
 ### `items`: item tubes
 
 An item tube is a line piece like a pipe: give it `shape = true` and `draw_arms = "cross"`, and
-`items.tube = { kg_per_s = 2 }` for how fast it carries. A tube riser (`items.riser`) also links to a tube riser
+`items.tube = { kg_per_s = 20 }` for how fast it carries. A tube riser (`items.riser`) also links to a tube riser
 directly above or below. Each tile takes one tube.
 
 **What joins up.** Tubes join containers into an items network: through their item ports (`carries = "items"`), or,
 for a one-tile container with no ports, on any side. Each tick a network moves solids at up to its slowest tube's rate
-in total (ports touching with no tube between them: 1 kg/s):
+in total (ports touching with no tube between them: 10 kg/s):
 
 1. from `out` ports to `in` ports;
 2. what's left over, from `out` ports to containers that go both ways (one-tile containers with no ports: buffers);
@@ -282,6 +285,8 @@ See `machines.toml` for a large tank, a large generator and a plate heat exchang
   tube on the floor across it. The loader insists on the ports it needs: a power port to use or give power, liquid
   ports for liquid, item ports for storage.
 - **Exterior view:** outside items show there (O).
+- **Roofs:** seen from outside, floors are covered by the items `roof`, `roofEdgeLL` and `roofEdgeLR` (structure.toml).
+  They are never placed. Paint over `tiles/roof.png` and the edges, or point their `art` somewhere else, to change the look.
 
 See `outside.toml`:
 
@@ -366,6 +371,14 @@ mass is every item's `kg` plus what its tanks and containers hold, at the items'
 - **`thrusters = { newtons, exhaust_velocity, fuel }`:** small pushes any way, through the centre of mass, for fine
   moves. Fuel through a liquid port; with no `fuel`, electric like an engine (a load drawn while they fire).
 - **`gyroscope = { newton_metres }`:** turns the ship, on its `electrical.load` (drawn only while turning).
+- **`mining = { kg_per_s, reach }`:** a laser that cuts asteroids. While its ship is parked beside one, it cuts the nearest
+  rock within `reach` tiles (default 8), `kg_per_s` of it at full power, a cell or a few at a time. Each ground's `yields`
+  is thrown off as loose pieces of up to 4 t, which stay in the region until they are fetched; with 12 round it, it stops
+  and waits. Its `electrical.load` is drawn only while it cuts. Give it an `on` setting to switch it.
+- **`limpet = { carry_kg, speed, reach, battery_s }`:** the bay (one tile) of a small drone that fetches loose pieces into
+  the containers on its ship or station, while that is parked: up to `carry_kg` at a time, `speed` tiles/s (default 3),
+  from `reach` tiles round (default 20). It is self-contained and draws no power: it flies `battery_s` seconds (default
+  240) on its own cells, which fill again on its bay. Give the bay an `on` setting to call it back and keep it in.
 - **`helm = true`:** a flight console. A ship takes orders, autopilot or manual, only while one has power.
 - **Delta-v:** the panel shows `exhaust_velocity x ln(mass / dry mass)` for the fuel aboard.
 - **The editor (F7):** all of these are in its "Ship" section, with the fuel picked from the liquids (or electricity),

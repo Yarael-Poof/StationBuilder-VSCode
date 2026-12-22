@@ -110,7 +110,7 @@ ports = [
     { tile = [0, 0], side = "UL", carries = "liquid" },
 ]
 
-# A bulk cargo container to mount outside: 40 m3 of solids, reached through the item port on its upper left side.
+# A bulk cargo container to mount outside: 24 m3 of solids, reached through the item port on its upper left side.
 [item.bulkContainer]
 name = "Bulk cargo container"
 tab = "Outside"
@@ -119,8 +119,44 @@ mount = "outside"
 footprint = [2, 2]
 kg = 3000
 blocked = "a cargo container goes outside: on frames or bare tiles beside the hull, its port facing a tube"
-storage = { litres = 40000, kg = 60000 }
+storage = { litres = 24000, kg = 43000 }
 thermal = { mass = 6000 }
 ports = [
     { tile = [0, 0], side = "UL", carries = "items" },
+]
+
+# A sub-surface laser: cuts pieces off an asteroid the ship is parked beside, the nearest rock first, as loose
+# pieces for limpets to fetch (a cell of rock is 12 tonnes: bring big containers). Placed switched off: turn it on in its panel. Its power comes
+# in through the port on the upper left side (R turns it to face the cable).
+[item.miningLaser]
+name = "Sub-surface laser"
+tab = "Ship"
+art = "tiles/miningLaser.png"
+mount = "outside"
+kg = 1200
+blocked = "a mining laser goes outside: on a frame or a bare tile beside the hull, its port facing a cable"
+mining = { kg_per_s = 400, reach = 8 }
+electrical.load = { watts = 2000 }
+thermal = { mass = 1200 }
+settings = [
+    { key = "on", label = "Cutting", toggle = true, default = false },
+]
+ports = [
+    { tile = [0, 0], side = "UL", carries = "power", flow = "in" },
+]
+light = { colour = "#ff6a30", brightness = 0.9, reach = 4, height = 25, flicker = 0.3, glow = 0.8 }
+
+# A limpet bay: the home of a small drone that fetches the pieces a laser cuts loose into the ship's containers. It runs
+# on its own cells and needs no cable.
+[item.limpetBay]
+name = "Limpet bay"
+tab = "Ship"
+art = "tiles/limpetBay.png"
+mount = "outside"
+kg = 400
+blocked = "a limpet bay goes outside: on a frame or a bare tile beside the hull"
+limpet = { carry_kg = 4000, speed = 1.5, reach = 20, battery_s = 240 }
+thermal = { mass = 600 }
+settings = [
+    { key = "on", label = "Fetching", toggle = true, default = true },
 ]

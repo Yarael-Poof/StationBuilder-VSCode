@@ -12,7 +12,7 @@ class tileObject;
 
 namespace logisticsTuning
 {
-	const double directRate = 1.0;   //kg/s between item ports that touch with no tube between them
+	const double directRate = 10.0;   //kg/s between item ports that touch with no tube between them
 }
 
 //a place on an items network that solids go in or out of: a container's item port, or a one-tile container with no

@@ -1377,7 +1377,7 @@ namespace lighting
 		//---- the scene: the colours lit, the glow added ----
 		scene.setView(scene.getDefaultView());
 		{
-			const float a = _viewOn ? std::max(options.ambient, options.viewAmbient) : options.ambient;
+			const float a = std::max(options.ambient, _viewOn ? options.viewAmbient : outside ? options.outsideAmbient : 0.f);
 			composite.setUniform("texture", sf::Shader::CurrentTexture);
 			composite.setUniform("light", lightMap.getTexture());
 			composite.setUniform("glow", glows.getTexture());
@@ -1552,6 +1552,7 @@ namespace lighting
 			ImGui::SliderFloat("ambient", &options.ambient, 0.f, 1.f, "%.2f");
 			ImGui::SetNextItemWidth(wide);
 			ImGui::SliderFloat("ambient in the views", &options.viewAmbient, 0.f, 1.f, "%.2f");
+			ImGui::SliderFloat("ambient outside (O)", &options.outsideAmbient, 0.f, 1.f, "%.2f");
 			ImGui::TextDisabled("  the light everywhere; the views (power, heat...) keep at least the second");
 			ImGui::Checkbox("normal maps (the sides lit by where the light is)", &options.normalMaps);
 			ImGui::Checkbox("walls keep light in its room", &options.rooms);

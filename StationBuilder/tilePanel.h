@@ -20,6 +20,8 @@ struct ImFont;
 //selected with a left click when not building or bulldozing; Esc or the panel's close button clears it
 class repairSystem;
 class player;
+class miningSystem;
+class limpetSystem;
 
 class tilePanel
 {
@@ -35,7 +37,8 @@ public:
 	//liquid readings shown). call between ImGui::SFML::Update and Render
 	void draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, float _top,
 		float _scale, ImFont* _font, const logisticsNetwork* _items = nullptr, const processingSystem* _machines = nullptr,
-		repairSystem* _repairs = nullptr, player* _player = nullptr, int _vessel = 0);
+		repairSystem* _repairs = nullptr, player* _player = nullptr, int _vessel = 0, const miningSystem* _mining = nullptr,
+		const limpetSystem* _limpets = nullptr);
 	//an outline around the selected tile, when it is on the level being shown
 	void drawOutline(station& _station, int _currentLevel, const sf::RenderWindow& _window) const;
 	//set by the game: opens the content editor on an item's definition (the "edit" button by each object's name)

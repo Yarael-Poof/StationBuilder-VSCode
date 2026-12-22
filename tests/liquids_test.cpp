@@ -9,6 +9,7 @@
 #include "tileCatalogue.h"
 #include "content.h"
 #include "fluidNetwork.h"
+#include "fixed_sizes.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -57,6 +58,7 @@ static std::string readFile(const std::string& _path)
 
 int main()
 {
+    if (!fixedSizes::load(SB_WORK_DIR "/liquids_sizes")) return 1;   // (its sums are for containers, tanks and tubes of these sizes)
     for (const char* key : { "empty", "floor", "pipe", "pumpUL", "pumpUR", "pumpLL", "pumpLR", "tank", "coolantTank", "exchanger", "cable", "light" })
         tm.addTexture(key, "no_such_file.png");
 
@@ -213,7 +215,7 @@ int main()
         std::string materials = readFile(cases + "/hot/materials.toml");
         materials.replace(materials.find("heat_capacity = 3300"), 20, "heat_capacity = 2000");
         std::ofstream(cases + "/hot/materials.toml", std::ios::binary) << materials;
-        content::load(game + "/content");
+        fixedSizes::load(SB_WORK_DIR "/liquids_sizes");
         station st(&tm); buildRing(st, "coolantTank");
         fluidNetwork fl(st, nullptr);
         fl.tick(dt);
@@ -225,7 +227,7 @@ int main()
         fl.tick(dt);
         check(std::abs(fl.islandHeatPerLitre(0) - 2000.0 * 1070.0 / 1000.0) < 1e-9 && objectOn(st, 1, 2, "coolantTank")->amountOf("coolant") > 900,
             "F5 with coolant at 2000 J/(kg K): the network carries " + f(fl.islandHeatPerLitre(0), 0) + " J/K per litre now, its tank still full of coolant");
-        content::load(game + "/content");
+        fixedSizes::load(SB_WORK_DIR "/liquids_sizes");
     }
 
     std::cout << (failures ? "FAILURES: " : "ALL PASSED, failures=") << failures << "\n";

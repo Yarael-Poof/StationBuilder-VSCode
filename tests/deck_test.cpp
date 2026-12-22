@@ -10,7 +10,6 @@
 #include "tileCatalogue.h"
 #include "content.h"
 #include "decks.h"
-#include "exteriorView.h"
 #include "logistics.h"
 #include "electricalNetwork.h"
 #include "fluidNetwork.h"
@@ -196,14 +195,6 @@ int main()
         for (int i = 0; i < 30; i++) items.tick(dt);
         const double moved = storage::amountOf(*find(l, 28, 24, "cargoContainer"), "ice");
         check(moved > 5.0, "cargo in the jetty goes down the tube to the container: " + f(moved) + " kg in 3 s");
-    }
-
-    // ---- outside: the deck under the mouse ----
-    {
-        isometricLevel& l = *st.getIsoLevel(0);
-        const sf::Vector2f roof = l.tileCentreWorld(sf::Vector2f(24.f, 24.f)) - sf::Vector2f(0.f, exteriorView::deckHeight);
-        check(exteriorView::deckAt(st, roof) == 0 && exteriorView::deckAt(st, l.tileCentreWorld(sf::Vector2f(3.f, 3.f))) == -1,
-            "outside: the room's roof is deck 0; empty space is no deck");
     }
 
     std::cout << (failures == 0 ? "all passed" : std::to_string(failures) + " failed") << "\n";

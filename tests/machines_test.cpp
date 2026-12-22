@@ -13,6 +13,7 @@
 #include "fluidNetwork.h"
 #include "lineArt.h"
 #include "buildMenu.h"
+#include "fixed_sizes.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -68,6 +69,7 @@ static bool said(const std::string& _where, const std::string& _text)
 
 int main()
 {
+    if (!fixedSizes::load(SB_WORK_DIR "/machines_sizes")) return 1;   // (its sums are for containers, tanks and tubes of these sizes)
     for (const char* key : { "empty", "floor", "cable", "light", "pipe", "pump", "tank", "largeTank", "largeGenerator", "plateExchanger", "bigPump", "processor" })
         tm.addTexture(key, "no_such_file.png");
 
@@ -278,7 +280,7 @@ int main()
         check(!findTileType("inward") && !findTileType("unpowered") && !findTileType("oddPump"), "the items with errors are left out");
     }
 
-    content::load(game + "/content");
+    fixedSizes::load(SB_WORK_DIR "/machines_sizes");
     check(content::lastReport().errors() == 0, "back to the game's own content");
 
     // ---- the picture: drawn from the front tile, mirrored when turned a quarter ----

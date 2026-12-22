@@ -44,14 +44,14 @@ name = "Tank"
 tab = "Tanks"
 art = "tiles/tank.png"
 blocked = "cannot place a tank here, it needs a floor or wall"
-fluid.tank = { litres = 1000, conductance = 5, liquid = "water" }   # placed full of it
+fluid.tank = { litres = 2500, conductance = 5, liquid = "water" }   # placed full of it
 
 [item.coolantTank]
 name = "Coolant tank"
 tab = "Tanks"
 art = "tiles/coolantTank.png"   # the tank with a pink level window
 blocked = "cannot place a tank here, it needs a floor or wall"
-fluid.tank = { litres = 1000, conductance = 5, liquid = "coolant" }
+fluid.tank = { litres = 2500, conductance = 5, liquid = "coolant" }
 
 [item.exchanger]
 name = "Heat exchanger"

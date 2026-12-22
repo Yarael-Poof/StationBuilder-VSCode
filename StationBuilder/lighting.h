@@ -69,6 +69,7 @@ namespace lighting
 	{
 		bool enabled = true;          //F9
 		float ambient = 0.2f;         //light everywhere, 0..1 (1: the art as it is drawn)
+		float outsideAmbient = 0.5f;  //at least this in the exterior view (O) in space, where few lamps reach the hull
 		float viewAmbient = 0.8f;     //at least this while a view (power, heat, liquid, items) is shown, to read it by
 		bool normalMaps = true;       //the sides lit by their normal maps (off: every pixel lit as if facing the light)
 		bool rooms = true;            //walls keep light in its room (off: light reaches through walls)
@@ -133,6 +134,7 @@ namespace lighting
 		//time, for where it is in its day
 		sunlight* sun = nullptr;
 		double gameSeconds = 0.0;
+		bool outside = false;         //the exterior view in space is shown (outsideAmbient)
 
 		//shaders and render textures work here
 		bool available();
