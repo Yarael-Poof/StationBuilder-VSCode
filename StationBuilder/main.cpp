@@ -1732,6 +1732,8 @@ int main()
             const bool roofed = showExterior || (outdoors && !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !levelMode &&
                 !blueprintMaker.active() && !deckTools.active() && !showPowerView && !showHeatView && !showLiquidView && !showItemsView);
             // the deck, and each body beside it at this height (or the whole stack), on one grid, drawn row by row of it together
+            if (here.region >= 0)
+                universe.clearGrounds(here.region);   // (no stones where something was just built, though time is stopped)
             const std::vector<exteriorView::stackDeck> stack = exteriorView::stackOf(here, deck, alongside, wholeStack, roofed);
             std::vector<lighting::deck> shown = exteriorView::toDraw(here, deck, stack, wholeStack, fullView);
             if (underWay)

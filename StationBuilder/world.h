@@ -187,6 +187,7 @@ struct vessel
 	//and what is drawn of it (made again when it, or the deck it is seen from, changes)
 	std::unique_ptr<terrain> ground;
 	terrainMesh groundMesh;
+	std::vector<std::uint64_t> clearedFor;   //what stood on it when its stones were last cleared (world::clearGround)
 	//gives it a terrain (empty), or takes it away (nullptr)
 	terrain* makeGround();
 	//the screen's view of it when it was last looked at (each vessel keeps its own), and the revision its line art
@@ -368,6 +369,9 @@ public:
 	const std::vector<dockLink>& links() const { return dockLinks; }
 	//the vessels to draw beside one (docked to it, or it is docked to)
 	std::vector<besideVessel> beside(vessel& _vessel);
+	//clears what lies on a region's terrains (stones, small craters) where something is built or has landed. each tick
+	//where time runs, and before it is drawn (it can be built on while paused); cheap when nothing changed
+	void clearGrounds(int _region);
 	//each tick, before the vessels' own systems: docked ships held in place, transfers, ships arriving latched
 	void tickDocking(double _dt);
 	//(loading) a docked ship put back at its dock without flying in
@@ -403,6 +407,9 @@ private:
 	std::vector<region> regions;
 	//puts a body's simulations on the clock, or takes them off
 	void setTicking(vessel& _body, bool _on);
+	//clears the stones and small craters from a body's terrain where something is built on it, or stands on it (a ship
+	//landed there). they don't come back when it goes
+	void clearGround(vessel& _body);
 	//holds the bodies at rest on their grid in place (each tick, before the docked ships)
 	void holdGrounded();
 	//each tick: ships on their way to the edge, in transit, arriving

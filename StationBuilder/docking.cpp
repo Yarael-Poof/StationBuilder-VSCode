@@ -488,6 +488,9 @@ void world::tickDocking(double _dt)
 	//(docked ones are held to them)
 	tickTravel(_dt);
 	holdGrounded();
+	for (int r = 0; r < regionCount(); r++)
+		if (regions[size_t(r)].active)
+			clearGrounds(r);
 	for (size_t i = 0; i < dockLinks.size();)
 	{
 		dockLink& l = dockLinks[i];

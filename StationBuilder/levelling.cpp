@@ -307,6 +307,13 @@ void levellingSystem::apply(const levelPlan& _plan)
 		ground->setCorner(k.i, k.j, k.height);
 	for (const levelPlan::cellChange& c : _plan.cells)
 		ground->setCell(c.x, c.y, c.z, c.ground);
+	//nothing lies on ground that was moved: the tiles round every corner that did
+	for (const levelPlan::cornerChange& k : _plan.corners)
+		for (int y = k.j; y <= k.j + 1; y++)
+			for (int x = k.i; x <= k.i + 1; x++)
+				ground->clearDetail(x, y);
+	for (const levelPlan::cellChange& c : _plan.cells)
+		ground->clearDetail(c.x, c.y);
 	ground->changed();
 }
 

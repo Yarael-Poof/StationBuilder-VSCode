@@ -268,6 +268,49 @@ void world::placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset)
 	}
 }
 
+void world::clearGrounds(int _region)
+{
+	for (const std::unique_ptr<vessel>& v : vessels)
+		if (v->ground && v->region == _region)
+			clearGround(*v);
+}
+
+void world::clearGround(vessel& _body)
+{
+	if (!_body.ground)
+		return;
+	//only when something has changed: its own decks, or what is on the grid with it
+	const std::vector<besideVessel> others = beside(_body);
+	std::vector<std::uint64_t> now = { _body.ground->revision(), _body.layout.getRevision() };
+	for (const besideVessel& b : others)
+		for (std::uint64_t v : { b.other->layout.getRevision(), std::uint64_t(b.offset.x), std::uint64_t(b.offset.y), std::uint64_t(b.deckOffset) })
+			now.push_back(v);
+	if (now == _body.clearedFor)
+		return;
+	_body.clearedFor = now;
+	terrain& ground = *_body.ground;
+	auto under = [&](station& _decks, sf::Vector2i _offset, int _deckOffset) {
+		for (int k = 0; k < _decks.getLayerListSize(); k++)
+		{
+			const isometricLevel& level = *_decks.getIsoLevel(float(k));
+			const int floor = (k + _deckOffset) * terrainTuning::stepsPerDeck, across = int(level.getSizeW());
+			for (int i : level.builtTiles())
+			{
+				const sf::Vector2i t = sf::Vector2i(i % across + 1, i / across + 1) + _offset;
+				if (!ground.inside(t.x, t.y) || ground.detailCleared(t.x, t.y))
+					continue;
+				//(a deck well over the ground, or down in a cave under it, leaves it be)
+				const std::array<int, 4> top = ground.topOf(t.x, t.y);
+				if (std::abs(*std::max_element(top.begin(), top.end()) - floor) <= terrainTuning::stepsPerDeck)
+					ground.clearDetail(t.x, t.y);
+			}
+		}
+	};
+	under(_body.layout, sf::Vector2i(0, 0), 0);
+	for (const besideVessel& b : others)
+		under(b.other->layout, b.offset, b.deckOffset);
+}
+
 void world::holdGrounded()
 {
 	for (const std::unique_ptr<vessel>& v : vessels)

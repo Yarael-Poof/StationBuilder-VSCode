@@ -126,6 +126,13 @@ void miningSystem::apply(terrain& _ground, const miningCut& _cut)
 		_ground.setCorner(k.i, k.j, k.height);
 	for (const miningCut::cell& c : _cut.cells)
 		_ground.setCell(c.x, c.y, c.z, 0);
+	//(nor does anything lie where it was cut)
+	for (const miningCut::cornerChange& k : _cut.corners)
+		for (int y = k.j; y <= k.j + 1; y++)
+			for (int x = k.i; x <= k.i + 1; x++)
+				_ground.clearDetail(x, y);
+	for (const miningCut::cell& c : _cut.cells)
+		_ground.clearDetail(c.x, c.y);
 	_ground.changed();
 }
 

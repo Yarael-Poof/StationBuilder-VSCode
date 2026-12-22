@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <SFML/System/Vector2.hpp>
 
 //the numbers terrain works with
 namespace terrainTuning
@@ -97,7 +98,19 @@ public:
 	std::uint64_t revision() const { return rev; }
 	void changed() { rev++; }
 
-	//its file: the size, the palette (ground keys), the corners, the columns' feet and the cells (each column's runs).
+	//---- what lies on it: small craters and stones, which are only looks (terrainView.h places them) ----
+	//the number they are placed by: the same number, the same places
+	std::uint32_t detailSeed() const { return detail; }
+	void setDetailSeed(std::uint32_t _seed) { detail = _seed; }
+	//a tile's cleared away, for good: something was built or landed there, or its ground was cut or filled. true if it
+	//wasn't already. (it isn't a change of the ground: what is drawn of it is made again round there only)
+	bool clearDetail(int _x, int _y);
+	bool detailCleared(int _x, int _y) const { return inside(_x, _y) && !clearedMask.empty() && clearedMask[size_t(_y - 1) * size_t(w) + size_t(_x - 1)] != 0; }
+	//every tile cleared, in the order they were
+	const std::vector<sf::Vector2i>& clearedTiles() const { return cleared; }
+
+	//its file: the size, the palette (ground keys), the corners, the columns' feet and the cells (each column's runs),
+	//then what lies on it (its number and the tiles cleared; a file from before that has none, and is read as it was).
 	//false, and why, if it can't be written or read (a file from before the feet were kept: all on the floor)
 	bool save(const std::string& _file, std::string& _error) const;
 	bool load(const std::string& _file, std::string& _error);
@@ -111,6 +124,9 @@ private:
 	std::vector<std::uint8_t> cells;     //w x d columns of h, column by column (x along each row, rows by y)
 	std::vector<std::string> grounds = { "" };
 	std::uint64_t rev = 1;
+	std::uint32_t detail = 0;
+	std::vector<sf::Vector2i> cleared;
+	std::vector<char> clearedMask;       //w x d, by rows; empty: none
 	size_t cellIndex(int _x, int _y, int _z) const { return (size_t(_y - 1) * size_t(w) + size_t(_x - 1)) * size_t(h) + size_t(_z); }
 };
 

@@ -15,6 +15,7 @@
 #include "simulation.h"
 #include "world.h"
 #include "terrain.h"
+#include "terrainView.h"
 #include "player.h"
 
 static int failures = 0;
@@ -146,6 +147,45 @@ int main()
     vessel& site = *const_cast<vessel*>(siteBody);
     const int flatHalf = site.ground->corner(128, 128);
     check(site.deckOffset == -flatHalf / terrainTuning::stepsPerDeck, "its flat ground at the grid's deck 0 (its deck offset " + std::to_string(site.deckOffset) + ")");
+
+    // ---- what lies on its ground, cleared by what is built there ----
+    {
+        terrain& ground = *site.ground;
+        const isometricLevel& lev = *site.layout.getIsoLevel(0.f);
+        terrainMesh mesh;
+        mesh.update(ground, lev, 0, true);
+        // a tile with a stone on it: one that draws less once it is cleared, on flat ground at a whole deck
+        terrain bare = ground;
+        for (int y = 1; y <= 256; y++)
+            for (int x = 1; x <= 256; x++)
+                bare.clearDetail(x, y);
+        terrainMesh bareMesh;
+        bareMesh.update(bare, lev, 0, true);
+        int stones = 0, inMiddle = 0;
+        sf::Vector2i stone(0, 0);
+        for (int y = 1; y <= 256; y++)
+            for (int x = 1; x <= 256; x++)
+            {
+                if (mesh.vertices(y, x, x) == bareMesh.vertices(y, x, x))
+                    continue;
+                stones++;
+                inMiddle += std::hypot(x - 128.0, y - 128.0) < 12.0;
+                const std::array<int, 4> c = ground.cornersOf(x, y);
+                if (stone.x == 0 && c[0] == c[1] && c[1] == c[2] && c[2] == c[3] && c[0] % terrainTuning::stepsPerDeck == 0)
+                    stone = { x, y };
+            }
+        check(stones > 1000 && inMiddle == 0 && stone.x > 0, std::to_string(stones) + " tiles with stones or a small crater, none in the flat middle where ships land");
+        const size_t clearedBefore = ground.clearedTiles().size();
+        isometricLevel& on = *site.layout.getIsoLevel(float(ground.corner(stone.x, stone.y) / terrainTuning::stepsPerDeck));
+        check(on.addObjectToTile(sf::Vector2f(float(stone.x), float(stone.y)), "floor", ""), "a floor built on one");
+        w.clearGrounds(moon);
+        mesh.update(ground, lev, 0, true);
+        check(ground.detailCleared(stone.x, stone.y) && ground.clearedTiles().size() == clearedBefore + 1 &&
+            mesh.vertices(stone.y, stone.x, stone.x) == bareMesh.vertices(stone.y, stone.x, stone.x), "its stone goes, and only its");
+        on.removeTopObjectFromTile(sf::Vector2f(float(stone.x), float(stone.y)));
+        w.clearGrounds(moon);
+        check(ground.detailCleared(stone.x, stone.y), "and stays gone when the floor is taken up");
+    }
 
     // ---- its day ----
     {

@@ -30,6 +30,20 @@ static void check(bool _ok, const std::string& _what)
 }
 static std::string f(double _x, int _d = 1) { char t[48]; snprintf(t, sizeof(t), "%.*f", _d, _x); return t; }
 namespace fs = std::filesystem;
+// a terrain's shape alone, for counting what is drawn of it: all one rock (nothing blended), nothing lying on it
+static terrain shapeOf(terrain _t)
+{
+    const std::uint8_t rock = _t.groundNumber("rock");
+    for (int y = 1; y <= _t.depth(); y++)
+        for (int x = 1; x <= _t.width(); x++)
+        {
+            for (int z = 0; z < _t.height(); z++)
+                if (_t.cell(x, y, z) != 0) _t.setCell(x, y, z, rock);
+            _t.clearDetail(x, y);
+        }
+    _t.changed();
+    return _t;
+}
 static const std::string game = SB_GAME_DIR;
 static const std::string cases = SB_WORK_DIR "/terrain_cases";
 static textureManager tm;
@@ -129,6 +143,26 @@ int main()
         check(solidToTop == columns && skinOk == columns, "every column filled to its top as drawn, regolith on top");
         check(caveCells >= 10, "a cave: " + std::to_string(caveCells) + " empty cells under the surface");
         check(iron > 50, "seams of iron rock: " + std::to_string(iron) + " cells");
+    }
+
+    // ---- what lies on it ----
+    {
+        terrain t = patch;
+        check(t.detailSeed() == patch.detailSeed() && t.clearedTiles().empty() && !t.detailCleared(3, 4), "nothing cleared of a new patch");
+        const std::uint64_t before = t.revision();
+        check(t.clearDetail(3, 4) && !t.clearDetail(3, 4) && !t.clearDetail(0, 4) && t.detailCleared(3, 4) && !t.detailCleared(4, 3) && t.clearedTiles().size() == 1 &&
+            t.revision() == before && t.sameAs(patch), "a tile cleared, once; the ground itself unchanged");
+        std::string error;
+        terrain back;
+        check(t.save(cases + "/cleared.dat", error) && back.load(cases + "/cleared.dat", error) && back.detailCleared(3, 4) && back.clearedTiles().size() == 1 &&
+            back.detailSeed() == t.detailSeed(), "saved with it and read back");
+        // a file from before it was kept (the same, without its end) still reads
+        std::ifstream whole(cases + "/cleared.dat", std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(whole)), std::istreambuf_iterator<char>());
+        std::ofstream(cases + "/older.dat", std::ios::binary).write(bytes.data(), std::streamsize(bytes.size() - 20));
+        terrain older, again;
+        check(older.load(cases + "/older.dat", error) && older.sameAs(patch) && older.clearedTiles().empty() && again.load(cases + "/older.dat", error) &&
+            again.detailSeed() == older.detailSeed(), "a file from before that: read, nothing cleared, placed the same each time");
     }
 
     // ---- its file ----
@@ -428,6 +462,9 @@ int main()
             }
         check(missed == 0 && picked > 0 && hidden <= 3, "the hover: a tile's drawn top picks that tile (" + std::to_string(picked) + " of " + std::to_string(picked + missed) +
             firstMiss + "; " + std::to_string(hidden) + " hidden there by a higher tile in front, which it picks)");
+        const terrain shape = shapeOf(*body.ground);
+        low.update(shape, lev, 0);
+        high.update(shape, lev, int(body.layout.getLayerListSize()) - 1);
         size_t lowCount = 0, highCount = 0;
         for (int y = 1; y <= 32; y++)
         {
@@ -437,13 +474,13 @@ int main()
         check(lowCount > 0 && highCount > lowCount, "the cutaway: more of the ground shows from the top deck (" + std::to_string(lowCount) + " < " + std::to_string(highCount) + " vertices)");
         // uncut (Ins): from deck 0, all of the ground, as much as from the top deck, its heights still from deck 0's floor
         terrainMesh lowUncut;
-        lowUncut.update(*body.ground, lev, 0, true);
+        lowUncut.update(shape, lev, 0, true);
         size_t uncutCount = 0;
         for (int y = 1; y <= 32; y++)
             uncutCount += lowUncut.vertices(y, 1, 32);
         check(uncutCount == highCount && lowUncut.rowBounds(1).top < low.rowBounds(1).top,
             "uncut: from deck 0 all the ground is drawn (" + std::to_string(uncutCount) + " vertices, as from the top deck), rising above the cut");
-        low.update(*body.ground, lev, 0, false);
+        low.update(shape, lev, 0, false);
         check(low.revision() > 0 && [&] { size_t n = 0; for (int y = 1; y <= 32; y++) n += low.vertices(y, 1, 32); return n; }() == lowCount,
             "and cut again when it is turned off");
     }
@@ -545,8 +582,9 @@ int main()
         // (any deck still there gives the tiles' places: `body` went with the load above)
         const isometricLevel& lev = *w.home().layout.getIsoLevel(0.f);
         terrainMesh am, flatFoot;
-        am.update(a, lev, 0, true);
-        terrain level = a;
+        const terrain lump = shapeOf(a);
+        am.update(lump, lev, 0, true);
+        terrain level = lump;
         for (int y = 1; y <= level.depth(); y++)
             for (int x = 1; x <= level.width(); x++)
                 if (level.hasGround(x, y)) level.setBottom(x, y, sa.rim - 1);

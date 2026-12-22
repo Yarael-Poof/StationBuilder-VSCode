@@ -127,6 +127,9 @@ namespace terrainArt
 		colours.copy(grain, 0, grainAt, sf::IntRect(), true);
 		s.colours.loadFromImage(colours);
 		s.normals.loadFromImage(normals);
+		//(smaller copies for the view from further off: without them small stones break up into specks)
+		s.colours.generateMipmap();
+		s.normals.generateMipmap();
 	}
 
 	//the ground's shape (the vertices' normal and height) and its art's normals together. faces and stones have their own
@@ -289,6 +292,25 @@ const sf::Texture& terrainMesh::grain()
 void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, int _shownDeck, bool _uncut)
 {
 	const sf::Vector2f origin = _level.tileCentreWorld(sf::Vector2f(1.f, 1.f));
+	//tiles cleared of what lay on them since: only the chunks round them are made again (a small crater goes whole: up to
+	//two tiles away), here and in the rows put by
+	if (builtFrom == &_ground && !rows.empty() && w == _ground.width() && depthRows == _ground.depth() && clearedSeen < _ground.clearedTiles().size())
+	{
+		auto again = [&](std::vector<row>& _rows, sf::Vector2i _t) {
+			for (int y = std::max(1, _t.y - 2); y <= std::min(depthRows, _t.y + 2); y++)
+				for (int c = std::max(0, (_t.x - 3) / chunkTiles); c <= std::min(chunks - 1, (_t.x + 1) / chunkTiles); c++)
+					if (const size_t i = size_t(y - 1) * size_t(chunks) + size_t(c); i < _rows.size())
+						_rows[i] = row();
+		};
+		for (size_t k = clearedSeen; k < _ground.clearedTiles().size(); k++)
+		{
+			again(rows, _ground.clearedTiles()[k]);
+			for (kept& p : keptRows)
+				again(p.rows, _ground.clearedTiles()[k]);
+		}
+		made++;
+	}
+	clearedSeen = _ground.clearedTiles().size();
 	if (builtFrom == &_ground && builtRevision == _ground.revision() && builtGeneration == catalogueGeneration() && builtDeck == _shownDeck && builtUncut == _uncut &&
 		builtOrigin == origin && !rows.empty())
 		return;
@@ -344,10 +366,7 @@ void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, i
 	for (size_t i = 0; i < palette.size(); i++)
 		if (const auto a = terrainArt::places().find(palette[i]); a != terrainArt::places().end())
 			art[i] = a->second;
-	//(from the lie of its outer edge, which nothing levels: the same each time the site is seen)
-	siteSeed = 0;
-	for (int i = 0; i <= _ground.width(); i++)
-		siteSeed = (siteSeed * 31 + _ground.corner(i, 0)) % 9973;
+	siteSeed = int(_ground.detailSeed() % 9973u);
 	highest = 0;
 	for (int j = 0; j <= _ground.depth(); j++)
 		for (int i = 0; i <= _ground.width(); i++)
@@ -419,7 +438,7 @@ bool terrainMesh::craterAt(int _x, int _y) const
 	for (int y = _y; y < _y + 3; y++)
 		for (int x = _x; x < _x + 3; x++)
 		{
-			if (!g.inside(x, y) || !g.hasGround(x, y) || g.hasGap(x, y) || std::hypot(x - w * 0.5, y - depthRows * 0.5) < 14.0)
+			if (!g.inside(x, y) || !g.hasGround(x, y) || g.hasGap(x, y) || g.detailCleared(x, y) || std::hypot(x - w * 0.5, y - depthRows * 0.5) < 14.0)
 				return false;
 			const std::array<int, 4> t = g.cornersOf(x, y);
 			lowest = std::min(lowest, *std::min_element(t.begin(), t.end()));
@@ -447,25 +466,33 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 	//the cutaway: everything above the shown deck's top is cut away (shownTopOf). ground above it shows as a cut plane,
 	//shaded darker, or as the floor of a cave the cut goes through; the decks above can't hide the ones seen. worked out
 	//once for each tile of this row and the next (the faces look at the tiles in front)
-	struct shownTile { bool has = false, cutPlane = false; std::array<int, 4> top{}; };
+	struct shownTile { bool has = false, cutPlane = false; std::array<int, 4> top{}; std::uint8_t ground = 0, under = 0; };
 	const int xFrom = _chunk * chunkTiles + 1, xTo = std::min(W, xFrom + chunkTiles - 1);
-	//(this chunk's tiles and the one past its end, by x - xFrom; on the stack: no heap per chunk)
-	std::array<shownTile, size_t(chunkTiles) + 1> here{}, front{};
-	for (int x = xFrom; x <= std::min(W, xTo + 1); x++)
-	{
-		shownTile& a = here[size_t(x - xFrom)];
-		a.top = shownTopOf(_ground, x, _row, cutDeck, a.has, a.cutPlane);
-		if (_row + 1 <= _ground.depth())
+	//(this chunk's tiles and the ones past its ends, of this row and those behind and in front, by x - xFrom + 1; on the
+	//stack: no heap per chunk)
+	std::array<std::array<shownTile, size_t(chunkTiles) + 2>, 3> near{};
+	for (int j = 0; j < 3; j++)
+		for (int x = std::max(1, xFrom - 1); x <= std::min(W, xTo + 1); x++)
 		{
-			shownTile& b = front[size_t(x - xFrom)];
-			b.top = shownTopOf(_ground, x, _row + 1, cutDeck, b.has, b.cutPlane);
+			const int y = _row - 1 + j;
+			if (y < 1 || y > _ground.depth())
+				continue;
+			shownTile& t = near[size_t(j)][size_t(x - xFrom + 1)];
+			t.top = shownTopOf(_ground, x, y, cutDeck, t.has, t.cutPlane);
+			if (!t.has)
+				continue;
+			//its ground: the cell under its highest corner (as shown); and the ground under that, a little way down
+			const int high = *std::max_element(t.top.begin(), t.top.end());
+			t.ground = t.under = _ground.cell(x, y, std::max(high - 1, 0));
+			for (int z = high - 2; z >= std::max(high - 7, 0) && t.under == t.ground; z--)
+				if (const std::uint8_t g = _ground.cell(x, y, z); g != 0)
+					t.under = g;
 		}
-	}
 	auto shownAt = [&](int _x, int _y) -> const shownTile& {
 		static const shownTile none;
-		if (_x < xFrom || _x > std::min(W, xTo + 1))
+		if (_x < xFrom - 1 || _x > xTo + 1 || _y < _row - 1 || _y > _row + 1)
 			return none;
-		return _y == _row ? here[size_t(_x - xFrom)] : _y == _row + 1 ? front[size_t(_x - xFrom)] : none;
+		return near[size_t(_y - _row + 1)][size_t(_x - xFrom + 1)];
 	};
 	auto shownHas = [&](int _x, int _y) { return shownAt(_x, _y).has; };
 	auto shownTop = [&](int _x, int _y) { return shownAt(_x, _y).top; };
@@ -595,62 +622,116 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 			const int low = *std::min_element(mine.begin(), mine.end());
 			const bool alongTB = std::abs(mine[0] - mine[2]) <= std::abs(mine[1] - mine[3]);
 			const int tris[2][2][3] = { { { 0, 1, 2 }, { 0, 2, 3 } }, { { 3, 0, 1 }, { 3, 1, 2 } } };
-			//its ground: the cell under its highest corner (as shown). a top cut off by the cutaway: rock cut through,
-			//shaded darker
+			//a top cut off by the cutaway: rock cut through, shaded darker
 			const bool cutPlane = shownAt(x, y).cutPlane;
-			const int shownHigh = *std::max_element(mine.begin(), mine.end());
-			const std::uint8_t topGround = _ground.cell(x, y, std::max(shownHigh - 1, 0));
+			const std::uint8_t topGround = shownAt(x, y).ground;
 			const float cutShade = cutPlane ? 0.62f : 1.f;
-			//the top drawn once with a picture: _tex is where its top-left corner's point of the diamond is on the sheet; with
-			//its colour, or (_over) see-through by corner over what is there, which leaves the normals as they are
-			auto layTop = [&](sf::Vector2f _tex, bool _art, const std::array<float, 4>* _over) {
-				for (const auto& t : tris[alongTB ? 0 : 1])
-					for (int k = 0; k < 3; k++)
-					{
-						const int c = t[k];
-						const int ci = x - 1 + di[c], cj = y - 1 + dj[c];
-						const sf::Vector3f& n = slopes[size_t(cj - (_row - 1)) * size_t(cornersAcross) + size_t(ci - (xFrom - 1))];
-						//(a little of the slope baked into the colour, so the shape reads in the dark between lights)
-						const float shade = depthShade(float(low)) * variation * cutShade * (0.85f + 0.15f * std::clamp(0.6f + n.y * 0.8f - n.x * 0.2f, 0.f, 1.f));
-						const sf::Vector2f p = at(ci, cj, float(mine[size_t(c)]));
-						sf::Color colour = _art ? scaled(sf::Color::White, std::min(shade * 1.06f, 1.f)) : scaled(tops[topGround], shade * brighten);
-						if (_over)
-							colour.a = sf::Uint8(255.f * (*_over)[size_t(c)]);
-						const sf::Vector2f tex = _tex + texTop[c] - texTop[0];
-						r.colours.push_back(sf::Vertex(p, colour, tex));
-						//(as many normals as colours, always: a layer without its own is drawn as nothing)
-						r.normals.push_back(sf::Vertex(_over ? at(ci, cj, 0.f) * 0.f : p, normalColour(n.x, n.y, n.z, heightPx(float(mine[size_t(c)]))), tex));
-					}
+			//its corners and, for ground that is a blend, its middle (on the fold, so it lies in both triangles)
+			struct topPoint { sf::Vector2f at, tex; sf::Color normal; float shade; };
+			std::array<topPoint, 5> points;
+			for (int c = 0; c < 4; c++)
+			{
+				const int ci = x - 1 + di[c], cj = y - 1 + dj[c];
+				const sf::Vector3f& n = slopes[size_t(cj - (_row - 1)) * size_t(cornersAcross) + size_t(ci - (xFrom - 1))];
+				//(a little of the slope baked into the colour, so the shape reads in the dark between lights)
+				points[size_t(c)] = { at(ci, cj, float(mine[size_t(c)])), texTop[c] - texTop[0], normalColour(n.x, n.y, n.z, heightPx(float(mine[size_t(c)]))),
+					depthShade(float(low)) * variation * cutShade * (0.85f + 0.15f * std::clamp(0.6f + n.y * 0.8f - n.x * 0.2f, 0.f, 1.f)) };
+			}
+			{
+				const topPoint& a = points[alongTB ? 0 : 1];
+				const topPoint& b = points[alongTB ? 2 : 3];
+				auto mid = [](sf::Uint8 _a, sf::Uint8 _b) { return sf::Uint8((int(_a) + int(_b)) / 2); };
+				points[4] = { (a.at + b.at) * 0.5f, (a.tex + b.tex) * 0.5f,
+					sf::Color(mid(a.normal.r, b.normal.r), mid(a.normal.g, b.normal.g), mid(a.normal.b, b.normal.b), mid(a.normal.a, b.normal.a)), (a.shade + b.shade) * 0.5f };
+			}
+			//the top drawn once with a picture: _tex is where its top corner is on the sheet. _colour: the grain's (white for
+			//art, which has its own); _over: see-through by corner and middle, over what is there; _own: with its normals too
+			//(only one layer of a blend has them)
+			auto layTop = [&](sf::Vector2f _tex, bool _art, sf::Color _colour, const float* _over, bool _own) {
+				auto put = [&](int _c) {
+					const topPoint& p = points[size_t(_c)];
+					sf::Color colour = _art ? scaled(sf::Color::White, std::min(p.shade * 1.06f, 1.f)) : scaled(_colour, p.shade * brighten);
+					if (_over)
+						colour.a = sf::Uint8(std::lround(255.f * _over[_c]));
+					r.colours.push_back(sf::Vertex(p.at, colour, _tex + p.tex));
+					//(as many normals as colours, always: a layer without its own is drawn as nothing)
+					r.normals.push_back(sf::Vertex(_own ? p.at : points[0].at, p.normal, _tex + p.tex));
+				};
+				if (_over)
+					for (int c = 0; c < 4; c++)
+						for (int k : { c, (c + 1) % 4, 4 })
+							put(k);
+				else
+					for (const auto& t : tris[alongTB ? 0 : 1])
+						for (int c : t)
+							put(c);
 			};
-			const int topArt = art[topGround];
 			//its place in a ground's 16 x 16 tiles, as they lie on the screen
 			const int a = (x - y) * 32, b = (x + y - 2) * 16;
 			const sf::Vector2f inTop(float(((a % 1024) + 1024) % 1024) + 32.f, float(b % 512));
 			auto artAt = [&](int _art, float _down) { return float(_art * terrainArt::height) + _down; };
-			if (topArt < 0)
+			auto layGround = [&](std::uint8_t _g, const float* _over, bool _own) {
+				layTop(art[_g] < 0 ? grainAt + texTop[0] : sf::Vector2f(inTop.x, artAt(art[_g], inTop.y)), art[_g] >= 0, tops[_g], _over, _own);
+			};
+			//what it is made of at each corner and in its middle: a corner is shared by the grounds of the tiles that meet
+			//there (at the same height: not over a cliff), and where it is steep the dust is thin and the ground under it shows
+			struct share { std::uint8_t ground; std::array<float, 5> part; };
+			std::array<share, 9> shares;
+			int kinds = 0;
+			auto add = [&](std::uint8_t _g, int _c, float _part) {
+				int k = 0;
+				while (k < kinds && shares[size_t(k)].ground != _g)
+					k++;
+				if (k == int(shares.size()))
+					return;
+				if (k == kinds)
+					shares[size_t(kinds++)] = { _g, {} };
+				shares[size_t(k)].part[size_t(_c)] += _part;
+			};
+			float bareMiddle = 0.f;
+			for (int c = 0; c < 4; c++)
 			{
-				layTop(grainAt + texTop[0], false, nullptr);
-				continue;
-			}
-			layTop(sf::Vector2f(inTop.x, artAt(topArt, inTop.y)), true, nullptr);
-			if (cutPlane)
-				continue;
-			//steep ground: the dust is thin there, and the ground under it shows through
-			std::uint8_t under = topGround;
-			for (int z = shownHigh - 2; z >= std::max(shownHigh - 7, 0) && under == topGround; z--)
-				if (const std::uint8_t g = _ground.cell(x, y, z); g != 0)
-					under = g;
-			if (under != topGround && art[under] >= 0)
-			{
-				std::array<float, 4> bare{};
-				for (int c = 0; c < 4; c++)
+				const int ci = x - 1 + di[c], cj = y - 1 + dj[c];
+				const float nz = slopes[size_t(dj[c]) * size_t(cornersAcross) + size_t(x - xFrom + di[c])].z;
+				const float bare = cutPlane ? 0.f : std::clamp((0.86f - nz) * 5.f, 0.f, 0.9f);
+				bareMiddle += bare * 0.25f;
+				for (int k = 0; k < 4; k++)
 				{
-					const sf::Vector3f& n = slopes[size_t(dj[c]) * size_t(cornersAcross) + size_t(x - xFrom + di[c])];
-					bare[size_t(c)] = std::clamp((0.86f - n.z) * 5.f, 0.f, 0.9f);
+					//(the tile that has this corner as its k'th)
+					const shownTile& t = shownAt(ci + 1 - di[k], cj + 1 - dj[k]);
+					if (!t.has || t.cutPlane != cutPlane || t.top[size_t(k)] != mine[size_t(c)])
+						continue;
+					add(t.ground, c, 1.f - bare);
+					if (bare > 0.f)
+						add(t.under, c, bare);
 				}
-				if (*std::max_element(bare.begin(), bare.end()) > 0.02f)
-					layTop(sf::Vector2f(inTop.x, artAt(art[under], inTop.y)), true, &bare);
 			}
+			add(topGround, 4, 1.f - bareMiddle);
+			if (bareMiddle > 0.f)
+				add(shownAt(x, y).under, 4, bareMiddle);
+			if (kinds <= 1)
+				layGround(topGround, nullptr, true);
+			else
+			{
+				//one over another, always in the same order, each with its share of what is there by then: so the tiles beside
+				//it, which share its corners, come out the same along the edge between them
+				std::sort(shares.begin(), shares.begin() + kinds, [](const share& _a, const share& _b) { return _a.ground < _b.ground; });
+				std::array<float, 5> sum{};
+				for (int k = 0; k < kinds; k++)
+				{
+					std::array<float, 5> over{};
+					for (size_t c = 0; c < 5; c++)
+					{
+						const float part = shares[size_t(k)].part[c];
+						sum[c] += part;
+						over[c] = k == 0 ? 1.f : part > 0.f ? part / sum[c] : 0.f;
+					}
+					layGround(shares[size_t(k)].ground, over.data(), shares[size_t(k)].ground == topGround);
+				}
+			}
+			const int topArt = art[topGround];
+			if (topArt < 0 || cutPlane)
+				continue;
 			//a small crater's part on this tile
 			bool cratered = false;
 			for (int cy = 0; cy < 3 && !cratered; cy++)
@@ -659,12 +740,12 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 					{
 						cratered = true;
 						const int which = int(hash2(x - cx, y - cy, siteSeed + 53) * terrainArt::craters);
-						layTop(sf::Vector2f(float(which * 192 + 96 + (cx - cy) * 32), artAt(topArt, float(terrainArt::cratersAt + (cx + cy) * 16))), true, nullptr);
+						layTop(sf::Vector2f(float(which * 192 + 96 + (cx - cy) * 32), artAt(topArt, float(terrainArt::cratersAt + (cx + cy) * 16))), true, sf::Color::White, nullptr, true);
 					}
 			//its stones: in drifts, few large. none in the flat middle (ships land there), nor on a cliff's edge
 			const int high = *std::max_element(mine.begin(), mine.end());
 			const double drift = smooth(x, y, 7.0, siteSeed + 55);
-			if (!cratered && high - low <= 2 && std::hypot(x - W * 0.5, y - _ground.depth() * 0.5) > 13.5 && hash2(x, y, siteSeed + 57) < 0.05 + 0.5 * std::max(drift - 0.45, 0.0))
+			if (!cratered && !_ground.detailCleared(x, y) && high - low <= 2 && std::hypot(x - W * 0.5, y - _ground.depth() * 0.5) > 13.5 && hash2(x, y, siteSeed + 57) < 0.05 + 0.5 * std::max(drift - 0.45, 0.0))
 			{
 				const double pick = hash2(x, y, siteSeed + 59);
 				const int which = std::min(int(std::pow(pick, 1.4) * terrainArt::stones), terrainArt::stones - 1);

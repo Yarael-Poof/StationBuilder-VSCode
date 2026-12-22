@@ -90,7 +90,8 @@ private:
 	const isometricLevel* builtLevel = nullptr;
 	std::vector<sf::Color> tops, faces;   //the grounds' colours, by palette number
 	std::vector<int> art;                 //the grounds' places on the sheet, by palette number; -1: no art, so the grain
-	int siteSeed = 0;                     //where its stones and craters are
+	int siteSeed = 0;                     //where its stones and craters are (terrain::detailSeed)
+	size_t clearedSeen = 0;               //how many of its cleared tiles are cleared here
 	bool craterAt(int _x, int _y) const;  //whether a small crater's 3 x 3 tiles start at a tile
 	int highest = 0;                      //the highest any corner reaches
 	float reach = 0.f;

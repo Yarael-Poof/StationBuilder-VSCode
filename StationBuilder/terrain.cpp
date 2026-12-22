@@ -12,7 +12,23 @@ void terrain::create(int _width, int _depth, int _height)
 	bottoms.assign(size_t(w) * size_t(d), 0);
 	cells.assign(size_t(w) * size_t(d) * size_t(h), 0);
 	grounds = { "" };
+	cleared.clear();
+	clearedMask.clear();
 	rev++;
+}
+
+bool terrain::clearDetail(int _x, int _y)
+{
+	if (!inside(_x, _y))
+		return false;
+	if (clearedMask.empty())
+		clearedMask.assign(size_t(w) * size_t(d), 0);
+	char& there = clearedMask[size_t(_y - 1) * size_t(w) + size_t(_x - 1)];
+	if (there)
+		return false;
+	there = 1;
+	cleared.push_back({ _x, _y });
+	return true;
 }
 
 void terrain::setCorner(int _i, int _j, int _height)
@@ -193,6 +209,7 @@ void terrain::fillColumn(int _x, int _y, std::uint8_t _ground, int _from)
 namespace
 {
 	const char magic[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '2', '\n' };
+	const char detailMark[4] = { 'D', 'E', 'T', '1' };
 	const char magicBefore[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '1', '\n' };   //(before the columns' feet were kept)
 	void putU32(std::ofstream& _out, std::uint32_t _v)
 	{
@@ -245,6 +262,15 @@ bool terrain::save(const std::string& _file, std::string& _error) const
 	{
 		out.put(char(ground));
 		putU32(out, count);
+	}
+	//(after everything the file had before, so a game from before this reads it too)
+	out.write(detailMark, sizeof(detailMark));
+	putU32(out, detail);
+	putU32(out, std::uint32_t(cleared.size()));
+	for (const sf::Vector2i& t : cleared)
+	{
+		putU32(out, std::uint32_t(t.x));
+		putU32(out, std::uint32_t(t.y));
 	}
 	if (!out)
 	{
@@ -349,6 +375,21 @@ bool terrain::load(const std::string& _file, std::string& _error)
 	corners = newCorners;
 	bottoms = newBottoms;
 	cells = newCells;
+	cleared.clear();
+	clearedMask.clear();
+	//what lies on it. a file with none of that: placed by the lie of its first row, so it is the same each time
+	detail = 0;
+	for (int i = 0; i <= w; i++)
+		detail = (detail * 31u + std::uint32_t(corner(i, 0))) % 9973u;
+	char mark[4];
+	std::uint32_t number = 0, count = 0;
+	if (in.read(mark, 4) && std::equal(mark, mark + 4, detailMark) && getU32(in, number) && getU32(in, count))
+	{
+		detail = number;
+		std::uint32_t x = 0, y = 0;
+		for (std::uint32_t k = 0; k < count && getU32(in, x) && getU32(in, y); k++)
+			clearDetail(int(x), int(y));
+	}
 	rev++;
 	return true;
 }
@@ -392,6 +433,7 @@ namespace terrainMaker
 		const int n = std::max(_size, 12);
 		const int height = 20;   //half steps: 10 decks
 		_ground.create(n, n, height);
+		_ground.setDetailSeed(_seed);
 		const std::uint8_t regolith = _ground.groundNumber("regolith"), rock = _ground.groundNumber("rock"), iron = _ground.groundNumber("ironRock");
 		const double s = n / 28.0;   //(the look test's features were for 28 tiles)
 		//the lie of the land, per tile: rolling noise, a knoll at the right, a hollow in front
@@ -537,6 +579,7 @@ namespace terrainMaker
 		shape.rim = int(std::ceil(below)) + 2;
 		const int height = shape.rim + int(std::ceil(above + highestKnob + 2.0)) + 2;
 		_ground.create(n, n, height);
+		_ground.setDetailSeed(_seed);
 		//the top: the corners over the rim (a dome, its knobs, bumps)
 		for (int j = 0; j <= n; j++)
 			for (int i = 0; i <= n; i++)
@@ -686,6 +729,7 @@ namespace terrainMaker
 		const int n = std::max(_shape.size, 24);
 		const int height = std::max(_shape.height, 8);
 		_ground.create(n, n, height);
+		_ground.setDetailSeed(_seed);
 		const std::uint8_t top = _ground.groundNumber(_shape.top.empty() ? "regolith" : _shape.top);
 		const std::uint8_t rock = _ground.groundNumber(_shape.rock.empty() ? "rock" : _shape.rock);
 		const double hills = std::clamp(_shape.hills, 0.0, 1.0), plateaus = std::clamp(_shape.plateaus, 0.0, 1.0);
