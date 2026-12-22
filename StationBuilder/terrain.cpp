@@ -710,10 +710,32 @@ namespace terrainMaker
 			return std::clamp((h / terrainTuning::stepsPerDeck) * terrainTuning::stepsPerDeck, terrainTuning::stepsPerDeck, height - 4);
 		}();
 		made.flatHeight = flatAt;
+		//the large craters: a bowl with a raised rim, a few tiles across to about twenty
+		struct crater { double x, y, radius; };
+		std::vector<crater> craters;
+		for (int k = 0; k < _shape.craters * 4 && int(craters.size()) < _shape.craters; k++)
+		{
+			const double r = 4.0 + 8.0 * std::pow(unit(_seed, 61, k), 2.0);
+			const crater c{ r * 1.5 + unit(_seed, 62, k) * (n - r * 3.0), r * 1.5 + unit(_seed, 63, k) * (n - r * 3.0), r };
+			if (std::hypot(c.x - middle, c.y - middle) > flatR + 2.0 + r * 1.5)
+				craters.push_back(c);
+		}
+		auto cratered = [&](double _x, double _y) {
+			double lift = 0.0;
+			for (const crater& c : craters)
+			{
+				const double d = std::hypot(_x - c.x, _y - c.y) / c.radius, deep = 1.5 + c.radius * 0.45;
+				if (d < 1.0)
+					lift += (d * d * 1.25 - 1.0) * deep + (d > 0.9 ? 0.4 : 0.0);
+				else if (d < 1.5)
+					lift += 1.6 * (1.5 - d) * 2.0 * 0.8;
+			}
+			return lift;
+		};
 		for (int j = 0; j <= n; j++)
 			for (int i = 0; i <= n; i++)
 			{
-				double h = 2.0 + rolling(i, j) * rise + mesa(i, j);
+				double h = 2.0 + rolling(i, j) * rise + mesa(i, j) + cratered(i, j);
 				//round the middle: flat, then easing back to the land over a few tiles
 				const double d = std::hypot(i - middle, j - middle);
 				if (d <= flatR)

@@ -62,6 +62,10 @@ public:
 	//the grain the colours are drawn over: a tile's top (the diamond), a face's band below it; light grey, so the
 	//vertices' colours give it its colour
 	static const sf::Texture& grain();
+	//every ground's art on one sheet (tiles/terrain/<ground>.png, laid out as terrainArt in the .cpp says), with the grain
+	//at its foot for the grounds that have none; and the same places' normals (their alpha: px above the ground)
+	static const sf::Texture& sheet();
+	static const sf::Texture& sheetNormals();
 
 private:
 	struct row
@@ -85,6 +89,9 @@ private:
 	float fadeAmount = 0.f;
 	const isometricLevel* builtLevel = nullptr;
 	std::vector<sf::Color> tops, faces;   //the grounds' colours, by palette number
+	std::vector<int> art;                 //the grounds' places on the sheet, by palette number; -1: no art, so the grain
+	int siteSeed = 0;                     //where its stones and craters are
+	bool craterAt(int _x, int _y) const;  //whether a small crater's 3 x 3 tiles start at a tile
 	int highest = 0;                      //the highest any corner reaches
 	float reach = 0.f;
 	sf::Vector2f cornerBase, cornerX, cornerY;   //corner i,j's place on the screen (at the floor): base + i x + j y

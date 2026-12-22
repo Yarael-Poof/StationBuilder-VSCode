@@ -213,6 +213,7 @@ namespace terrainMaker
 		int topDepth = 1;               //cells of it
 		std::string rock = "rock";      //what lies under it
 		std::vector<std::pair<std::string, double>> seams;   //grounds in seams through the rock, and their shares
+		int craters = 0;                //large craters, shaped in its ground (away from the flat middle)
 		int flatRadius = 12;            //tiles: the flat ground left round its middle, where a ship can always land
 	};
 	//what a site was made as (for the tests and the log)

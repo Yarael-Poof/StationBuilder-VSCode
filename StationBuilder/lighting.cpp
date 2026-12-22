@@ -270,8 +270,12 @@ void main()
 	//one colour wherever it draws (the terrain's room, its black in the glow)
 	const char* flatShader = R"(
 uniform vec4 id;
+uniform sampler2D texture;
 void main()
 {
+    //(the ground's stones: nothing round them)
+    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5)
+        discard;
     gl_FragColor = id;
 })";
 
@@ -366,6 +370,7 @@ namespace lighting
 				return false;
 			}
 		}
+		flatPass.setUniform("texture", sf::Shader::CurrentTexture);
 		levels.create(256, 1);
 		levelPixels.assign(256 * 4, 0);
 		//a soft dot for the particles

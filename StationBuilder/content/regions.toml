@@ -67,7 +67,7 @@ name = "Dusty moon"
 weight = 1
 radius_m = 1000
 names = ["Hesk", "Calder's Rest", "Ommen Flats", "Thale"]
-surface = { size = 256, height = 24, hills = 0.55, plateaus = 0.4, caves = 4, top = "regolith", top_depth = 1, rock = "rock", seams = { ironRock = 0.12 } }
+surface = { size = 256, height = 24, hills = 0.55, plateaus = 0.4, caves = 4, top = "regolith", top_depth = 1, rock = "rock", seams = { ironRock = 0.12 }, craters = 16 }
 sun = { strength = 1.0, azimuth = 235, elevation = 40 }
 
 [region.ice_moon]
@@ -75,5 +75,5 @@ name = "Ice moon"
 weight = 1
 radius_m = 1000
 names = ["Vell", "Brine Hollow", "Kessa", "White Lantern"]
-surface = { size = 256, height = 20, hills = 0.35, plateaus = 0.3, caves = 2, top = "frost", top_depth = 2, rock = "iceRock", seams = { rock = 0.2 } }
+surface = { size = 256, height = 20, hills = 0.35, plateaus = 0.3, caves = 2, top = "frost", top_depth = 2, rock = "iceRock", seams = { rock = 0.2 }, craters = 7 }
 sun = { strength = 1.0, azimuth = 210, elevation = 28 }

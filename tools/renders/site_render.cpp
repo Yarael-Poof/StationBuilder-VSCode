@@ -253,6 +253,11 @@ int main(int argc, char** argv)
     save("site_whole");
     for (int i = 0; i < 3; i++) drawDeckView(site, 0, siteMiddle - sf::Vector2f(900.f, 300.f), 2.5f, true, true);
     save("site_closer");
+    // craters, rocks and a cliff at the size they are played at
+    for (int i = 0; i < 3; i++) drawDeckView(site, 0, siteMiddle - sf::Vector2f(850.f, 900.f), 1.0f, true, true);
+    save("site_craters");
+    for (int i = 0; i < 3; i++) drawDeckView(site, 0, siteMiddle + sf::Vector2f(-1500.f, 700.f), 1.0f, true, true);
+    save("site_cliff");
 
     // the region's nav map (the site's outline: one square a tile), and the sector map
     {
@@ -282,6 +287,8 @@ int main(int argc, char** argv)
         const sf::Vector2f m = is.layout.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(is.ground->width() * 0.5f, is.ground->depth() * 0.5f));
         for (int i = 0; i < 3; i++) drawDeckView(is, 0, m - sf::Vector2f(-600.f, 200.f), 2.5f, true, true);
         save("ice_closer");
+        for (int i = 0; i < 3; i++) drawDeckView(is, 0, m - sf::Vector2f(300.f, -500.f), 1.0f, true, true);
+        save("ice_cliff");
     }
     ImGui::SFML::Shutdown();
     std::cout << "done" << std::endl;
