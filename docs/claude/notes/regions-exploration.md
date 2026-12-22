@@ -25,7 +25,10 @@ Agreed 2026-11-28, before any code: the game grows from one local area (`world`)
   built 2026-11-28; the user then asked for step 3 (sector map, travel with transit + fuel, debug free jump), built the
   same day. Step 4 (regions made from `content/regions.toml`: asteroid fields, ice fields, old relays; derelicts
   from blueprint layouts in `derelicts/`, worn, with loot) built 2026-11-29. Plan:
-  `docs/claude/plans/regions.md`. Next is step 5 (ship mining).
+  `obsidian/StationBuilder/Claude Plans/regions.md`. Step 5 (ship mining) was agreed 2026-12-22:
+  only while parked beside an asteroid; a sub-surface laser cuts loose pieces off, and a small self-contained limpet
+  drone fetches them, flying over the terrain in the ship's view with eight sprites at 45 degree steps. All built
+  2026-12-22, tried in the game and liked by the user. Details in the plan.
 - **Derelict docks face LR:** docked grids don't turn and the starter ship's collar faces UL, so every derelict
   layout's dock must face the lower right.
 

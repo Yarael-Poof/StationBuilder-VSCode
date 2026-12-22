@@ -1,0 +1,12 @@
+- [ ] Planets
+	- [ ] Terrain
+	- [ ] Atmospheres
+	- [ ] Landing pads
+- [ ] System Map
+- [ ] Galactic Map
+- [ ] Empire overview/dashboard
+- [ ] Remote control concepts
+	- [ ] Hardware tx/rx
+	- [ ] Remote views/renders
+	- [ ] Bandwidth of remote links
+	- [ ] Cost and delays of sending FTL comms

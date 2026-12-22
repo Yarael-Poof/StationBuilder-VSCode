@@ -55,6 +55,16 @@ Tests:
   feeding a light, a jetty to a container by tube, picking a deck from outside.
 - `exterior_render.cpp`: a hidden-window render of the views.
 
+## The view redone, 2026-12-22
+2026-12-22, the exterior view redone (user): O no longer draws its own hull blocks, windows and red edges. It toggles the
+same whole stack as being outdoors on terrain: every built deck of the body and of those beside it at its height, in its
+real art, with asteroids and terrain uncut, lit (exteriorView.h: stackOf, toDraw, pick). In space, stepping onto a jetty,
+collar or frame turns it on; walking inside goes back to the one deck.
+Roofs, the same day (user): drawn over every floor with none above it, and plating from the walls' tops up to the deck
+above; they follow the floors and wear with them, nothing is placed or saved (roofs.h; items roof, roofEdgeLL/LR, never in
+the menu; art by tools/art/roof_art.py, to be painted over). On terrain only rooms walled all round have one (my rule), the
+player in such a room counts as inside, and roofs come off while a tool or a view is on.
+
 ## Later
 - A day/night cycle (sunlight on solar arrays, and maybe on radiators).
 - Ships at jetties.

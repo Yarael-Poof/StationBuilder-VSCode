@@ -31,7 +31,7 @@ Decisions 2026-12-01 for step 5 (landing sites + levelling), several against my 
 - Site = new region kind in regions.toml with a surface generator; 256x256 needs draw culling and light decks.
 - Split agreed: 5a landing sites (built and committed 2026-12-01 with 5b and the site speed-ups: dusty_moon/ice_moon, Land here, walk out of the ship),
   5b day and night, 5c levelling (rock to/from containers: a cell is tonnes, too heavy for the player's slots — confirm
-  with the user before 5c) + building only on levelled ground. Details in docs/claude/plans/terrain.md.
+  with the user before 5c) + building only on levelled ground. Details in obsidian/StationBuilder/Claude Plans/terrain.md.
 
 Decisions 2026-12-03 for 5c (levelling):
 - **Terraces meet with a ramp:** corners are shared, so neighbouring tiles can't both be flat at different decks; where
@@ -47,9 +47,9 @@ Decisions 2026-12-03 for 5c (levelling):
 **Why:** the user wants non-flat planet surfaces with caves, for planetary exploration, and one system for asteroids.
 
 **How to apply:** follow the steps above; stop after each for in-game testing. Plan and progress:
-`docs/claude/plans/terrain.md` (step 1 built 2026-11-29: terrain.h/.cpp, terrainView.h/.cpp, grounds,
+`obsidian/StationBuilder/Claude Plans/terrain.md` (step 1 built 2026-11-29: terrain.h/.cpp, terrainView.h/.cpp, grounds,
 drawn unlit and lit, test patch from the nav panel). Step 2 (sun) built locally 2026-11-29. Steps 3 (walking,
 cutaway, picking, caves, ramp, Ins = uncut view) and 4 (asteroids as floating lumps with hanging undersides; user
 decided: varied rounded/rough types, caves rare, old saves converted) were built in a cloud session 2026-11-30/12-01 on
 branch `claude/fervent-meitner-dwzm0z`, merged to master 2026-12-01 with the local cave view (fade to the cave); details in
-`docs/claude/plans/terrain.md` on that branch. Next: step 5 (planet regions, building/levelling).
+`obsidian/StationBuilder/Claude Plans/terrain.md` on that branch. Next: step 5 (planet regions, building/levelling).

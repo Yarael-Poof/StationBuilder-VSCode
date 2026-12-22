@@ -38,5 +38,13 @@ Agreed with the user 2026-11-28 (design shown first, decisions in memory `region
    derelict_maker.cpp); decks::weather; world addRegionOfKind, generateRegion (on arrive), addAsteroid (size, rock
    clusters, aim), addDerelict (damage, loot, tanks drained), settle, startingRegions(seed); region::generated saved;
    sector map "unexplored", label placer on both maps; tests regiongen_test.cpp (+ travel_test updated).
-5. Ship mining: a mining tool breaks asteroids, a collector gathers the pieces (not a "tractor beam": the user will
-   give it background).
+5. Ship mining, agreed 2026-12-22: only while the ship is parked beside an asteroid. No tractor beam.
+   1. The sub-surface laser. Built 2026-12-22 (uncommitted, waiting for in-game testing): mining.h/.cpp, content
+      `mining = { kg_per_s, reach }`, the miningLaser item in ships.toml, the beam, a line in the tile panel. It cuts the nearest rock within its reach, from the top down, lowering the corners with it. It is
+      slower on low power or when damaged. Tests mining_test.cpp, pictures mining_render.cpp.
+   2. Loose pieces and the limpet. Built 2026-12-22, tried in the game and liked by the user (the animation especially): limpets.h/.cpp, content
+      `limpet = { carry_kg, speed, reach, battery_s }`, the limpetBay item, `[[piece]]` in the .world file. The laser
+      throws off pieces of up to 4 t that float over the ground and stay in the region; it stops at 12 lying about. Each
+      bay's drone fetches the nearest into the ship's containers. It has its own battery (no ship power), flies over the
+      terrain in the parked ship's view along 45 degree headings with eight sprites, a blinking light and a dust trail.
+      If the ship leaves it is back aboard and what it carried stays. Art made by tools/art/mining_art.py.
