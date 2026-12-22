@@ -104,11 +104,14 @@ const std::vector<tileObject*>& repairSystem::stores()
 	storesRevision = stationRef->getRevision();
 	storeList.clear();
 	for (int lv = 0; lv < stationRef->getLayerListSize(); lv++)
-		for (tile& t : stationRef->getIsoLevel(float(lv))->levelTiles)
-			t.forEachObject([&](tileObject* _o) {
+	{
+		isometricLevel& level = *stationRef->getIsoLevel(float(lv));
+		for (int i : level.builtTiles())
+			level.levelTiles[size_t(i)].forEachObject([&](tileObject* _o) {
 				if (_o->type && !_o->isPart() && storage::isStore(*_o))
 					storeList.push_back(_o);
 			});
+	}
 	return storeList;
 }
 

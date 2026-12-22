@@ -73,7 +73,7 @@
    world::convertOldAsteroid, on load: the same rocks in the same shares, about as wide, where it was.
    Tests: terrain_test (asteroids, the feet, the old save converted), region_test and regiongen_test (rock read from
    the terrain); render asteroid_render.
-   **Not yet:** a cave's mouth may be sealed by the thin rock at the rim (nothing walks on asteroids yet); asteroids
+   **Not yet:** asteroids
    aren't in the exterior view (O), like the test patch.
 5. Planet landing-site regions (256 x 256: chunk culling, generator, sun, landing/parking on flat ground), building on
    terrain with levelling. Then mining digs cells.
@@ -111,5 +111,32 @@ Split: 5a landing sites, 5b day and night, 5c levelling + building on levelled g
   - Debug numbers (site_render): first frame on a new deck lit 470 -> 81 ms, unlit 334 -> 46 ms; back to a kept deck
     or Ins state ~30 ms; steady frames ~11 ms lit, ~9 ms unlit; moving ~12 ms.
   - Still slow: the networks' rebuild over a site (~70 ms each, ~290 ms in all), load ~4.7 s.
-- **Later (5c):** levelling: cut rock into containers (a cell is 3-16 t, too heavy for the player's slots: confirm with
-  the user), filling from them; floors only on levelled ground; make the networks' rebuild cheap over big bare decks.
+- **5c built 2026-12-03 (local, uncommitted at first): levelling and building on terrain.** The user's decisions are in
+  docs/claude/notes/planet-terrain.md (terraces meet with a ramp; yields; site and landed-ship containers; building
+  blocked only where rock reaches into the deck).
+  - Placement over a site made cheap first: isometricLevel::builtTiles() (a cached list of the tiles with anything
+    built) is what the networks, processing, repairs, line art, flight and the lighting's scan walk now. Debug, a floor
+    placed on a 256 x 256 site: the tick after 598 -> 31 ms, line art 65 -> 0 ms, the frame after 62 -> 46 ms, the
+    flight rebuild 170 -> 25 ms (its terrain sums are redone only when the terrain changes).
+  - Building: isometricLevel::rockIn(tile) (the deck's ground via station::setGround); addObjectToTile refuses there
+    (a machine on any of its tiles); main.cpp warns "rock is in the way on this deck: level the ground first (G)".
+  - Content: grounds' `yields` (a solid material); new materials Rock and Regolith; iron rock -> stonyiron_chunk,
+    regolith -> regolith, rock -> rock, frost and ice rock -> ice.
+  - levelling.h/.cpp: a levellingSystem on each vessel (ticked with its others). Jobs one tile at a time in marking
+    order; the plan is made as a job starts: the whole deck nearest the tile's corners (over a floating body's foot);
+    a corner shared with a tile already flat at a higher deck stays up (so the lower tile is the ramp); the tile's and
+    its 8 neighbours' columns cut above their new drawn tops (each cell's yield into containers) and filled below (the
+    column's top ground, the levelled tile's, then any ground whose yield is in storage, for the column's whole fill).
+    Nothing is filled into a deck where something is built on that tile. 2500 kg/s of game time; waits for room or for
+    material ("no room for Rock" / "needs Rock" under the bar). Stores: the body's containers and the bodies beside it
+    (world::beside). Jobs aren't saved (as repairs aren't).
+  - main.cpp: G (or the button beside repair, shown on bodies with terrain) toggles the tool; click or drag marks,
+    Shift calls off; the tooltip says the deck it goes to, what it cuts and fills, and what is in store.
+  - Tests levelling_test; render levelling_render (a hillside before and after, terraces with ramps).
+  - After testing (2026-12-03, user): the tool's outlines drawn on the ground's surface (terrainTileOnScreen); a debug
+    panel (debug mode) lands a ship on a kind of planet (world::debugLand); out on terrain the whole stack is drawn (see
+    the notes' cutaway decision) and a deck change moves the camera with the ground.
+  - Tidy-up: what is marked for repair and levelling is saved (a body's `repairs` and `levelling`, home's in `[home]`;
+    a started levelling job keeps the kg it has moved). Asteroid caves no longer sealed at the rim: where the tunnel
+    meets thin rock it is thickened (rock under its floor, a lip over its roof) before it is cut; 14 of 178 caves were
+    sealed before (terrain_test checks every cave opens at the edge).

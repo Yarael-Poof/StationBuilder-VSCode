@@ -1526,6 +1526,22 @@ namespace content
 			if (!faceGiven)
 				ground.face = sf::Color(sf::Uint8(ground.top.r * 4 / 5), sf::Uint8(ground.top.g * 4 / 5), sf::Uint8(ground.top.b * 4 / 5));
 			ground.kg = r.number("kg", ground.kg, false, 0.0, unlimited, true);
+			//yields = "rock": the solid cutting it gives (the levelling tool puts it in storage, and fills with it)
+			ground.yields = r.text("yields", "");
+			if (!ground.yields.empty())
+			{
+				const materialInfo* material = findMaterial(ground.yields);
+				if (!material || material->removed)
+				{
+					r.warn("yields: \"" + ground.yields + "\" isn't a material: left out (it can't be levelled)");
+					ground.yields.clear();
+				}
+				else if (material->state != materialInfo::phase::solid)
+				{
+					r.warn("yields: \"" + ground.yields + "\" isn't a solid (it goes in containers): left out (it can't be levelled)");
+					ground.yields.clear();
+				}
+			}
 			r.finish();
 			newGrounds.push_back(ground);
 		}

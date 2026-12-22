@@ -32,6 +32,21 @@ colour = "#cfefff"
 density = 920
 heat_capacity = 2100
 
+# What levelling the ground cuts (grounds yield them, in content/terrain.toml)
+[material.regolith]
+name = "Regolith"       # loose dust and grit
+phase = "solid"
+colour = "#ac9676"
+density = 1500
+heat_capacity = 800
+
+[material.rock]
+name = "Rock"           # broken rock
+phase = "solid"
+colour = "#8c7c68"
+density = 1800          # loose, with the gaps
+heat_capacity = 800
+
 [material.iron_ore]
 name = "Iron ore"
 phase = "solid"

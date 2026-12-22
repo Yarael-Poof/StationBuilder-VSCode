@@ -136,14 +136,14 @@ void flightSystem::rebuild()
 	for (int lv = 0; lv < stationRef->getLayerListSize(); lv++)
 	{
 		isometricLevel& level = *stationRef->getIsoLevel(float(lv));
-		const int w = int(level.getSizeW()), h = int(level.getSizeH());
-		for (int y = 1; y <= h; y++)
+		const int w = int(level.getSizeW());
+		if (w <= 0)
+			continue;
+		for (int i : level.builtTiles())
 		{
-			for (int x = 1; x <= w; x++)
 			{
-				tile& t = level.levelTiles[level.coords2TileIndex(x, y)];
-				if (!t.hasAnything())
-					continue;
+				const int x = i % w + 1, y = i / w + 1;
+				tile& t = level.levelTiles[size_t(i)];
 				if (t.hasFloor())
 					mark(x, y, outlineCell::kind::floor);
 				else if (t.hasSolid())
@@ -227,10 +227,14 @@ void flightSystem::rebuild()
 		}
 	}
 
-	//its terrain: each column's mass at its tile, and rock on the nav map
-	if (ground)
+	//its terrain: each column's mass at its tile, and rock on the nav map; summed up only when the terrain changes
+	if (ground && (!groundSummed || ground->revision() != seenGroundRevision))
 	{
+		groundSummed = true;
 		seenGroundRevision = ground->revision();
+		groundKg = groundSquares = 0.0;
+		groundMoment = vec2(0.0, 0.0);
+		groundCells.clear();
 		std::vector<double> kgOf(ground->palette().size(), 0.0);
 		for (size_t i = 1; i < kgOf.size(); i++)
 			if (const groundInfo* g = findGround(ground->palette()[i]))
@@ -244,21 +248,27 @@ void flightSystem::rebuild()
 				double kg = 0.0;
 				for (int z = 0; z < top; z++)
 					kg += kgOf[ground->cell(x, y, z)];
-				mark(x, y, outlineCell::kind::rock);
-				points.push_back({ vec2((x - 0.5) * T, (y - 0.5) * T), kg, nullptr });
+				const vec2 at((x - 0.5) * T, (y - 0.5) * T);
+				groundKg += kg;
+				groundMoment += at * kg;
+				groundSquares += kg * dot(at, at);
+				groundCells.push_back({ x, y });
 			}
 	}
+	if (!ground)
+		groundSummed = false;
+	const bool withGround = ground && groundSummed;
 
 	//its centre of mass and its moment of inertia about it
-	double total = 0.0;
-	vec2 moment(0.0, 0.0);
+	double total = withGround ? groundKg : 0.0;
+	vec2 moment = withGround ? groundMoment : vec2(0.0, 0.0);
 	for (const massPoint& p : points)
 	{
 		const double kg = p.kg + (p.holder ? heldKg(*p.holder) : 0.0);
 		total += kg;
 		moment += p.at * kg;
 	}
-	structureKg = 0.0;
+	structureKg = withGround ? groundKg : 0.0;
 	for (const massPoint& p : points)
 		structureKg += p.kg;
 	gridCentre = total > 0.0 ? moment / total : vec2(0.0, 0.0);
@@ -269,17 +279,34 @@ void flightSystem::rebuild()
 		const vec2 r = p.at - gridCentre;
 		inertia += kg * (dot(r, r) + T * T / 6.0);   //plus each piece's own, as a tile-sized block
 	}
+	//(the terrain's columns about the centre, from its sums: sum kg |at - c|^2 = squares - 2 c . moment + |c|^2 kg)
+	if (withGround)
+		inertia += groundSquares - 2.0 * dot(gridCentre, groundMoment) + dot(gridCentre, gridCentre) * groundKg + groundKg * T * T / 6.0;
 	inertia = std::max(inertia, 1.0);
 
 	extent = 0.0;
-	for (const auto& [at, kind] : seenFromAbove)
-	{
+	auto addCell = [&](int _x, int _y, outlineCell::kind _kind) {
 		outlineCell c;
-		c.local = vec2((at.first - 0.5) * T, (at.second - 0.5) * T) - gridCentre;
-		c.what = kind;
+		c.local = vec2((_x - 0.5) * T, (_y - 0.5) * T) - gridCentre;
+		c.what = _kind;
 		cells.push_back(c);
 		extent = std::max(extent, length(c.local) + T);
-	}
+	};
+	//the terrain's rock (a floor built over it shows instead), then what is built
+	if (withGround)
+		for (const sf::Vector2i& at : groundCells)
+		{
+			auto found = seenFromAbove.find({ at.x, at.y });
+			if (found != seenFromAbove.end())
+			{
+				addCell(at.x, at.y, int(found->second) < int(outlineCell::kind::rock) ? found->second : outlineCell::kind::rock);
+				seenFromAbove.erase(found);
+			}
+			else
+				addCell(at.x, at.y, outlineCell::kind::rock);
+		}
+	for (const auto& [at, kind] : seenFromAbove)
+		addCell(at.first, at.second, kind);
 	for (std::vector<part>* list : { &engines, &thrusterParts, &gyros, &helms })
 		for (part& p : *list)
 			p.local -= gridCentre;

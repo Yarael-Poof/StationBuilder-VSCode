@@ -49,9 +49,13 @@ public:
 	//returns how many risers changed, 0 if none did
 	int changeRiserKind(int _level, sf::Vector2i _tile, tileObject* _riser, const std::string& _newKey, std::string* _whyNot = nullptr);
 
+	//the terrain the station's decks are built over (a body with terrain), or nullptr: each deck is told, with its number
+	void setGround(const terrain* _ground) { groundRef = _ground; relinkLevels(); }
+
 private:
-	//tells each deck which deck is below it (after any change to the list of decks)
+	//tells each deck which deck is below it, and the terrain under them (after any change to the list of decks)
 	void relinkLevels();
+	const terrain* groundRef = nullptr;
 	std::uint64_t revision = isometricLevel::newRevision();//bumped when the list of levels changes
 
 	bool buildMode = false;

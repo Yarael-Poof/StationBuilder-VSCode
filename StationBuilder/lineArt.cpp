@@ -163,7 +163,9 @@ namespace lineArt
 		{
 			isometricLevel* level = _station.getIsoLevel(float(lv));
 			const int width = int(level->getSizeW());
-			for (int i = 0; width > 0 && i < int(level->levelTiles.size()); i++)
+			if (width <= 0)
+				continue;
+			for (int i : level->builtTiles())
 			{
 				const sf::Vector2i tile(i % width + 1, i / width + 1);
 				level->levelTiles[i].forEachObject([&](tileObject* _object) {

@@ -34,7 +34,7 @@ bodyKind bodyKindFrom(const std::string& _name, bodyKind _otherwise)
 vessel::vessel(textureManager& _textures, const std::string& _name, bool _ship)
 	: name(_name), ship(_ship), kind(_ship ? bodyKind::ship : bodyKind::station), layout(&_textures),
 	power(layout), liquid(layout, &power), heat(layout, &power), items(layout),
-	machines(layout, &power, &liquid, &heat), flight(layout, &power, &liquid, _ship), repairs(layout)
+	machines(layout, &power, &liquid, &heat), flight(layout, &power, &liquid, _ship), repairs(layout), levelling(layout)
 {
 	//as main.cpp wired the station's: heat exchangers and machines warm the air; the liquid, the thermostats, hot
 	//generators and cables read the air's temperature
@@ -49,6 +49,8 @@ terrain* vessel::makeGround()
 {
 	ground = std::make_unique<terrain>();
 	flight.setGround(ground.get());
+	layout.setGround(ground.get());
+	levelling.setGround(ground.get());
 	return ground.get();
 }
 
@@ -80,7 +82,7 @@ void world::setTicking(vessel& _body, bool _on)
 	//each tick: its power, then liquids, heat, item tubes and machines (as before), then its flight, which uses that
 	//tick's power and fuel
 	for (simulationSystem* s : std::initializer_list<simulationSystem*>{ &_body.power, &_body.liquid, &_body.heat, &_body.items, &_body.machines,
-		&_body.flight, &_body.repairs })
+		&_body.flight, &_body.repairs, &_body.levelling })
 	{
 		if (_on)
 			sim->addSystem(s);
@@ -101,6 +103,12 @@ vessel& world::add(const std::string& _name, bool _ship)
 	//the first body is the station: on its region's grid, where the grid is set from
 	if (vessels.size() == 1 && !_ship)
 		v.onGrid = true;
+	//levelling its terrain may use the containers on the bodies beside it (ships landed or parked there) as well
+	vessel* body = &v;
+	v.levelling.setMoreStores([this, body](std::vector<tileObject*>& _list) {
+		for (const besideVessel& b : beside(*body))
+			levellingSystem::storesOn(b.other->layout, _list);
+	});
 	updateActive();
 	return v;
 }
@@ -1264,6 +1272,40 @@ namespace worldFiles
 					", colour = [" << num(at.sun.colour.x) << ", " << num(at.sun.colour.y) << ", " << num(at.sun.colour.z) << "], day_minutes = " <<
 					num(at.sun.dayMinutes) << ", time_of_day = " << num(at.sun.timeOfDay(_world.gameSeconds())) << " }\n";
 		}
+		//what a body has marked for repair (deck, tile), and its terrain marked for levelling (with what each started job has
+		//moved so far)
+		auto writeMarks = [&](const vessel& _v) {
+			if (!_v.repairs.jobs().empty())
+			{
+				out << "repairs = [";
+				for (size_t k = 0; k < _v.repairs.jobs().size(); k++)
+				{
+					const repairJob& job = _v.repairs.jobs()[k];
+					out << (k ? ", " : "") << "[" << job.level << ", " << job.tile.x << ", " << job.tile.y << "]";
+				}
+				out << "]\n";
+			}
+			if (!_v.levelling.jobs().empty())
+			{
+				out << "levelling = [";
+				for (size_t k = 0; k < _v.levelling.jobs().size(); k++)
+				{
+					const levelJob& job = _v.levelling.jobs()[k];
+					out << (k ? ", " : "") << "{ x = " << job.tile.x << ", y = " << job.tile.y << ", moved = [";
+					for (size_t m = 0; m < job.moved.size() && m < job.plan.moves.size(); m++)
+						out << (m ? ", " : "") << "{ material = " << quoted(job.plan.moves[m].material) << ", cut = " <<
+							(job.plan.moves[m].cut ? "true" : "false") << ", kg = " << num(job.moved[m]) << " }";
+					out << "] }";
+				}
+				out << "]\n";
+			}
+		};
+		//the home station's marks (its decks are saved as the station's)
+		if (!_world.home().repairs.jobs().empty() || !_world.home().levelling.jobs().empty())
+		{
+			out << "\n[home]\n";
+			writeMarks(_world.home());
+		}
 		for (int i = 1; i < _world.count(); i++)
 		{
 			vessel& v = _world.at(i);
@@ -1298,6 +1340,7 @@ namespace worldFiles
 			}
 			if (v.parking)
 				out << "parking_at = [" << v.parkOffset.x << ", " << v.parkOffset.y << "]\nparking_deck = " << v.parkDeck << "\n";
+			writeMarks(v);
 			out << "position = [" << num(f.position.x) << ", " << num(f.position.y) << "]\n";
 			out << "velocity = [" << num(f.velocity.x) << ", " << num(f.velocity.y) << "]\n";
 			out << "heading = " << num(f.heading) << "\n";
@@ -1346,6 +1389,9 @@ namespace worldFiles
 	{
 		vessel& home = _world.home();
 		const std::string stationName = home.layout.getStationName();
+		//what the station had marked goes with its old decks (marked again from the save below)
+		home.repairs.cancelAll();
+		home.levelling.cancelAll();
 		if (!_files.loadStationFromDisc(&home.layout, stationName, &_textures))
 			return false;
 		_world.clearShips();
@@ -1418,6 +1464,9 @@ namespace worldFiles
 		//the bodies: [[body]] tables, and an older save's [[ship]] tables (ships, in the home region)
 		struct grounded { vessel* body; sf::Vector2i offset; int decks; };
 		std::vector<grounded> onGrid;
+		std::vector<std::pair<vessel*, const toml::table*>> marks;   //(what each had marked, marked again once all are in place)
+		if (const toml::table* h = table["home"].as_table())
+			marks.push_back({ &home, h });
 		for (const char* tableName : { "ship", "body" })
 		{
 			const toml::array* bodies = table[tableName].as_array();
@@ -1467,8 +1516,11 @@ namespace worldFiles
 						std::cout << "[ERROR] " << name << "'s terrain can't be read: " << error << " (left out)" << std::endl;
 						v.ground.reset();
 						v.flight.setGround(nullptr);
+						v.layout.setGround(nullptr);
+						v.levelling.setGround(nullptr);
 					}
 				}
+				marks.push_back({ &v, t });
 				if (const toml::array* g = (*t)["grid_offset"].as_array(); g && g->size() == 2)
 					onGrid.push_back({ &v, sf::Vector2i(int((*g)[0].value<int64_t>().value_or(0)), int((*g)[1].value<int64_t>().value_or(0))),
 						int((*t)["deck_offset"].value<int64_t>().value_or(0)) });
@@ -1504,6 +1556,27 @@ namespace worldFiles
 		//on their grid again, where they were
 		for (const grounded& g : onGrid)
 			_world.placeOnGrid(*g.body, g.offset, g.decks);
+		//what was marked for repair (deck, tile) and for levelling (tile, and what a started job had moved), marked again
+		for (const auto& [v, t] : marks)
+		{
+			if (const toml::array* list = (*t)["repairs"].as_array())
+				for (const toml::node& r : *list)
+					if (const toml::array* a = r.as_array(); a && a->size() == 3)
+						v->repairs.mark(int((*a)[0].value<int64_t>().value_or(-1)),
+							sf::Vector2i(int((*a)[1].value<int64_t>().value_or(0)), int((*a)[2].value<int64_t>().value_or(0))));
+			if (const toml::array* list = (*t)["levelling"].as_array())
+				for (const toml::node& l : *list)
+					if (const toml::table* job = l.as_table())
+					{
+						std::vector<levelPlan::move> moved;
+						if (const toml::array* m = (*job)["moved"].as_array())
+							for (const toml::node& each : *m)
+								if (const toml::table* e = each.as_table())
+									moved.push_back({ (*e)["material"].value<std::string>().value_or(""), (*e)["kg"].value<double>().value_or(0.0),
+										(*e)["cut"].value<bool>().value_or(true) });
+						v->levelling.restore(sf::Vector2i(int((*job)["x"].value<int64_t>().value_or(0)), int((*job)["y"].value<int64_t>().value_or(0))), moved);
+					}
+		}
 		//asteroids from before they were terrain: made again as lumps of terrain (where they were)
 		for (int i = 0; i < _world.count(); i++)
 			_world.convertOldAsteroid(_world.at(i));
@@ -1551,4 +1624,48 @@ namespace worldFiles
 		std::cout << "[INFO] loaded " << _world.regionCount() << " region(s) and " << (_world.count() - 1) << " other bodies from " << file << std::endl;
 		return true;
 	}
+}
+
+int world::debugLand(const regionKindInfo& _kind, std::string* _whyNot)
+{
+	auto refuse = [&](const std::string& _why) { if (_whyNot) *_whyNot = _why; return -1; };
+	if (!_kind.hasSurface)
+		return refuse(_kind.name + " has no landing site");
+	//a region of the kind, or a new one charted near home
+	int to = -1;
+	for (int r = 0; r < regionCount() && to < 0; r++)
+		if (regions[size_t(r)].kind == _kind.key)
+			to = r;
+	if (to < 0)
+		to = addRegionOfKind(_kind, std::uint32_t(regionCount() * 7919 + 101), regions[0].sector + vec2(20.0 + 5.0 * regionCount(), 10.0));
+	//the player's ship: the first they own, else a new one
+	vessel* ship = nullptr;
+	for (const std::unique_ptr<vessel>& v : vessels)
+		if (v->ship && v->owned)
+		{
+			ship = v.get();
+			break;
+		}
+	if (!ship)
+		ship = &newShip();
+	if (ship->region != to || ship->region < 0)
+		jumpTo(*ship, to);
+	else if (ship->onGrid)
+		leaveGrid(*ship);
+	const vessel* site = surfaceOf(to);
+	if (!site)
+		return refuse("the landing site wasn't made");
+	//down on the flat ground round the site's middle
+	ship->flight.update();
+	const sf::Vector2<double> middle = ship->flight.centreOnGrid();
+	const sf::Vector2i near = site->gridOffset + sf::Vector2i((site->ground->width() + 1) / 2, (site->ground->depth() + 1) / 2) -
+		sf::Vector2i(int(middle.x), int(middle.y));
+	sf::Vector2i offset;
+	int deck = 0;
+	if (!landingPlace(*ship, near, offset, deck))
+		return refuse("no flat ground near the site's middle");
+	ship->parking = false;
+	placeOnGrid(*ship, offset, deck);
+	updateActive();
+	return numberOf(*ship);
 }

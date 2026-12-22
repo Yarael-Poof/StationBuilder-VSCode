@@ -341,6 +341,7 @@ int main()
     const sf::Texture exteriorIcon = gui::loadIcon("gui/exterior.png");
     const sf::Texture navIcon = gui::loadIcon("gui/nav.png");
     const sf::Texture repairIcon = gui::loadIcon("gui/repair.png");
+    const sf::Texture levelIcon = gui::loadIcon("gui/level.png");
     const sf::Texture subfloorIcon = gui::loadIcon("gui/subfloor.png");
 
     simulationManager simulation;   // fixed 10 Hz tick for the electrical (later thermal, liquid) simulations
@@ -390,6 +391,11 @@ int main()
     bool repairMode = false;
     bool repairDragging = false;
     sf::Vector2i repairFrom;
+    // the levelling tool (G or its button): a click, or a drag over an area, marks terrain tiles to be cut or filled to
+    // their nearest deck (levelling.h); with Shift it calls them off
+    bool levelMode = false;
+    bool levelDragging = false;
+    sf::Vector2i levelFrom;
 
 
 
@@ -473,7 +479,7 @@ int main()
     auto setDeleteMode = [&](bool _on) {
         deleteMode = _on;
         if (_on)
-            repairMode = false;
+            repairMode = levelMode = false;
         if (_on && universe.viewed().layout.getBuildMode())
             universe.viewed().layout.toggleBuildMode();
         if (_on)
@@ -489,6 +495,8 @@ int main()
         deleteMode = false;
         repairMode = false;
         repairDragging = false;
+        levelMode = false;
+        levelDragging = false;
         deckTools.stopTool();
     };
     // the repair tool: every other tool off
@@ -502,6 +510,18 @@ int main()
         }
         repairMode = _on;
         repairDragging = false;
+    };
+    // the levelling tool: every other tool off
+    auto setLevelMode = [&](bool _on) {
+        if (_on)
+        {
+            leaveBuildModes();
+            blueprintMaker.stop();
+            showExterior = false;
+            showNav = false;
+        }
+        levelMode = _on;
+        levelDragging = false;
     };
     // the outside view: every tool off, and no tile selected
     auto setExterior = [&](bool _on) {
@@ -540,9 +560,7 @@ int main()
             leaveBuildModes();
             blueprintMaker.stop();
             selection.clear();
-            worldFiles::load(universe, gameMaster, textureMaster);
-            for (int v = 0; v < universe.count(); v++)
-                universe.at(v).repairs.cancelAll();   // what was marked is gone with the old station
+            worldFiles::load(universe, gameMaster, textureMaster);   // (with what was marked for repair and levelling)
         }
         if (const int next = universe.takeViewChange(); next >= 0 && next != universe.viewedNumber())
         {
@@ -672,6 +690,8 @@ int main()
                         setDeleteMode(false);
                     else if (repairMode)
                         setRepairMode(false);
+                    else if (levelMode)
+                        setLevelMode(false);
                     else
                         selection.clear();
                 }
@@ -739,6 +759,8 @@ int main()
                     }
                     else if (event.key.code == sf::Keyboard::F)
                         setRepairMode(!repairMode);
+                    else if (event.key.code == sf::Keyboard::G)
+                        setLevelMode(!levelMode);
                     else if (event.key.code == sf::Keyboard::U)
                         subfloor::shown = !subfloor::shown;   // the subfloor view: what runs under the floor
                     else if (event.key.code == sf::Keyboard::Insert)
@@ -862,7 +884,17 @@ int main()
                 if (you.vessel != universe.viewedNumber())
                     universe.requestView(you.vessel);
                 else if (HaxelPort.getCurrentLevel() != you.deck)
+                {
+                    // on terrain the ground is drawn from the shown deck's floor, so a deck up draws it all a deck's height
+                    // lower on the screen: the camera goes with it, and the view holds still
+                    if (here.ground)
+                    {
+                        sf::View steady = window.getView();
+                        steady.move(0.f, float((you.deck - HaxelPort.getCurrentLevel()) * terrainTuning::stepsPerDeck) * terrainTuning::stepPx);
+                        window.setView(steady);
+                    }
                     HaxelPort.setCurrentLevel(you.deck);
+                }
                 else
                 {
                     // what it walks on: its deck, and the decks of the bodies beside it on the region grid at its height
@@ -948,7 +980,7 @@ int main()
             if (HaxelPort.getBuildMode())
             {
                 deleteMode = false;
-                repairMode = false;
+                repairMode = levelMode = false;
                 blueprintMaker.stop();
                 deckTools.stopTool();
             }
@@ -957,6 +989,8 @@ int main()
             setDeleteMode(!deleteMode);
         if (gui::iconToggle("repair", repairIcon, ImVec2(108, 160), repairMode))
             setRepairMode(!repairMode);
+        if (universe.viewed().ground && gui::iconToggle("level", levelIcon, ImVec2(160, 160), levelMode))
+            setLevelMode(!levelMode);
         if (gui::iconToggle("powerView", powerIcon, ImVec2(4, 300), showPowerView))
             setPowerView(!showPowerView);
         if (gui::iconToggle("heatView", heatIcon, ImVec2(56, 300), showHeatView))
@@ -1041,22 +1075,22 @@ int main()
             gui::label(ImVec2(60, 46), ImVec2(150, 18), "UNDER THE FLOOR (U)");
         // the Blueprints menu, and what the copy tool or placing is doing
         blueprintMaker.drawPanels(HaxelPort, textureMaster, panelScale, fonts.panel);
-        if (blueprintMaker.current() == blueprintTool::mode::placing && (HaxelPort.getBuildMode() || deleteMode || repairMode))
+        if (blueprintMaker.current() == blueprintTool::mode::placing && (HaxelPort.getBuildMode() || deleteMode || repairMode || levelMode))
             leaveBuildModes();   // a blueprint picked from the menu while building: placing it wins
         // the Decks panel; a deck added or taken away renumbers them, so the selected tile goes
         if (deckTools.draw(HaxelPort, panelScale, fonts.panel))
             selection.clear();
-        if (deckTools.active() && (HaxelPort.getBuildMode() || deleteMode || repairMode || blueprintMaker.active()))
+        if (deckTools.active() && (HaxelPort.getBuildMode() || deleteMode || repairMode || levelMode || blueprintMaker.active()))
         {
             // an area tool just picked: it wins over building, bulldozing, repairing and copying
             if (HaxelPort.getBuildMode())
                 HaxelPort.toggleBuildMode();
             deleteMode = false;
-            repairMode = false;
+            repairMode = levelMode = false;
             blueprintMaker.stop();
         }
         // any tool picked while outside goes back inside to use it
-        if (showExterior && (HaxelPort.getBuildMode() || deleteMode || repairMode || blueprintMaker.active() || deckTools.active()))
+        if (showExterior && (HaxelPort.getBuildMode() || deleteMode || repairMode || levelMode || blueprintMaker.active() || deckTools.active()))
             showExterior = false;
 
         // confirmation before loading, since loading replaces everything on screen
@@ -1089,7 +1123,21 @@ int main()
         // terrain, the one whose drawn surface the cursor is over (its heights lift it up the screen)
         const sf::Vector2i mousePixel = sf::Mouse::getPosition(window);
         const sf::Vector2f mouseWorld = window.mapPixelToCoords(mousePixel, window.getView());
-        const sf::Vector2i hoveredTile = here.ground ? pickOnTerrain(*HaxelPort.getCurrentIsoLevel(), *here.ground, mouseWorld, HaxelPort.getCurrentLevel(), uncutView) :
+        // out in the open on terrain (the player on its ground, not in a cave or a building): the whole stack is drawn, the ground uncut and
+        // every deck built on of it and of the bodies beside it at its height. inside ships, stations and caves the view
+        // stays cut at the shown deck
+        // (under a roof, a floor on the deck above, is inside a building)
+        auto underRoof = [&]() {
+            if (you.deck + 1 >= here.layout.getLayerListSize())
+                return false;
+            const isometricLevel& above = *here.layout.getIsoLevel(float(you.deck + 1));
+            const sf::Vector2i t = you.tile();
+            return above.isInLevel(t) && above.levelTiles[size_t(above.coords2TileIndex(t.x, t.y))].hasFloor();
+        };
+        const bool outdoors = here.ground && you.placed && you.vessel == universe.viewedNumber() &&
+            !here.ground->inCave(you.tile().x, you.tile().y, you.height) && !underRoof();
+        const bool fullView = uncutView || outdoors;
+        const sf::Vector2i hoveredTile = here.ground ? pickOnTerrain(*HaxelPort.getCurrentIsoLevel(), *here.ground, mouseWorld, HaxelPort.getCurrentLevel(), fullView) :
             HaxelPort.getCurrentIsoLevel()->tileAtWorld(mouseWorld);
         const bool hoveredInLevel = !showNav && HaxelPort.getCurrentIsoLevel()->isInLevel(hoveredTile);
         // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
@@ -1119,7 +1167,7 @@ int main()
                 if (leftClicked)
                 {
                     goSeamlessly(here, *b.other, b.offset, b.deckOffset);
-                    selectAfterSwitch = !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !blueprintMaker.active() && !deckTools.active();
+                    selectAfterSwitch = !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !levelMode && !blueprintMaker.active() && !deckTools.active();
                     selectLevel = theirDeck;
                     selectTile = at;
                     leftClicked = false;   // (used: nothing is built or selected here)
@@ -1162,6 +1210,8 @@ int main()
                         buildBar.warnAt(tileCoords, "nothing is built on an asteroid");   // (solid rock, and no EVA yet)
                     else if (!key.empty() && !buildBar.placesHere())
                         buildBar.warnAt(tileCoords, "only cables, pipes and item tubes go under the floor: U for the deck");
+                    else if (!key.empty() && HaxelPort.getCurrentIsoLevel()->rockIn(hoveredTile))
+                        buildBar.warnAt(tileCoords, "rock is in the way on this deck: level the ground first (G)");
                     else if (!key.empty() && !HaxelPort.getCurrentIsoLevel()->addObjectToTile(tileCoords, key, buildBar.placementSettings()))
                         buildBar.warnAt(tileCoords, subfloor::shown ? "a cable, pipe or tube goes under a floor, one of each to a tile" :
                             blockedMessageFor(key));   // refused: say why next to the tile
@@ -1232,6 +1282,97 @@ int main()
                 }
             }
         }
+        // the levelling tool: the tile (or the area dragged over) tinted, what levelling the tile under the mouse takes,
+        // and on letting go the terrain there marked to be levelled (with Shift: called off)
+        if (levelMode && !showNav && !showExterior && here.ground)
+        {
+            const bool cancelling = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift);
+            if (!guiWantsMouse && leftClicked && hoveredInLevel)
+            {
+                levelDragging = true;
+                levelFrom = hoveredTile;
+            }
+            const sf::Vector2i to = hoveredInLevel ? hoveredTile : levelFrom;
+            const sf::Color tint = cancelling ? sf::Color(255, 140, 140) : sf::Color(255, 210, 120);
+            // a tile outlined on the ground's surface as it is drawn (the decks over terrain are bare: a tile's tint
+            // wouldn't show), filled faintly; _strong for the area being marked
+            ImDrawList* overGround = ImGui::GetBackgroundDrawList();
+            auto outline = [&](sf::Vector2i _tile, sf::Color _colour, bool _strong) {
+                sf::Vector2f c[4];
+                if (!terrainTileOnScreen(*HaxelPort.getCurrentIsoLevel(), *here.ground, _tile, HaxelPort.getCurrentLevel(), fullView, c))
+                    return;
+                ImVec2 p[4];
+                for (int k = 0; k < 4; k++)
+                {
+                    const sf::Vector2i px = window.mapCoordsToPixel(c[k], window.getView());
+                    p[k] = ImVec2(float(px.x), float(px.y));
+                }
+                overGround->AddQuadFilled(p[0], p[1], p[2], p[3], IM_COL32(_colour.r, _colour.g, _colour.b, _strong ? 70 : 35));
+                overGround->AddQuad(p[0], p[1], p[2], p[3], IM_COL32(_colour.r, _colour.g, _colour.b, _strong ? 230 : 140), _strong ? 2.f : 1.f);
+            };
+            for (const levelJob& job : here.levelling.jobs())
+                outline(job.tile, sf::Color(255, 190, 50), false);
+            if (levelDragging)
+            {
+                for (int y = std::min(levelFrom.y, to.y); y <= std::max(levelFrom.y, to.y); y++)
+                    for (int x = std::min(levelFrom.x, to.x); x <= std::max(levelFrom.x, to.x); x++)
+                        outline({ x, y }, tint, true);
+                if (!sf::Mouse::isButtonPressed(sf::Mouse::Left))
+                {
+                    levelDragging = false;
+                    if (cancelling)
+                    {
+                        for (int y = std::min(levelFrom.y, to.y); y <= std::max(levelFrom.y, to.y); y++)
+                            for (int x = std::min(levelFrom.x, to.x); x <= std::max(levelFrom.x, to.x); x++)
+                                here.levelling.cancel({ x, y });
+                        contentWindow.notice("levelling called off there", false);
+                    }
+                    else
+                    {
+                        here.levelling.takeProblem();
+                        const int marked = here.levelling.markArea(levelFrom, to);
+                        const std::string why = here.levelling.takeProblem();
+                        contentWindow.notice(marked > 0 ? std::to_string(marked) + (marked == 1 ? " tile" : " tiles") + " marked for levelling" :
+                            "nothing there to level" + (why.empty() ? std::string(" (flat at a deck, or marked already)") : ": " + why), false);
+                    }
+                }
+            }
+            else if (hoveredInLevel && !guiWantsMouse)
+            {
+                outline(hoveredTile, tint, true);
+                // what levelling the tile takes now
+                std::vector<std::string> lines;
+                if (!here.ground->inside(hoveredTile.x, hoveredTile.y) || !here.ground->hasGround(hoveredTile.x, hoveredTile.y))
+                    lines.push_back("no ground here");
+                else if (here.levelling.level(hoveredTile))
+                    lines.push_back("level at deck " + std::to_string(here.ground->corner(hoveredTile.x, hoveredTile.y) / terrainTuning::stepsPerDeck));
+                else
+                {
+                    const levelPlan p = here.levelling.plan(hoveredTile);
+                    if (!p.problem.empty())
+                        lines.push_back("can't level this: " + p.problem);
+                    else
+                    {
+                        lines.push_back("level to deck " + std::to_string(p.height / terrainTuning::stepsPerDeck) + (here.levelling.marked(hoveredTile) ? " (marked)" : ""));
+                        for (const levelPlan::move& m : p.moves)
+                        {
+                            const materialInfo* mat = findMaterial(m.material);
+                            char text[160];
+                            snprintf(text, sizeof(text), "%s %.1f t of %s (%.1f t in store)", m.cut ? "cuts" : "fills with", m.kg / 1000.0,
+                                mat ? mat->name.c_str() : m.material.c_str(), here.levelling.inStore(m.material) / 1000.0);
+                            lines.push_back(text);
+                        }
+                    }
+                }
+                ImGui::PushFont(fonts.panel);
+                ImGui::BeginTooltip();
+                for (const std::string& line : lines)
+                    ImGui::TextUnformatted(line.c_str());
+                ImGui::TextDisabled("click or drag to level; Shift to call it off");
+                ImGui::EndTooltip();
+                ImGui::PopFont();
+            }
+        }
         buildBar.drawWarning(window, HaxelPort.getCurrentIsoLevel());
         // F6: the content files' items, materials and problems; and the notice after an F5 reload
         contentWindow.draw(&textureMaster, panelScale, fonts.panel);
@@ -1255,7 +1396,7 @@ int main()
             HaxelPort.setCurrentLevel(exteriorHover);
             showExterior = false;
         }
-        else if (leftClicked && !guiWantsMouse && !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !blueprintMaker.active() && !deckTools.active() && !showExterior && !showNav)
+        else if (leftClicked && !guiWantsMouse && !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !levelMode && !blueprintMaker.active() && !deckTools.active() && !showExterior && !showNav)
         {
             if (hoveredInLevel)
                 selection.select(HaxelPort.getCurrentLevel(), hoveredTile);
@@ -1288,6 +1429,38 @@ int main()
             if (showTilePositions)
                 HaxelPort.getCurrentIsoLevel()->drawTilePositionDebug(window);
             gui::toggleButton("powerNetDebug", "Power\nNet", ImVec2(184, 230), showPowerNetwork);
+            // straight to a planet: a ship (the player in it) jumped there for free and set down on its flat ground
+            {
+                ImGui::PushFont(fonts.panel);
+                ImGui::SetNextWindowPos(ImVec2(4.f * panelScale, 380.f * panelScale), ImGuiCond_Always);
+                ImGui::Begin("##debugLand", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+                ImGui::TextUnformatted("DEBUG: LAND ON A PLANET");
+                for (const regionKindInfo& kind : regionKindCatalogue())
+                {
+                    if (!kind.hasSurface)
+                        continue;
+                    if (ImGui::Button(("Land on " + kind.name + "##land_" + kind.key).c_str()))
+                    {
+                        std::string why;
+                        const int ship = universe.debugLand(kind, &why);
+                        if (ship < 0)
+                            contentWindow.notice("can't land there: " + why, true);
+                        else
+                        {
+                            setNav(false);
+                            setExterior(false);
+                            you.placeAtStart(ship, 0, *universe.at(ship).layout.getIsoLevel(0.f));
+                            cameraFollows = true;
+                            universe.requestView(ship);
+                            contentWindow.notice(universe.at(ship).name + " landed on " + universe.regionAt(universe.at(ship).region).name +
+                                ": walk out of the ship onto the ground", false);
+                        }
+                    }
+                }
+                ImGui::End();
+                ImGui::PopFont();
+            }
             if (showPowerNetwork)
             {
                 const tileNetwork& wiring = power.network();
@@ -1345,6 +1518,40 @@ int main()
             }
             ImGui::PopFont();
         }
+
+        // the terrain being levelled: a bar on each marked tile for how far it has gone (amber, and what it waits for,
+        // when it is short of something or has no room for what it cuts)
+        if (!showExterior && !showNav && !here.levelling.jobs().empty())
+        {
+            ImDrawList* draw = ImGui::GetBackgroundDrawList();
+            isometricLevel& shown = *HaxelPort.getCurrentIsoLevel();
+            const float zoom = float(window.getSize().x) / window.getView().getSize().x;
+            ImGui::PushFont(fonts.panel);
+            bool first = true;
+            for (const levelJob& job : here.levelling.jobs())
+            {
+                const sf::Vector2i at = window.mapCoordsToPixel(shown.tileCentreWorld(sf::Vector2f(job.tile)), window.getView());
+                const float w = 30.f * zoom, h = std::max(3.f, 4.f * zoom);
+                const ImVec2 lo(float(at.x) - w * 0.5f, float(at.y) - h * 0.5f), hi(float(at.x) + w * 0.5f, float(at.y) + h * 0.5f);
+                const bool waiting = !job.waitingFor.empty();
+                draw->AddRectFilled(lo, hi, IM_COL32(20, 20, 20, first ? 200 : 110));
+                draw->AddRectFilled(lo, ImVec2(lo.x + w * float(job.progress()), hi.y), waiting ? IM_COL32(255, 190, 50, 255) : IM_COL32(110, 235, 130, 255));
+                draw->AddRect(lo, hi, IM_COL32(0, 0, 0, 255));
+                if (waiting && zoom > 0.6f)
+                {
+                    const materialInfo* m = findMaterial(job.waitingFor);
+                    const std::string name = m ? m->name : job.waitingFor;
+                    const std::string text = job.waitingForRoom ? "no room for " + name : "needs " + name;
+                    draw->AddText(ImVec2(lo.x, hi.y + 2.f), IM_COL32(255, 190, 50, 255), text.c_str());
+                }
+                first = false;
+            }
+            ImGui::PopFont();
+        }
+        // a levelling job dropped as it came to start (something built in the way since it was marked)
+        if (!levelDragging)
+            if (const std::string why = here.levelling.takeProblem(); !why.empty())
+                contentWindow.notice("levelling stopped: " + why, true);
 
         // cables and pipes show arms only towards what they link to: redo their art whenever the station changes
         if (HaxelPort.getRevision() != here.lineArtRevision)
@@ -1418,38 +1625,78 @@ int main()
             // tiles over the ground)
             if (here.ground)
             {
-                here.groundMesh.update(*here.ground, *own.level, deck, uncutView);
+                here.groundMesh.update(*here.ground, *own.level, deck, fullView);
                 caveFadeOf(here);
                 own.ground = &here.groundMesh;
                 own.builtOnly = true;
             }
             shown.push_back(own);
             shownBodies.push_back(&here);
-            for (const besideVessel& b : alongside)
-            {
-                const int theirDeck = deck - b.deckOffset;
-                if (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
-                    continue;
-                isometricLevel* theirs = b.other->layout.getIsoLevel(float(theirDeck));
+            // a deck of a body, _decksDown decks below the one shown (negative: above), at _offset on the grid: drawn
+            // a deck's height (40 px) down the screen for each deck it is below
+            auto addDeck = [&](vessel& _body, int _deck, sf::Vector2i _offset, int _decksDown, bool _withGround) {
+                isometricLevel* theirs = _body.layout.getIsoLevel(float(_deck));
                 lighting::deck d;
                 d.level = theirs;
-                d.levelIndex = theirDeck;
-                d.offset = b.offset;
-                d.moved.translate(HaxelPort.getCurrentIsoLevel()->tileCentreWorld(sf::Vector2f(float(1 + b.offset.x), float(1 + b.offset.y))) -
-                    theirs->tileCentreWorld(sf::Vector2f(1.f, 1.f)));
+                d.levelIndex = _deck;
+                d.offset = _offset;
+                d.moved.translate(HaxelPort.getCurrentIsoLevel()->tileCentreWorld(sf::Vector2f(float(1 + _offset.x), float(1 + _offset.y))) -
+                    theirs->tileCentreWorld(sf::Vector2f(1.f, 1.f)) + sf::Vector2f(0.f, float(_decksDown * terrainTuning::stepsPerDeck) * terrainTuning::stepPx));
                 d.builtOnly = true;
-                d.power = &b.other->power;
-                d.machines = &b.other->machines;
-                if (b.other->ground)
+                d.power = &_body.power;
+                d.machines = &_body.machines;
+                if (_withGround && _body.ground)
                 {
-                    b.other->groundMesh.update(*b.other->ground, *theirs, theirDeck, uncutView);
-                    caveFadeOf(*b.other);
-                    d.ground = &b.other->groundMesh;
+                    _body.groundMesh.update(*_body.ground, *theirs, _deck, fullView);
+                    caveFadeOf(_body);
+                    d.ground = &_body.groundMesh;
                 }
-                b.other->layout.highlightAllTiles(sf::Color::White);
+                _body.layout.highlightAllTiles(sf::Color::White);
                 shown.push_back(d);
-                shownBodies.push_back(b.other);
+                shownBodies.push_back(&_body);
+            };
+            std::vector<int> heightOf = { deck };   // (each shown deck's height on the grid, in decks above the shown one's)
+            if (outdoors)
+            {
+                // the whole stack: every other deck built on, of this body and of each beside it, lowest first (so on a
+                // tile a deck is drawn before the one over it)
+                for (int k = 0; k < here.layout.getLayerListSize(); k++)
+                    if (k != deck && !here.layout.getIsoLevel(float(k))->builtTiles().empty())
+                    {
+                        addDeck(here, k, sf::Vector2i(), deck - k, false);
+                        heightOf.push_back(k);
+                    }
+                for (const besideVessel& b : alongside)
+                    for (int k = 0; k < b.other->layout.getLayerListSize(); k++)
+                    {
+                        const bool level = k == deck - b.deckOffset;
+                        if (!level && b.other->layout.getIsoLevel(float(k))->builtTiles().empty())
+                            continue;
+                        addDeck(*b.other, k, b.offset, deck - b.deckOffset - k, level);
+                        heightOf.push_back(k + b.deckOffset);
+                    }
+                // lowest first (the shown deck before the ones level with it: its ground)
+                std::vector<size_t> order(shown.size());
+                for (size_t k = 0; k < order.size(); k++)
+                    order[k] = k;
+                std::stable_sort(order.begin(), order.end(), [&](size_t _a, size_t _b) { return heightOf[_a] < heightOf[_b]; });
+                std::vector<lighting::deck> sortedDecks;
+                std::vector<vessel*> sortedBodies;
+                for (size_t k : order)
+                {
+                    sortedDecks.push_back(shown[k]);
+                    sortedBodies.push_back(shownBodies[k]);
+                }
+                shown.swap(sortedDecks);
+                shownBodies.swap(sortedBodies);
             }
+            else
+                for (const besideVessel& b : alongside)
+                {
+                    const int theirDeck = deck - b.deckOffset;
+                    if (theirDeck >= 0 && theirDeck < b.other->layout.getLayerListSize())
+                        addDeck(*b.other, theirDeck, b.offset, 0, true);
+                }
             // the player, on whichever of them it stands on: drawn among its tiles (after the last tile it is over, the
             // front walls of those tiles over it), its lens on the side it faces; lit by its own maps, its torch shining ahead
             int yourShown = -1;

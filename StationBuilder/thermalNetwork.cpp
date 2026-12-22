@@ -93,12 +93,16 @@ void thermalNetwork::refresh()
 	std::vector<std::vector<double>> tileCracks(levels);                 //its floor's damage, 0..1
 	for (int lv = 0; lv < levels; lv++)
 	{
-		const std::vector<tile>& tiles = stationRef->getIsoLevel(float(lv))->levelTiles;
+		//(a deck with nothing built has no nodes, and nothing here is read for it: a big site's decks over the ground)
+		const isometricLevel& level = *stationRef->getIsoLevel(float(lv));
+		const std::vector<tile>& tiles = level.levelTiles;
+		if (level.builtTiles().empty())
+			continue;
 		tileCapacity[lv].assign(tiles.size(), 0.0);
 		tileWalls[lv].assign(tiles.size(), { 0.0, 0.0, 0.0, 0.0 });
 		tileDuct[lv].assign(tiles.size(), 0.0);
 		tileCracks[lv].assign(tiles.size(), 0.0);
-		for (int i = 0; i < int(tiles.size()); i++)
+		for (int i : level.builtTiles())
 		{
 			tiles[i].forEachObject([&](tileObject* _object) {
 				if (!_object->type)

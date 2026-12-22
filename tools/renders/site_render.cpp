@@ -212,6 +212,27 @@ int main(int argc, char** argv)
         const auto t = std::chrono::steady_clock::now();
         for (int i = 0; i < 30; i++) drawDeckView(site, flatDeck, at + sf::Vector2f(i * 6.f, i * 3.f), 1.0f, true, false);
         std::cout << "  frames while the view moves, lit: " << msSince(t) / 30 << " ms" << std::endl;
+        // building on the site: a floor placed, then the tick that takes it in (the networks and the rest), the line
+        // art, and the next frame
+        {
+            frames(flatDeck, true, false, 2);
+            isometricLevel& placeOn = *site.layout.getIsoLevel(float(flatDeck));
+            auto t1 = std::chrono::steady_clock::now();
+            const bool placed = placeOn.addObjectToTile(sf::Vector2f(120.f, 121.f), "floor", "");
+            const double placeMs = msSince(t1);
+            t1 = std::chrono::steady_clock::now();
+            sim.step();
+            const double tickMs = msSince(t1);
+            t1 = std::chrono::steady_clock::now();
+            lineArt::update(site.layout, tm);
+            const double artMs = msSince(t1);
+            const double frameMs = frames(flatDeck, true, false, 1);
+            t1 = std::chrono::steady_clock::now();
+            sim.step();
+            const double nextTickMs = msSince(t1);
+            std::cout << "  a floor placed on the site" << (placed ? "" : " (refused)") << ": " << placeMs << " ms; the tick after it " << tickMs
+                << " ms; line art " << artMs << " ms; the frame after " << frameMs << " ms; a tick with nothing changed " << nextTickMs << " ms" << std::endl;
+        }
     }
     // its day: dawn, noon, dusk and night from the ship
     {

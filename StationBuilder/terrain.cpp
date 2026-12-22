@@ -622,14 +622,51 @@ namespace terrainMaker
 				const double t = k / 30.0, bend = 1.2 * std::sin(t * pi * (1.0 + unit(_seed, 53, 1)));
 				path.push_back({ sx + (ex - sx) * t - std::sin(angle) * bend, sy + (ey - sy) * t + std::cos(angle) * bend });
 			}
+			auto onPath = [&](int _x, int _y) {
+				double nearest = 1e9;
+				for (const auto& [px, py] : path)
+					nearest = std::min(nearest, std::hypot(_x - px, _y - py));
+				return nearest < 1.0;
+			};
+			//where it runs in at the edge the rock is thin (its top at the rim, its underside just under it), and would seal
+			//its mouth: there it is made thick enough, rock under its floor and a lip over its roof (the corners raised, and
+			//the columns round them filled up to their new tops)
+			std::vector<std::pair<int, int>> thickened;
+			for (int y = 1; y <= n; y++)
+				for (int x = 1; x <= n; x++)
+				{
+					if (!_ground.hasGround(x, y) || !onPath(x, y))
+						continue;
+					if (_ground.bottomOf(x, y) >= floor)
+					{
+						for (int z = floor - 1; z < _ground.bottomOf(x, y); z++)
+							_ground.setCell(x, y, z, body);
+						_ground.setBottom(x, y, floor - 1);
+					}
+					if (_ground.columnTop(x, y) <= roof)
+					{
+						for (int j = y - 1; j <= y; j++)
+							for (int i = x - 1; i <= x; i++)
+								_ground.setCorner(i, j, std::max(_ground.corner(i, j), roof + 1));
+						thickened.push_back({ x, y });
+					}
+				}
+			for (const auto& [tx, ty] : thickened)
+				for (int y = ty - 1; y <= ty + 1; y++)
+					for (int x = tx - 1; x <= tx + 1; x++)
+					{
+						if (!_ground.hasGround(x, y))
+							continue;
+						const std::array<int, 4> top = _ground.topOf(x, y);
+						const int newTop = std::min(*std::max_element(top.begin(), top.end()), _ground.height());
+						for (int z = _ground.columnTop(x, y); z < newTop; z++)
+							_ground.setCell(x, y, z, body);
+					}
 			int carved = 0;
 			for (int y = 1; y <= n; y++)
 				for (int x = 1; x <= n; x++)
 				{
-					double nearest = 1e9;
-					for (const auto& [px, py] : path)
-						nearest = std::min(nearest, std::hypot(x - px, y - py));
-					if (nearest >= 1.0 || _ground.bottomOf(x, y) >= floor || _ground.columnTop(x, y) <= roof)
+					if (!onPath(x, y) || _ground.bottomOf(x, y) >= floor || _ground.columnTop(x, y) <= roof)
 						continue;
 					for (int z = floor; z < roof; z++)
 					{
