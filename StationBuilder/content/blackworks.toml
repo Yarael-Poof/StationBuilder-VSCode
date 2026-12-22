@@ -1,0 +1,182 @@
+# The Black Works look for floors, walls and doors. These sit beside the first ones: same numbers, new art.
+# Field reference: README.md in this folder.
+
+[item.bwFloor]
+name = "Black Works floor"
+tab = "Floors"
+layer = "floor"
+art = "tiles/blackworks/bwFloor.png"
+blocked = "cannot place another floor"
+thermal = { mass = 5000 }
+repair = { iron = 4 }
+
+[item.bwGrate]
+name = "Black Works grating"
+tab = "Floors"
+layer = "floor"
+art = "tiles/blackworks/bwGrate.png"
+blocked = "cannot place another floor"
+thermal = { mass = 5000 }
+repair = { iron = 4 }
+
+# A painted stripe along one edge of the tile. R turns it, as with the walls.
+[item.bwHazardUL]
+name = "Black Works hazard edge UL"
+tab = "Floors"
+layer = "floor"
+art = "tiles/blackworks/bwHazardUL.png"
+blocked = "cannot place another floor"
+thermal = { mass = 5000 }
+repair = { iron = 4 }
+
+[item.bwHazardUR]
+name = "Black Works hazard edge UR"
+layer = "floor"
+art = "tiles/blackworks/bwHazardUR.png"
+blocked = "cannot place another floor"
+thermal = { mass = 5000 }
+repair = { iron = 4 }
+
+[item.bwHazardLL]
+name = "Black Works hazard edge LL"
+layer = "floor"
+art = "tiles/blackworks/bwHazardLL.png"
+blocked = "cannot place another floor"
+thermal = { mass = 5000 }
+repair = { iron = 4 }
+
+[item.bwHazardLR]
+name = "Black Works hazard edge LR"
+layer = "floor"
+art = "tiles/blackworks/bwHazardLR.png"
+blocked = "cannot place another floor"
+thermal = { mass = 5000 }
+repair = { iron = 4 }
+
+[turns.BlackWorksHazard]
+items = ["bwHazardUL", "bwHazardUR", "bwHazardLR", "bwHazardLL"]
+
+# Walls and doors: one item per edge. R turns the one in the menu through the others.
+[item.bwWallUL]
+name = "Black Works wall UL"
+tab = "Walls"
+layer = "wall"
+edge = "UL"
+art = "tiles/blackworks/bwWallUL.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[item.bwWallUR]
+name = "Black Works wall UR"
+layer = "wall"
+edge = "UR"
+art = "tiles/blackworks/bwWallUR.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[item.bwWallLL]
+name = "Black Works wall LL"
+layer = "wall"
+edge = "LL"
+art = "tiles/blackworks/bwWallLL.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[item.bwWallLR]
+name = "Black Works wall LR"
+layer = "wall"
+edge = "LR"
+art = "tiles/blackworks/bwWallLR.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[turns.BlackWorksWall]
+items = ["bwWallUL", "bwWallUR", "bwWallLR", "bwWallLL"]
+
+[item.bwPipesUL]
+name = "Black Works pipe wall UL"
+tab = "Walls"
+layer = "wall"
+edge = "UL"
+art = "tiles/blackworks/bwPipesUL.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[item.bwPipesUR]
+name = "Black Works pipe wall UR"
+layer = "wall"
+edge = "UR"
+art = "tiles/blackworks/bwPipesUR.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[item.bwPipesLL]
+name = "Black Works pipe wall LL"
+layer = "wall"
+edge = "LL"
+art = "tiles/blackworks/bwPipesLL.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[item.bwPipesLR]
+name = "Black Works pipe wall LR"
+layer = "wall"
+edge = "LR"
+art = "tiles/blackworks/bwPipesLR.png"
+blocked = "cannot place another wall"
+thermal = { wall = 0.5 }
+repair = { iron = 6 }
+
+[turns.BlackWorksPipes]
+items = ["bwPipesUL", "bwPipesUR", "bwPipesLR", "bwPipesLL"]
+
+[item.bwDoorUL]
+name = "Black Works door UL"
+tab = "Walls"
+layer = "wall"
+edge = "UL"
+art = "tiles/blackworks/bwDoorUL.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true
+thermal = { wall = 0.8 }
+repair = { iron = 8 }
+
+[item.bwDoorUR]
+name = "Black Works door UR"
+layer = "wall"
+edge = "UR"
+art = "tiles/blackworks/bwDoorUR.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true
+thermal = { wall = 0.8 }
+repair = { iron = 8 }
+
+[item.bwDoorLL]
+name = "Black Works door LL"
+layer = "wall"
+edge = "LL"
+art = "tiles/blackworks/bwDoorLL.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true
+thermal = { wall = 0.8 }
+repair = { iron = 8 }
+
+[item.bwDoorLR]
+name = "Black Works door LR"
+layer = "wall"
+edge = "LR"
+art = "tiles/blackworks/bwDoorLR.png"
+blocked = "cannot place a door: there is a wall or door on that side already"
+passable = true
+thermal = { wall = 0.8 }
+repair = { iron = 8 }
+
+[turns.BlackWorksDoor]
+items = ["bwDoorUL", "bwDoorUR", "bwDoorLR", "bwDoorLL"]
