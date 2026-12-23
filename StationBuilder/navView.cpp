@@ -303,10 +303,9 @@ void navMap::drawSector(world& _world, float _scale, ImFont* _font)
 		dl->PopTextureID();
 }
 
-float navMap::drawSectorPanel(world& _world, float _top, float _scale, ImFont* _font)
+float navMap::drawSectorPanel(world& _world, const uiTheme::pin& _at, float _scale, ImFont* _font)
 {
 	const float s = _scale;
-	const ImVec2 display = ImGui::GetIO().DisplaySize;
 	regionPick = std::clamp(regionPick, 0, _world.regionCount() - 1);
 	//the ship it sends: one of the player's (the one picked on the nav map, if it is one)
 	std::vector<int> ships;
@@ -320,24 +319,23 @@ float navMap::drawSectorPanel(world& _world, float _top, float _scale, ImFont* _
 	}
 	if (_font)
 		ImGui::PushFont(_font);
-	ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
-	ImGui::SetNextWindowSizeConstraints(ImVec2(360.f * s, 0.f), ImVec2(FLT_MAX, FLT_MAX));
+	uiTheme::pinRight(_at, s, 346.f * s);
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f * s, 4.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 2.f * s));
 	ImGui::Begin("sectorPanel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
-	ImGui::TextColored(uiTheme::bright(), "SECTOR MAP");
-	ImGui::SameLine();
-	if (_world.viewed().region >= 0 && ImGui::SmallButton("the region (M)"))
-		sector = false;
-	ImGui::TextDisabled("wheel zooms, right drag moves; click a region");
+	//the picked region
+	const region& to = _world.regionAt(regionPick);
+	ImGui::TextColored(uiTheme::bright(), "%s", to.name.c_str());
+	closeButton();
+	ImGui::TextDisabled("%s", regionText(_world, regionPick).c_str());
 	ImGui::Separator();
 
-	//the ship
+	//the ship to send there
 	if (ships.empty())
-		ImGui::TextDisabled("no ships: make one on the nav map");
+		ImGui::TextDisabled("no ships");
 	else
 	{
 		ImGui::SetNextItemWidth(220.f * s);
@@ -367,27 +365,7 @@ float navMap::drawSectorPanel(world& _world, float _top, float _scale, ImFont* _
 	}
 	ImGui::Separator();
 
-	//the regions, and how far each is from the ship's
-	const int from = travelShip >= 0 ? regionOfShip(_world, travelShip) : 0;
-	for (int r = 0; r < _world.regionCount(); r++)
-	{
-		ImGui::PushID(r);
-		char row[128];
-		std::snprintf(row, sizeof(row), "%s %s  %.0f Mm%s", _world.regionAt(r).active ? "*" : " ", _world.regionAt(r).name.c_str(), _world.distanceBetween(from, r),
-			_world.regionAt(r).generated ? "" : "  (unexplored)");
-		if (ImGui::Selectable(row, r == regionPick))
-			regionPick = r;
-		ImGui::PopID();
-	}
-	if (ImGui::Button("New region (test)"))
-		regionPick = _world.addTestRegion(std::uint32_t(_world.regionCount() * 7907 + 31));
-	ImGui::TextDisabled("* something of yours is there: it ticks");
-	ImGui::Separator();
-
-	//the picked region, and going there
-	const region& to = _world.regionAt(regionPick);
-	ImGui::TextColored(uiTheme::bright(), "%s", to.name.c_str());
-	ImGui::TextDisabled("%s", regionText(_world, regionPick).c_str());
+	//going there
 	if (travelShip >= 0)
 	{
 		vessel& ship = _world.at(travelShip);
@@ -422,7 +400,6 @@ float navMap::drawSectorPanel(world& _world, float _top, float _scale, ImFont* _
 			ImGui::TextColored(uiTheme::warning, "%s", q.whyNot.c_str());
 		if (!travelMessage.empty())
 			ImGui::TextColored(uiTheme::warning, "%s", travelMessage.c_str());
-		ImGui::TextDisabled("it flies to the edge, pays its fuel, then goes");
 		ImGui::Separator();
 		if (ImGui::Button("Go inside the ship"))
 		{
@@ -440,16 +417,19 @@ float navMap::drawSectorPanel(world& _world, float _top, float _scale, ImFont* _
 		picked = there.front();
 		sector = false;
 		fitted = false;
+		detail = shows::byMap;
+		if (!mapOpen)
+			wantMap = true;
 	}
 	ImGui::EndDisabled();
 
-	const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+	const float edge = uiTheme::freeEdge(_at);
 	ImGui::End();
 	ImGui::PopStyleVar(3);
 	ImGui::PopStyleColor();
 	if (_font)
 		ImGui::PopFont();
-	return bottom;
+	return edge;
 }
 
 bool navMap::handleSectorEvent(const sf::Event& _event, world& _world, bool _guiWantsMouse)
@@ -490,6 +470,7 @@ bool navMap::handleSectorEvent(const sf::Event& _event, world& _world, bool _gui
 				{
 					best = d;
 					regionPick = r;
+					detail = shows::byMap;
 				}
 			}
 			return true;
@@ -767,17 +748,138 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 		dl->PopTextureID();
 }
 
-float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
+void navMap::pick(world& _world, int _body)
 {
+	if (_body < 0 || _body >= _world.count())
+		return;
+	const int region = _world.at(_body).region;
+	elsewhere = region >= 0 && region == _world.viewed().region ? -1 : _body;
+	if (elsewhere < 0)
+		picked = _body;
+	detail = shows::body;
+}
+
+void navMap::pickRegion(world& _world, int _region)
+{
+	regionPick = std::clamp(_region, 0, _world.regionCount() - 1);
+	detail = shows::region;
+}
+
+void navMap::showBody(world& _world, int _body)
+{
+	if (_body < 0 || _body >= _world.count())
+		return;
+	const vessel& v = _world.at(_body);
+	if (v.region >= 0 && v.region == _world.viewed().region)
+	{
+		sector = false;
+		if (!fitted)
+			fitTo(_world);
+		centre = v.flight.position;
+	}
+	else
+		showRegion(_world, v.region >= 0 ? v.region : v.travel.to);
+	pick(_world, _body);
+	wantMap = !mapOpen;
+}
+
+void navMap::showRegion(world& _world, int _region)
+{
+	if (!sectorFitted)
+		fitSector(_world);
+	pickRegion(_world, _region);
+	sectorCentre = _world.regionAt(regionPick).sector;
+	sector = true;
+	wantMap = !mapOpen;
+}
+
+void navMap::opened(world& _world, bool _keepPick)
+{
+	mapOpen = true;
+	wantMap = false;
+	if (!_keepPick)
+	{
+		elsewhere = -1;
+		picked = _world.viewedNumber();
+		detail = shows::byMap;
+	}
+}
+
+void navMap::toggleSector()
+{
+	sector = !sector;
+	elsewhere = -1;
+	detail = shows::byMap;
+}
+
+int navMap::pickedBody(world& _world)
+{
+	return detail == shows::region || (detail == shows::byMap && showingSector(_world)) ? -1 : detailBody();
+}
+
+int navMap::pickedRegion(world& _world)
+{
+	return detail == shows::region || (detail == shows::byMap && showingSector(_world)) ? regionPick : -1;
+}
+
+void navMap::closeButton()
+{
+	if (mapOpen)
+		return;
+	const float wide = ImGui::CalcTextSize("x").x + 2.f * ImGui::GetStyle().FramePadding.x;
+	ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - wide));
+	if (ImGui::SmallButton("x"))
+		closed = true;
+}
+
+void navMap::drawButtons(world& _world)
+{
+	ImGui::Separator();
 	if (showingSector(_world))
-		return drawSectorPanel(_world, _top, _scale, _font);
-	const float s = _scale;
-	const ImVec2 display = ImGui::GetIO().DisplaySize;
+	{
+		ImGui::BeginDisabled(_world.viewed().region < 0);
+		if (ImGui::Button("Nav map"))
+			toggleSector();
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		if (ImGui::Button("New region (test)"))
+			pickRegion(_world, _world.addTestRegion(std::uint32_t(_world.regionCount() * 7907 + 31)));
+		return;
+	}
 	const int region = shownRegion(_world);
+	if (ImGui::Button("Sector map"))
+		toggleSector();
+	ImGui::SameLine();
+	if (ImGui::Button("New ship"))
+	{
+		vessel& made = _world.newShip();
+		made.region = region;
+		_world.updateActive();
+		pick(_world, _world.count() - 1);
+	}
+	if (ImGui::Button("Add asteroid (test)"))
+	{
+		_world.addAsteroid(region, std::uint32_t(_world.count() * 7919 + 13));
+		pick(_world, _world.count() - 1);
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Add terrain (test)"))
+	{
+		_world.addTerrainPatch(region, std::uint32_t(_world.count() * 7919 + 29));
+		pick(_world, _world.count() - 1);
+	}
+}
+
+float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, ImFont* _font)
+{
+	if (detail == shows::region || (detail == shows::byMap && showingSector(_world)))
+		return drawSectorPanel(_world, _at, _scale, _font);
+	const float s = _scale;
+	const int body = std::clamp(detailBody(), 0, _world.count() - 1);
+	const int region = _world.at(body).region;
 	if (_font)
 		ImGui::PushFont(_font);
-	ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
-	ImGui::SetNextWindowSizeConstraints(ImVec2(340.f * s, 0.f), ImVec2(FLT_MAX, FLT_MAX));
+	uiTheme::pinRight(_at, s, 346.f * s);
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f * s, 4.f * s));
@@ -785,69 +887,35 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 	ImGui::Begin("navPanel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 
-	ImGui::TextColored(uiTheme::bright(), "NAV MAP: %s", _world.regionAt(region).name.c_str());
-	ImGui::SameLine();
-	ImGui::TextDisabled("(N to close)");
-	ImGui::SameLine();
-	if (ImGui::SmallButton("Sector map (M)"))
-		sector = true;
-	ImGui::TextDisabled("wheel zooms, right drag moves the map");
-	ImGui::Separator();
-
-	//the region's bodies: # the station, > ships, * asteroids, x derelicts
-	for (int i : _world.bodiesIn(region))
-	{
-		vessel& v = _world.at(i);
-		ImGui::PushID(i);
-		const char* mark = v.kind == bodyKind::ship ? ">" : v.kind == bodyKind::asteroid ? "*" : v.kind == bodyKind::derelict ? "x" :
-			v.kind == bodyKind::surface ? "^" : "#";
-		char row[96];
-		std::snprintf(row, sizeof(row), "%s %s%s", mark, v.name.c_str(), v.onGrid && v.ship ? "  (parked)" : "");
-		if (ImGui::Selectable(row, i == picked))
-			picked = i;
-		ImGui::PopID();
-	}
-	if (ImGui::Button("New ship"))
-	{
-		vessel& made = _world.newShip();
-		made.region = region;
-		_world.updateActive();
-		picked = _world.count() - 1;
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("Add asteroid (test)"))
-	{
-		_world.addAsteroid(region, std::uint32_t(_world.count() * 7919 + 13));
-		picked = _world.count() - 1;
-	}
-	ImGui::SameLine();
-	if (ImGui::Button("Add terrain (test)"))
-	{
-		_world.addTerrainPatch(region, std::uint32_t(_world.count() * 7919 + 29));
-		picked = _world.count() - 1;
-	}
-	ImGui::Separator();
-
-	vessel& v = _world.at(picked);
+	vessel& v = _world.at(body);
 	flightSystem& f = v.flight;
 	const flightStatus& st = f.status();
 	ImGui::TextColored(uiTheme::bright(), "%s", v.name.c_str());
-	if (!v.ship)
+	closeButton();
+	if (region >= 0 && region != _world.viewed().region)
+		ImGui::TextDisabled("in %s", _world.regionAt(region).name.c_str());
+	if (region < 0)
+	{
+		//in transit: nothing to order until it is there
+		ImGui::TextColored(uiTheme::info, "in transit to %s: %s left", _world.regionAt(std::max(v.travel.to, 0)).name.c_str(), clockText(v.travel.secondsLeft).c_str());
+		ImGui::Text("mass %s   fuel %.0f kg", tonnes(st.mass).c_str(), st.fuelKg);
+	}
+	else if (!v.ship)
 	{
 		if (v.kind == bodyKind::asteroid)
-			ImGui::TextDisabled("an asteroid: a lump of rock");
+			ImGui::TextDisabled("an asteroid");
 		else if (v.kind == bodyKind::derelict)
 			ImGui::TextDisabled("a derelict");
 		else if (v.kind == bodyKind::surface)
-			ImGui::TextDisabled(&v == _world.surfaceOf(v.region) && v.ground && v.ground->width() > 64 ? "a planet's surface: land on its flat ground" :
-				"terrain: hills, a cliff, a cave");
+			ImGui::TextDisabled(&v == _world.surfaceOf(v.region) && v.ground && v.ground->width() > 64 ? "a planet's surface" :
+				"terrain");
 		else
-			ImGui::TextDisabled("the station: it keeps still");
+			ImGui::TextDisabled("your station");
 		ImGui::Text("mass %s", tonnes(st.mass).c_str());
 		sf::Vector2i place;
 		int decks = 0;
 		if (_world.gridPlace(v, place, decks))
-			ImGui::TextDisabled("on the region grid at %d,%d", place.x, place.y);
+			ImGui::TextDisabled("at %d,%d", place.x, place.y);
 	}
 	else
 	{
@@ -903,7 +971,7 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		//parked on the region grid: held there, square, beside what else is on it (drawn with it inside)
 		if (v.onGrid)
 		{
-			ImGui::TextColored(uiTheme::good, "parked on the region grid at %d,%d", v.gridOffset.x, v.gridOffset.y);
+			ImGui::TextColored(uiTheme::good, "parked at %d,%d", v.gridOffset.x, v.gridOffset.y);
 			if (ImGui::Button("Leave the grid"))
 				_world.leaveGrid(v);
 		}
@@ -921,10 +989,8 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 				const bool going = _world.parkHere(v, &why);
 				parkMessage = going ? "" : why;
 				if (going)
-					sent = picked;
+					sent = body;
 			}
-			ImGui::SameLine();
-			ImGui::TextDisabled("on the region grid, beside what is there");
 			if (!parkMessage.empty())
 				ImGui::TextColored(uiTheme::warning, "%s", parkMessage.c_str());
 		}
@@ -938,7 +1004,6 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 			f.setManual(true);
 		if (!f.manual)
 		{
-			ImGui::TextDisabled("right click the map to send it there");
 			if (ImGui::Button("Stop"))
 				f.stopHere();
 			ImGui::SameLine();
@@ -951,11 +1016,6 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 			ImGui::SetNextItemWidth(160.f * s);
 			if (ImGui::SliderFloat("max speed", &limit, 2.f, 200.f, "%.0f m/s"))
 				f.maxSpeed = limit;
-		}
-		else
-		{
-			ImGui::TextDisabled("W thrust, S back, A and D turn, Q and E slide");
-			ImGui::TextDisabled("(no turn key: the gyroscopes stop the spin)");
 		}
 		ImGui::EndDisabled();
 
@@ -999,7 +1059,7 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		{
 			const std::vector<world::dockChoice> choices = _world.dockChoices(v);
 			if (choices.empty())
-				ImGui::TextDisabled("no docks to go to: build a docking jetty on the station");
+				ImGui::TextDisabled("no docks to go to");
 			else
 			{
 				dockPick = std::clamp(dockPick, 0, int(choices.size()) - 1);
@@ -1024,7 +1084,7 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 					const bool going = _world.startDocking(v, choice.dock, &why);
 					dockMessage = going ? "" : why;
 					if (going)
-						sent = picked;
+						sent = body;
 				}
 				ImGui::SameLine();
 				if (ImGui::Button("Dock now"))
@@ -1039,7 +1099,6 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 					if (ImGui::Button("Cancel"))
 						_world.undock(v);
 				}
-				ImGui::TextDisabled("Dock: the autopilot flies it in (it needs thrusters)");
 				if (!dockMessage.empty())
 					ImGui::TextColored(uiTheme::warning, "%s", dockMessage.c_str());
 			}
@@ -1048,7 +1107,7 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 	ImGui::Separator();
 	if (ImGui::Button(v.ship ? "Go inside the ship" : v.kind == bodyKind::asteroid ? "Go to the asteroid" : v.kind == bodyKind::derelict ? "Go to the derelict" : v.kind == bodyKind::surface ? "Go to the terrain" : "Go inside the station"))
 	{
-		_world.requestView(picked);
+		_world.requestView(body);
 		goInside = true;
 	}
 	//terrain: walk on it (the player is put on its surface, its deck follows the height)
@@ -1057,24 +1116,22 @@ float navMap::drawPanel(world& _world, float _top, float _scale, ImFont* _font)
 		ImGui::SameLine();
 		if (ImGui::Button("Walk on it"))
 		{
-			_world.requestView(picked);
-			walkOn = picked;
+			_world.requestView(body);
+			walkOn = body;
 			goInside = true;
 		}
 	}
 	ImGui::SameLine();
-	if (ImGui::Button("Centre"))
-	{
-		centre = f.position;
-	}
+	if (ImGui::Button(mapOpen && !showingSector(_world) && region == _world.viewed().region ? "Centre" : "Show on the map"))
+		showBody(_world, body);
 
-	const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+	const float edge = uiTheme::freeEdge(_at);
 	ImGui::End();
 	ImGui::PopStyleVar(3);
 	ImGui::PopStyleColor();
 	if (_font)
 		ImGui::PopFont();
-	return bottom;
+	return edge;
 }
 
 bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsMouse)
@@ -1124,7 +1181,11 @@ bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsM
 				}
 			}
 			if (best >= 0)
+			{
 				picked = best;
+				elsewhere = -1;
+				detail = shows::byMap;
+			}
 			return true;
 		}
 		return false;
@@ -1144,7 +1205,7 @@ bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsM
 		if (_event.mouseButton.button != sf::Mouse::Right || !dragging)
 			return false;
 		dragging = false;
-		if (!dragMoved && !_guiWantsMouse && picked >= 0 && picked < _world.count() && _world.at(picked).ship && !_world.at(picked).flight.docked)
+		if (!dragMoved && !_guiWantsMouse && elsewhere < 0 && picked >= 0 && picked < _world.count() && _world.at(picked).ship && !_world.at(picked).flight.docked)
 		{
 			//a right click: the picked ship goes there
 			flightSystem& f = _world.at(picked).flight;
@@ -1165,6 +1226,8 @@ bool navMap::isFlyingKey(sf::Keyboard::Key _key) const
 
 void navMap::readControls(world& _world, bool _keysFree)
 {
+	if (elsewhere >= 0)
+		return;
 	if (picked < 0 || picked >= _world.count())
 		return;
 	flightSystem& f = _world.at(picked).flight;

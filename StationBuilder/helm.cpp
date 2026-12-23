@@ -257,8 +257,7 @@ bool helmControl::drawPanel(world& _world, const player& _player, bool _free, fl
 				parkHere(_world);
 		}
 		ImGui::SameLine();
-		const bool go = ImGui::Button("Let go (Esc)");
-		ImGui::TextDisabled("W thrust, S back, A and D turn (a tap: an eighth of the way round), Q and E slide");
+		const bool go = ImGui::Button("Let go");
 		if (!st.helmPowered)
 			ImGui::TextColored(uiTheme::warning, "the flight console has no power");
 		else if (!note.empty() || (v.flight.manual && !trouble.empty()))

@@ -48,7 +48,7 @@ sources go in `CMakeLists.txt` (`stationCode`). New dependencies go in through C
   (`shipTuning::tileMetres`, `deckMetres`). Containers and tanks hold about what their art shows at that scale.
 - The game stays 2D and isometric (SFML), with no move to 3D. The lighting is in `lighting.h/.cpp` (F9 to toggle,
   Shift+F9 for settings).
-- The GUI is an amber terminal look (`uiTheme`, `screenEffects`, `textDecode`, the VT323 font). The effects apply to
+- The GUI is a terminal look, Elite Dangerous orange by default with amber as the other choice (`uiTheme`, `screenEffects`, `textDecode`, the VT323 font). The effects apply to
   the GUI only, never the world.
 - Pipes, pumps and tanks are perfectly insulated.
 - The ships' collector for mining is not to be called or themed as a "tractor beam". The travel between regions is a

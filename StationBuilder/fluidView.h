@@ -1,4 +1,5 @@
 #pragma once
+#include "uiTheme.h"
 #include <SFML/Graphics/RenderWindow.hpp>
 
 class fluidNetwork;
@@ -16,7 +17,7 @@ namespace fluidView
 	void drawOverlay(const fluidNetwork& _fluid, int _level, isometricLevel* _isoLevel, const sf::RenderWindow& _window,
 		double _animationSeconds, ImFont* _font);
 	//the colour key and the station's liquid totals, pinned to the right edge with its top at _top. returns its bottom
-	float drawLegend(const fluidNetwork& _fluid, float _top, float _scale, ImFont* _font);
+	float drawLegend(const fluidNetwork& _fluid, const uiTheme::pin& _at, float _scale, ImFont* _font);
 	//a tile's liquid: its network, temperature, pressure, the flow on each side, its tanks, pumps and exchangers
 	void drawInspector(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, ImFont* _font, int _heading = 0);
 }

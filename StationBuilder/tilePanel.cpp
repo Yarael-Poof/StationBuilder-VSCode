@@ -308,31 +308,29 @@ void tilePanel::clear()
 	selected = false;
 }
 
-void tilePanel::draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, float _top,
+float tilePanel::draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, const uiTheme::pin& _at,
 	float _scale, ImFont* _font, const logisticsNetwork* _items, const processingSystem* _machines, repairSystem* _repairs,
 	player* _player, int _vessel, const miningSystem* _mining, const limpetSystem* _limpets)
 {
 	if (!selected)
-		return;
+		return -1.f;
 	if (selectedLevel < 0 || selectedLevel >= _station.getLayerListSize() || !_station.getIsoLevel(float(selectedLevel))->isInLevel(selectedTile))
 	{
 		clear();   //its level or tile is gone
-		return;
+		return -1.f;
 	}
 	isometricLevel* level = _station.getIsoLevel(float(selectedLevel));
 	const std::vector<tileObject*> objects = level->levelTiles[level->coords2TileIndex(selectedTile.x, selectedTile.y)].allObjects();
 	_power.update();   //readings for the station as it is now
 
 	const float s = _scale;
-	const ImVec2 display = ImGui::GetIO().DisplaySize;
 	if (_font)
 		ImGui::PushFont(_font);
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.f * s, 8.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f * s, 5.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 3.f * s));
-	ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
-	ImGui::SetNextWindowSizeConstraints(ImVec2(330.f * s, 0.f), ImVec2(FLT_MAX, FLT_MAX));
+	uiTheme::pinRight(_at, s, 346.f * s);
 	ImGui::Begin("tilePanel", nullptr,
 		ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
@@ -340,7 +338,7 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 	//header: which tile, and a close button at the right
 	ImGui::Text("Tile %d,%d", selectedTile.x, selectedTile.y);
 	ImGui::SameLine();
-	ImGui::TextDisabled("level %d   (Esc to close)", selectedLevel);
+	ImGui::TextDisabled("level %d", selectedLevel);
 	const float closeWidth = ImGui::CalcTextSize("x").x + 2.f * ImGui::GetStyle().FramePadding.x;
 	ImGui::SameLine(std::max(ImGui::GetCursorPosX(), ImGui::GetWindowContentRegionMax().x - closeWidth));
 	if (ImGui::Button("x"))
@@ -555,8 +553,6 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 			}
 			if (!kindMessage.empty() && kindMessageKey == type.key)
 				ImGui::TextColored(red, "can't switch: %s", kindMessage.c_str());
-			else
-				ImGui::TextDisabled("switching changes the whole riser shaft");
 		}
 
 		//its settings: a checkbox for a toggle, a slider with - and + for a number (hidden ones are set by placing it)
@@ -612,6 +608,7 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 	if (!anything && selected)
 		ImGui::TextDisabled("nothing built here");
 
+	const float edge = uiTheme::freeEdge(_at);
 	ImGui::End();
 	ImGui::PopStyleVar(3);
 	ImGui::PopStyleColor(1);
@@ -630,6 +627,7 @@ void tilePanel::draw(station& _station, electricalNetwork& _power, const thermal
 			kindMessageKey = from;
 		}
 	}
+	return edge;
 }
 
 void tilePanel::tankControls(tileObject* _tank, isometricLevel* _level, float _scale)
@@ -740,8 +738,6 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 			if (!slot.empty() && std::find(carried.begin(), carried.end(), slot.material) == carried.end())
 				carried.push_back(slot.material);
 		}
-		if (carried.empty())
-			ImGui::TextDisabled("you carry nothing to put in");
 		for (const std::string& key : carried)
 		{
 			const materialInfo* material = findMaterial(key);
@@ -762,8 +758,6 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 		if (!moved.empty())
 			storeMessage = moved == "took 0 kg" ? "no room in your inventory" : moved == "put in 0 kg" ? "no room in it" : moved;
 	}
-	else if (_player)
-		ImGui::TextDisabled("stand next to it to take and put by hand");
 
 	//the tubes: what is going in or out, and its filter (the one solid it takes from them)
 	if (_items)

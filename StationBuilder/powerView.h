@@ -1,4 +1,5 @@
 #pragma once
+#include "uiTheme.h"
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <string>
@@ -53,7 +54,7 @@ namespace powerView
 
 	//the power view's colour key and the station's totals, pinned to the right edge with its top at _top.
 	//returns the screen y of its bottom edge
-	float drawLegend(const electricalNetwork& _power, float _top, float _scale, ImFont* _font);
+	float drawLegend(const electricalNetwork& _power, const uiTheme::pin& _at, float _scale, ImFont* _font);
 	//details of a tile on the electrical network (nothing if it isn't): voltage, each cable link's current,
 	//each device's power, its network's totals. shown as a tooltip by the mouse
 	void drawInspector(const electricalNetwork& _power, int _level, sf::Vector2i _tile, ImFont* _font);

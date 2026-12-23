@@ -1893,3 +1893,33 @@ int world::debugLand(const regionKindInfo& _kind, std::string* _whyNot)
 	updateActive();
 	return numberOf(*ship);
 }
+
+bool world::debugTeleport(int _body, int _deck, const sf::Vector2i* _near, std::string* _whyNot)
+{
+	auto refuse = [&](const std::string& _why) { if (_whyNot) *_whyNot = _why; return false; };
+	if (_body < 0 || _body >= count())
+		return refuse("nothing is picked");
+	vessel& to = at(_body);
+	const int decks = to.layout.getLayerListSize();
+	bool stands = false;
+	if (to.ground)
+	{
+		walking::ground onLand(*to.layout.getIsoLevel(0.f));
+		onLand.land = to.ground.get();
+		onLand.decks = decks;
+		stands = character.placeOnLand(_body, onLand);
+	}
+	else
+	{
+		if (_deck >= 0 && _deck < decks)
+			stands = character.placeAtStart(_body, _deck, *to.layout.getIsoLevel(float(_deck)), _near);
+		for (int d = 0; d < decks && !stands; d++)
+			stands = character.placeAtStart(_body, d, *to.layout.getIsoLevel(float(d)));
+		if (stands)
+			character.height = double(character.deck * terrainTuning::stepsPerDeck);
+	}
+	if (!stands)
+		return refuse("there is nowhere to stand on " + to.name + " (no clear, floored tile)");
+	updateActive();
+	return true;
+}

@@ -228,13 +228,13 @@ namespace fluidView
 		}
 	}
 
-	float drawLegend(const fluidNetwork& _fluid, float _top, float _scale, ImFont* _font)
+	float drawLegend(const fluidNetwork& _fluid, const uiTheme::pin& _at, float _scale, ImFont* _font)
 	{
 		const float s = _scale;
 		const ImVec2 display = ImGui::GetIO().DisplaySize;
 		if (_font)
 			ImGui::PushFont(_font);
-		ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
+		uiTheme::pinRight(_at, s);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f * s, 4.f * s));
@@ -243,11 +243,6 @@ namespace fluidView
 			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 
 		ImGui::TextUnformatted("LIQUID VIEW");
-		ImGui::SameLine();
-		ImGui::TextDisabled("(L to close)");
-		ImGui::TextDisabled("pipes coloured by liquid temperature (as the heat view), dots show the flow");
-		ImGui::TextDisabled("tiles tinted by the liquid in them (faint: not enough of it, red: mixed liquids)");
-		ImGui::TextDisabled("bars: tank levels. arrows: pumps");
 		ImGui::Separator();
 
 		int full = 0, short_ = 0, dry = 0, mixed = 0;
@@ -297,13 +292,13 @@ namespace fluidView
 		ImGui::Text("pumps: %d running of %d", running, int(_fluid.pumps().size()));
 		ImGui::Text("heat exchangers: taking %s from the air, giving %s", powerView::formatPower(fromAir).c_str(), powerView::formatPower(toAir).c_str());
 
-		const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+		const float edge = uiTheme::freeEdge(_at);
 		ImGui::End();
 		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor();
 		if (_font)
 			ImGui::PopFont();
-		return bottom;
+		return edge;
 	}
 
 	void drawInspector(const fluidNetwork& _fluid, int _level, sf::Vector2i _tile, ImFont* _font, int _heading)

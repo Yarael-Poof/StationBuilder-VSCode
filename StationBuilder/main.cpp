@@ -36,6 +36,9 @@
 #include "shipView.h"
 #include "surroundings.h"
 #include "helm.h"
+#include "guide.h"
+#include "localMap.h"
+#include "objectList.h"
 #include "turning.h"
 #include "lighting.h"
 #include "player.h"
@@ -250,6 +253,7 @@ namespace gui
         if (font)
             ImGui::PushFont(font);
         ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, 8.f * s), ImGuiCond_Always, ImVec2(1.f, 0.f)); // pinned by its top right corner
+        ImGui::SetNextWindowSizeConstraints(ImVec2(objectList::width * s, 0.f), ImVec2(objectList::width * s, FLT_MAX));
         ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8 * s, 8 * s));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4 * s, 6 * s));
@@ -278,11 +282,11 @@ namespace gui
                 ImGui::PopStyleColor();
         }
 
-        ImGui::Text("%s   tick %llu", clockText(sim.getSimTime()).c_str(), (unsigned long long)sim.getTickCount());
-        if (paused)
-            ImGui::TextColored(uiTheme::warning, "PAUSED");
+        ImGui::SameLine(0.f, 12.f * s);
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (28.f * s - ImGui::GetTextLineHeight()) * 0.5f);
+        ImGui::TextColored(paused ? uiTheme::warning : uiTheme::text(), "%s%s", clockText(sim.getSimTime()).c_str(), paused ? "  PAUSED" : "");
         if (showDebug)
-            ImGui::TextDisabled("station rev %llu", (unsigned long long)stationRevision);
+            ImGui::TextDisabled("tick %llu, station rev %llu", (unsigned long long)sim.getTickCount(), (unsigned long long)stationRevision);
 
         const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
         ImGui::End();
@@ -360,6 +364,10 @@ int main()
     // the nav map (N): the station and the ships from above, where ships are flown (navView.h)
     navMap nav;
     bool showNav = false;
+    objectList objects;             // everything here and everywhere else, in tabs (top right; objectList.h)
+    localMap smallMap;              // what is round the player (bottom left; localMap.h)
+    bool bodyDetails = false;       // the details box shows what was picked in the list (a selected tile goes before it)
+    float legendHeight = 0.f;       // the open view's key's, last frame
     // terrain seen uncut (Ins, or the button by the deck buttons): the whole of the ground drawn, with no cutaway above
     // the shown deck, so walking about shows the land as it is; off again to look at the slices, or to build
     bool uncutView = false;
@@ -453,6 +461,7 @@ int main()
     if (!youArt.make())
         std::cout << "[PLAYER] its pictures couldn't be made: it isn't drawn" << std::endl;
     bool showInventory = false;
+    bool showGuide = false;   // the controls and how the systems work (F4, or the ? button; guide.h)
     bool cameraFollows = false;   // gliding to the player while it walks; a drag of the view stops it
     // the screen going to another body on the region grid (world.h) without moving: the view shifted by where that body's
     // grid sits on this one's, at the same height. _offset: its tile + _offset is this one's tile; _deckOffset the same
@@ -545,21 +554,34 @@ int main()
             selection.clear();
         }
     };
+    // the ship last given an order on the nav map, while the map is still open: closing it shows the ship on its way. -1 none
+    int orderedShip = -1;
+    bool centreOnShip = false;    // the screen goes to a ship just switched to (shipView.h)
     // the nav map: every tool off and no tile selected, as outside. it starts on the vessel on screen
     auto setNav = [&](bool _on) {
         showNav = _on;
+        const int ordered = orderedShip;
+        orderedShip = -1;
+        // (one that has parked, docked or stopped being a ship since is not gone to)
+        if (!_on && ordered >= 0 && ordered < universe.count() && shipView::noteOf(universe, universe.at(ordered)).show)
+        {
+            setExterior(true);
+            universe.requestView(ordered);
+            centreOnShip = true;
+            cameraFollows = false;
+        }
         if (_on)
         {
             showExterior = false;
             leaveBuildModes();
             blueprintMaker.stop();
             selection.clear();
-            nav.picked = universe.viewedNumber();
+            nav.opened(universe, bodyDetails);
         }
+        bodyDetails = false;
     };
-    // the stars behind what is on screen in space, and the ship the nav map just sent off: the screen goes to it (shipView.h)
+    // the stars behind what is on screen in space (shipView.h)
     shipView::starfield stars;
-    bool centreOnShip = false;
     // the bodies round a ship under way that aren't on its grid, drawn apart (surroundings.h)
     surroundings::painter roundAbout;
     // the ship flown by hand from its flight console (helm.h). taking the helm shows the ship from outside; letting go goes
@@ -611,6 +633,8 @@ int main()
         if (loadRequested)
         {
             loadRequested = false;
+            orderedShip = -1;
+            bodyDetails = false;
             leaveBuildModes();
             blueprintMaker.stop();
             selection.clear();
@@ -627,6 +651,7 @@ int main()
             selection.clear();
             universe.setViewed(next);
             vessel& to = universe.viewed();
+            to.layout.setDebugMode(from.layout.getDebugMode());   // (debug mode stays on from one body to the next)
             if (to.cameraSet)
                 window.setView(to.camera);
             else
@@ -795,6 +820,8 @@ int main()
                     // panel closes
                     if (deckTools.escape() || blueprintMaker.escape())
                         ;
+                    else if (showGuide)
+                        showGuide = false;
                     else if (showInventory)
                         showInventory = false;
                     else if (showNav)
@@ -811,14 +838,18 @@ int main()
                         setRepairMode(false);
                     else if (levelMode)
                         setLevelMode(false);
-                    else
+                    else if (selection.hasSelection())
                         selection.clear();
+                    else
+                        bodyDetails = false;
                 }
                 else if (event.key.code == sf::Keyboard::F1 || event.key.code == sf::Keyboard::F2 || event.key.code == sf::Keyboard::F3)
                 {
                     // the speeds (1-5 are the hotbar's)
                     simulation.setSpeed(event.key.code == sf::Keyboard::F1 ? 1 : event.key.code == sf::Keyboard::F2 ? 2 : 4);
                 }
+                else if (event.key.code == sf::Keyboard::F4)
+                    showGuide = !showGuide;
                 else if (event.key.code == sf::Keyboard::F5)
                 {
                     // the content files again: every item's numbers, art and settings, live
@@ -848,7 +879,7 @@ int main()
                         screen.enabled = !screen.enabled;
                         if (screen.enabled)
                             screen.powerOn();
-                        contentWindow.notice(screen.enabled ? "screen effects on (F8)" : "screen effects off (F8)", false);
+                        contentWindow.notice(screen.enabled ? "screen effects on" : "screen effects off", false);
                     }
                 }
                 else if (event.key.code == sf::Keyboard::F9)
@@ -859,7 +890,7 @@ int main()
                     else
                     {
                         lighting.options.enabled = !lighting.options.enabled;
-                        contentWindow.notice(lighting.options.enabled ? "lighting on (F9; Shift+F9: its settings)" : "lighting off (F9)", false);
+                        contentWindow.notice(lighting.options.enabled ? "lighting on" : "lighting off", false);
                     }
                 }
                 else if (!ImGui::GetIO().WantTextInput)   // leave these keys alone while typing into a text box
@@ -923,10 +954,11 @@ int main()
                         if (!showNav)
                         {
                             setNav(true);
-                            nav.sector = true;
+                            if (!nav.sector)
+                                nav.toggleSector();
                         }
                         else
-                            nav.sector = !nav.sector;
+                            nav.toggleSector();
                     }
                     else if (event.key.code == sf::Keyboard::D)
                     {
@@ -956,7 +988,7 @@ int main()
                     else if (event.key.code == sf::Keyboard::H)
                     {
                         you.torch = !you.torch;
-                        contentWindow.notice(you.torch ? "torch on (H)" : "torch off (H)", false);
+                        contentWindow.notice(you.torch ? "torch on" : "torch off", false);
                     }
                     else if (event.key.code == sf::Keyboard::Tab)
                         showInventory = !showInventory;
@@ -1103,13 +1135,19 @@ int main()
         }
 
         // ---- GUI: build the widgets for this frame (positions from the old stationGUI.txt) ----
-        if (gui::iconButton("upLayer", upIcon, ImVec2(4, 20)))
+        // the hand slots in the top left, and the buttons in a column under them (they stay put when the slots are hidden)
+        const float column = 8.f + inventoryView::hotbarHeight * panelScale;
+        const float columnBottom = column + 528.f;
+        ImVec2 handSlots(0.f, 0.f);
+        if (!showNav)
+            handSlots = inventoryView::drawHotbar(you, panelScale, fonts.panel);
+        if (gui::iconButton("upLayer", upIcon, ImVec2(4, column + 20)))
             stepDeck(1);
-        if (gui::iconButton("downLayer", downIcon, ImVec2(4, 90)))
+        if (gui::iconButton("downLayer", downIcon, ImVec2(4, column + 90)))
             stepDeck(-1);
-        if (gui::iconToggle("uncutView", uncutIcon, ImVec2(56, 90), uncutView))
+        if (gui::iconToggle("uncutView", uncutIcon, ImVec2(56, column + 90), uncutView))
             uncutView = !uncutView;
-        if (gui::iconButton("build", buildIcon, ImVec2(4, 160))) {
+        if (gui::iconButton("build", buildIcon, ImVec2(4, column + 160))) {
             showNav = false;
             HaxelPort.toggleBuildMode();
             if (HaxelPort.getBuildMode())
@@ -1120,21 +1158,21 @@ int main()
                 deckTools.stopTool();
             }
         }
-        if (gui::iconToggle("delete", bulldozerIcon, ImVec2(56, 160), deleteMode))
+        if (gui::iconToggle("delete", bulldozerIcon, ImVec2(56, column + 160), deleteMode))
             setDeleteMode(!deleteMode);
-        if (gui::iconToggle("repair", repairIcon, ImVec2(108, 160), repairMode))
+        if (gui::iconToggle("repair", repairIcon, ImVec2(108, column + 160), repairMode))
             setRepairMode(!repairMode);
-        if (universe.viewed().ground && gui::iconToggle("level", levelIcon, ImVec2(160, 160), levelMode))
+        if (universe.viewed().ground && gui::iconToggle("level", levelIcon, ImVec2(160, column + 160), levelMode))
             setLevelMode(!levelMode);
-        if (gui::iconToggle("powerView", powerIcon, ImVec2(4, 300), showPowerView))
+        if (gui::iconToggle("powerView", powerIcon, ImVec2(4, column + 300), showPowerView))
             setPowerView(!showPowerView);
-        if (gui::iconToggle("heatView", heatIcon, ImVec2(56, 300), showHeatView))
+        if (gui::iconToggle("heatView", heatIcon, ImVec2(56, column + 300), showHeatView))
             setHeatView(!showHeatView);
-        if (gui::iconToggle("liquidView", liquidIcon, ImVec2(108, 300), showLiquidView))
+        if (gui::iconToggle("liquidView", liquidIcon, ImVec2(108, column + 300), showLiquidView))
             setLiquidView(!showLiquidView);
-        if (gui::iconToggle("itemsView", itemsIcon, ImVec2(4, 352), showItemsView))
+        if (gui::iconToggle("itemsView", itemsIcon, ImVec2(4, column + 352), showItemsView))
             setItemsView(!showItemsView);
-        if (gui::iconToggle("copyTool", copyIcon, ImVec2(4, 416), blueprintMaker.current() == blueprintTool::mode::selecting))
+        if (gui::iconToggle("copyTool", copyIcon, ImVec2(4, column + 416), blueprintMaker.current() == blueprintTool::mode::selecting))
         {
             if (blueprintMaker.current() == blueprintTool::mode::selecting)
                 blueprintMaker.stop();
@@ -1144,24 +1182,26 @@ int main()
                 blueprintMaker.startSelecting();
             }
         }
-        if (gui::iconToggle("blueprints", blueprintIcon, ImVec2(56, 416), blueprintMaker.isPanelOpen()))
+        if (gui::iconToggle("blueprints", blueprintIcon, ImVec2(56, column + 416), blueprintMaker.isPanelOpen()))
             blueprintMaker.togglePanel();
-        if (gui::iconToggle("decks", decksIcon, ImVec2(108, 416), deckTools.isOpen()))
+        if (gui::iconToggle("decks", decksIcon, ImVec2(108, column + 416), deckTools.isOpen()))
             deckTools.toggle();
-        if (gui::iconToggle("exterior", exteriorIcon, ImVec2(56, 352), showExterior))
+        if (gui::iconToggle("exterior", exteriorIcon, ImVec2(56, column + 352), showExterior))
             setExterior(!showExterior);
-        if (gui::iconToggle("navMap", navIcon, ImVec2(108, 352), showNav))
+        if (gui::iconToggle("navMap", navIcon, ImVec2(108, column + 352), showNav))
             setNav(!showNav);
-        if (gui::iconToggle("subfloor", subfloorIcon, ImVec2(160, 352), subfloor::shown))
+        if (gui::iconToggle("subfloor", subfloorIcon, ImVec2(160, column + 352), subfloor::shown))
             subfloor::shown = !subfloor::shown;
-        if (gui::iconButton("bug", bugIcon, ImVec2(4, 230)))
+        if (gui::iconButton("bug", bugIcon, ImVec2(4, column + 230)))
             HaxelPort.toggleDebugMode();
-        if (gui::iconButton("save", saveIcon, ImVec2(4, 480)))
+        if (gui::iconButton("save", saveIcon, ImVec2(4, column + 480)))
             worldFiles::save(universe, gameMaster);   // the station's decks, every ship's, and where the ships are
-        if (gui::iconButton("load", loadStationIcon, ImVec2(56, 480)))
+        if (gui::iconButton("load", loadStationIcon, ImVec2(56, column + 480)))
             ImGui::OpenPopup("Load station?");
-        // the right-hand column: time controls, then the power view's key, then the selected tile's panel
-        float rightColumnBottom = gui::timeControls(simulation, HaxelPort.getDebugMode(), HaxelPort.getRevision(), panelScale, fonts.panel);
+        gui::toggleButton("guide", "?", ImVec2(108, column + 480), showGuide);
+        guide::draw(showGuide, panelScale, fonts.panel);
+        // the right: time controls, the object list under them; from the bottom up the details, then the open view's key
+        const float listTop = 8.f * panelScale + gui::timeControls(simulation, HaxelPort.getDebugMode(), HaxelPort.getRevision(), panelScale, fonts.panel);
         // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
         // to it. drawn with it, moved onto its grid
         const std::vector<besideVessel> alongside = universe.beside(here);
@@ -1182,38 +1222,103 @@ int main()
             exteriorHover = under.deck;
             exteriorTile = under.tile;
         }
-        if (showNav)
-            rightColumnBottom = nav.drawPanel(universe, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
-        else if (showExterior)
-            rightColumnBottom = exteriorView::drawLegend(HaxelPort, exteriorHover.body ? &exteriorHover : nullptr, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
-        else if (showPowerView)
-            rightColumnBottom = powerView::drawLegend(power, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
-        else if (showHeatView)
-            rightColumnBottom = thermalView::drawLegend(heat, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
-        else if (showLiquidView)
-            rightColumnBottom = fluidView::drawLegend(liquid, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel);
-        else if (showItemsView)
-            rightColumnBottom = logisticsView::drawLegend(items, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel, &machines);
-        selection.draw(HaxelPort, power, &heat, &liquid, rightColumnBottom + 8.f * panelScale, panelScale, fonts.panel, &items, &machines, &here.repairs,
-            &you, universe.viewedNumber(), &here.mining, &here.limpets);
-        // the hotbar in the bottom right, and the inventory (Tab)
+        const float gap = 8.f * panelScale;
+        float free = ImGui::GetIO().DisplaySize.y - gap;   // the bottom of what is still free there
         if (!showNav)
-            inventoryView::drawHotbar(you, panelScale, fonts.panel);
+            nav.shut();
+        if (selection.hasSelection())
+            bodyDetails = false;
+        // the details: the tile selected, or what was picked in the list or on the map. they scroll rather than leave no room
+        // for a short list
+        const float mostDetails = std::max(free - listTop - (showNav ? 200.f : 130.f) * panelScale - gap - (legendHeight > 0.f ? legendHeight + gap : 0.f), 120.f * panelScale);
+        const uiTheme::pin detailsAt(free, true, mostDetails);
+        if (showNav || bodyDetails)
+            free = nav.drawPanel(universe, detailsAt, panelScale, fonts.panel) - gap;
+        else if (selection.hasSelection())
+        {
+            const float edge = selection.draw(HaxelPort, power, &heat, &liquid, detailsAt, panelScale, fonts.panel, &items, &machines, &here.repairs,
+                &you, universe.viewedNumber(), &here.mining, &here.limpets);
+            if (edge >= 0.f)
+                free = edge - gap;
+        }
+        if (nav.takeClosed())
+            bodyDetails = false;
+        // the open view's key
+        const uiTheme::pin keyAt(free, true, FLT_MAX);
+        const float underKey = free;
+        if (showNav)
+            ;
+        else if (showExterior)
+            free = exteriorView::drawLegend(HaxelPort, exteriorHover.body ? &exteriorHover : nullptr, keyAt, panelScale, fonts.panel) - gap;
+        else if (showPowerView)
+            free = powerView::drawLegend(power, keyAt, panelScale, fonts.panel) - gap;
+        else if (showHeatView)
+            free = thermalView::drawLegend(heat, keyAt, panelScale, fonts.panel) - gap;
+        else if (showLiquidView)
+            free = fluidView::drawLegend(liquid, keyAt, panelScale, fonts.panel) - gap;
+        else if (showItemsView)
+            free = logisticsView::drawLegend(items, keyAt, panelScale, fonts.panel, &machines) - gap;
+        legendHeight = std::max(underKey - free - gap, 0.f);
+        // the object list: a click shows what it is, a double click goes to it. in another region, that is on the sector map
+        {
+            const bool lit = showNav || bodyDetails;
+            const float listBottom = std::min(free, listTop + (showNav ? 420.f : 330.f) * panelScale);
+            const objectList::result done = objects.draw(universe, listTop, listBottom, panelScale, fonts.panel, lit ? nav.pickedBody(universe) : -1,
+                lit ? nav.pickedRegion(universe) : -1, showNav ? std::function<void()>([&]() { nav.drawButtons(universe); }) : std::function<void()>(), 2);
+            if (done.picked >= 0 || done.pickedRegion >= 0)
+            {
+                if (done.picked >= 0)
+                    nav.pick(universe, done.picked);
+                else
+                    nav.pickRegion(universe, done.pickedRegion);
+                selection.clear();
+                bodyDetails = !showNav;
+            }
+            if (done.openedRegion >= 0)
+                nav.showRegion(universe, done.openedRegion);
+            else if (done.opened >= 0)
+            {
+                vessel& to = universe.at(done.opened);
+                const vessel& near = universe.at(surroundingsOf::body(universe));
+                if (showNav || to.region < 0 || to.region != near.region)
+                    nav.showBody(universe, done.opened);
+                else
+                {
+                    // the camera goes there, the player stays where it is (walking brings the screen back). what flies or floats
+                    // is seen from outside, the player's own surroundings as it sees them
+                    const bool yours = you.placed && done.opened == you.vessel;
+                    setExterior(!yours && to.kind != bodyKind::station && to.kind != bodyKind::surface);
+                    universe.requestView(done.opened);
+                    if (yours)
+                        to.layout.setCurrentLevel(you.deck);
+                    centreOnShip = !yours;
+                    cameraFollows = yours;
+                    nav.pick(universe, done.opened);
+                    selection.clear();
+                    bodyDetails = true;
+                }
+            }
+        }
+        if (nav.takeWantMap() && !showNav)
+        {
+            bodyDetails = true;   // (what it was opened for stays picked)
+            setNav(true);
+        }
+        if (!showNav)
+            smallMap.draw(universe, columnBottom + gap, panelScale, fonts.panel);
+        // the inventory (Tab)
         inventoryView::drawInventory(you, showInventory, panelScale, fonts.panel);
         // the nav map behind the GUI. "Go inside" closes it (the screen switches vessel at the start of the next frame);
         // while it is open the flying keys steer the picked ship
         if (showNav)
             nav.draw(universe, panelScale, fonts.panel);
+        // a ship sent somewhere: the map stays open, and closing it goes to the ship, seen from outside on its way
+        if (const int sent = nav.takeSent(); sent >= 0 && showNav)
+            orderedShip = sent;
         if (nav.takeGoInside())
-            setNav(false);
-        // a ship sent somewhere: the map closes, and the screen goes to the ship, seen from outside on its way
-        if (const int sent = nav.takeSent(); sent >= 0 && sent < universe.count())
         {
+            orderedShip = -1;   // (where to go was picked)
             setNav(false);
-            setExterior(true);
-            universe.requestView(sent);
-            centreOnShip = true;
-            cameraFollows = false;
         }
         if (!showNav && shipView::drawStrip(universe, here, panelScale, fonts.panel))
             setNav(true);
@@ -1245,12 +1350,19 @@ int main()
         }
         // which vessel is on screen
         // (and on a world with a day, its time of day)
-        gui::label(ImVec2(60, 26), ImVec2(380, 18), here.name + (here.region >= 0 ? "  (" + universe.regionAt(here.region).name + ")" +
-            (universe.regionAt(here.region).sun.moves() ? "  " + universe.regionAt(here.region).sun.clockText(simulation.getSimTime()) : std::string()) :
-            "  (in transit to " + universe.regionAt(std::max(here.travel.to, 0)).name + ")"));
-        // the subfloor view: cables, pipes and tubes under the floor shown, and built and bulldozed there
-        if (subfloor::shown && !showExterior && !showNav)
-            gui::label(ImVec2(60, 46), ImVec2(150, 18), "UNDER THE FLOOR (U)");
+        {
+            const std::string where = here.name + (here.region >= 0 ? "  (" + universe.regionAt(here.region).name + ")" +
+                (universe.regionAt(here.region).sun.moves() ? "  " + universe.regionAt(here.region).sun.clockText(simulation.getSimTime()) : std::string()) :
+                "  (in transit to " + universe.regionAt(std::max(here.travel.to, 0)).name + ")");
+            ImGui::PushFont(fonts.panel);
+            const float x = handSlots.x + 8.f, high = ImGui::GetTextLineHeight() + 8.f;
+            gui::label(ImVec2(x, 8.f), ImVec2(ImGui::CalcTextSize(where.c_str()).x + 12.f, high), where, true);
+            // the subfloor view: cables, pipes and tubes under the floor shown, and built and bulldozed there
+            const char* const under = "UNDER THE FLOOR";
+            if (subfloor::shown && !showExterior && !showNav)
+                gui::label(ImVec2(x, 12.f + high), ImVec2(ImGui::CalcTextSize(under).x + 12.f, high), under, true);
+            ImGui::PopFont();
+        }
         // the Blueprints menu, and what the copy tool or placing is doing
         blueprintMaker.drawPanels(HaxelPort, textureMaster, panelScale, fonts.panel);
         if (blueprintMaker.current() == blueprintTool::mode::placing && (HaxelPort.getBuildMode() || deleteMode || repairMode || levelMode))
@@ -1341,7 +1453,6 @@ int main()
                 ImGui::PushFont(fonts.panel);
                 ImGui::BeginTooltip();
                 ImGui::Text("%s", b.other->name.c_str());
-                ImGui::TextDisabled("click to go to it");
                 ImGui::EndTooltip();
                 ImGui::PopFont();
                 if (leftClicked)
@@ -1369,8 +1480,8 @@ int main()
             {
                 buildBar.draw(&textureMaster, HaxelPort.getHeading());
                 std::string screenPos = std::to_string(mousePixel.x) + ","+ std::to_string(mousePixel.y);
-                gui::label(ImVec2(160, 164), ImVec2(67.2f, 18), screenPos);
-                gui::label(ImVec2(160, 184), ImVec2(67.2f, 18), hoveredInLevel ? std::to_string(hoveredTile.x) + "," + std::to_string(hoveredTile.y) : "-");
+                gui::label(ImVec2(160, column + 164), ImVec2(67.2f, 18), screenPos);
+                gui::label(ImVec2(160, column + 184), ImVec2(67.2f, 18), hoveredInLevel ? std::to_string(hoveredTile.x) + "," + std::to_string(hoveredTile.y) : "-");
             }
             if (hoveredInLevel)
                 HaxelPort.highlightTile(tileCoords, deleteMode ? sf::Color::Yellow : sf::Color::Red);
@@ -1389,11 +1500,11 @@ int main()
                     if (!key.empty() && here.kind == bodyKind::asteroid)
                         buildBar.warnAt(tileCoords, "nothing is built on an asteroid");   // (solid rock, and no EVA yet)
                     else if (!key.empty() && !buildBar.placesHere())
-                        buildBar.warnAt(tileCoords, "only cables, pipes and item tubes go under the floor: U for the deck");
+                        buildBar.warnAt(tileCoords, "only cables, pipes and item tubes go under the floor");
                     else if (!key.empty() && HaxelPort.getCurrentIsoLevel()->waterUnder(hoveredTile))
                         buildBar.warnAt(tileCoords, "nothing is built on water");
                     else if (!key.empty() && HaxelPort.getCurrentIsoLevel()->rockIn(hoveredTile))
-                        buildBar.warnAt(tileCoords, "rock is in the way on this deck: level the ground first (G)");
+                        buildBar.warnAt(tileCoords, "rock is in the way on this deck: level the ground first");
                     else if (!key.empty() && !HaxelPort.getCurrentIsoLevel()->addObjectToTile(tileCoords, key, buildBar.placementSettings()))
                         buildBar.warnAt(tileCoords, subfloor::shown ? "a cable, pipe or tube goes under a floor, one of each to a tile" :
                             blockedMessageFor(key));   // refused: say why next to the tile
@@ -1458,7 +1569,6 @@ int main()
                     ImGui::BeginTooltip();
                     for (const std::string& line : lines)
                         ImGui::TextUnformatted(line.c_str());
-                    ImGui::TextDisabled("click or drag to repair; Shift to call repairs off");
                     ImGui::EndTooltip();
                     ImGui::PopFont();
                 }
@@ -1550,7 +1660,6 @@ int main()
                 ImGui::BeginTooltip();
                 for (const std::string& line : lines)
                     ImGui::TextUnformatted(line.c_str());
-                ImGui::TextDisabled("click or drag to level; Shift to call it off");
                 ImGui::EndTooltip();
                 ImGui::PopFont();
             }
@@ -1618,18 +1727,48 @@ int main()
 
         if (HaxelPort.getDebugMode() == true)
         {
-            gui::label(ImVec2(60, 234), ImVec2(67.2f, 18), "FPS: " + std::to_string(fps.getFPS()));
+            gui::label(ImVec2(60, column + 234), ImVec2(67.2f, 18), "FPS: " + std::to_string(fps.getFPS()));
             // debug options (only shown in debug mode)
-            gui::toggleButton("tilePosDebug", "Tile\nPos", ImVec2(132, 230), showTilePositions);
+            gui::toggleButton("tilePosDebug", "Tile\nPos", ImVec2(132, column + 230), showTilePositions);
             if (showTilePositions)
                 HaxelPort.getCurrentIsoLevel()->drawTilePositionDebug(window);
-            gui::toggleButton("powerNetDebug", "Power\nNet", ImVec2(184, 230), showPowerNetwork);
+            gui::toggleButton("powerNetDebug", "Power\nNet", ImVec2(184, column + 230), showPowerNetwork);
             // straight to a planet: a ship (the player in it) jumped there for free and set down on its flat ground
             {
                 ImGui::PushFont(fonts.panel);
-                ImGui::SetNextWindowPos(ImVec2(4.f * panelScale, 380.f * panelScale), ImGuiCond_Always);
+                ImGui::SetNextWindowPos(ImVec2(236.f, column + 280.f), ImGuiCond_Always);
                 ImGui::Begin("##debugLand", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+                // the player put on what is being looked at, in any region: what is picked on the map or in the list, else the
+                // body on screen (near the tile selected on it)
+                ImGui::TextUnformatted("DEBUG: TELEPORT");
+                const bool byPick = showNav || bodyDetails;
+                const int lookedAt = byPick ? nav.pickedBody(universe) : universe.viewedNumber();
+                ImGui::BeginDisabled(lookedAt < 0);
+                if (ImGui::Button((lookedAt < 0 ? std::string("Pick a ship, station or site") : "Teleport to " + universe.at(lookedAt).name).append("###teleport").c_str()))
+                {
+                    std::string why;
+                    const bool near = !byPick && selection.hasSelection();
+                    const sf::Vector2i tile = selection.tile();
+                    const int deck = near ? selection.level() : lookedAt == universe.viewedNumber() ? HaxelPort.getCurrentLevel() : 0;
+                    if (universe.debugTeleport(lookedAt, deck, near ? &tile : nullptr, &why))
+                    {
+                        if (helm.held())
+                            leaveHelm();
+                        orderedShip = -1;
+                        setNav(false);
+                        setExterior(false);
+                        universe.at(lookedAt).layout.setCurrentLevel(you.deck);
+                        universe.requestView(lookedAt);
+                        centreOnShip = false;
+                        cameraFollows = true;
+                        contentWindow.notice("teleported to " + universe.at(lookedAt).name, false);
+                    }
+                    else
+                        contentWindow.notice("can't teleport there: " + why, true);
+                }
+                ImGui::EndDisabled();
+                ImGui::Separator();
                 ImGui::TextUnformatted("DEBUG: LAND ON A PLANET");
                 for (const regionKindInfo& kind : regionKindCatalogue())
                 {
@@ -1643,6 +1782,7 @@ int main()
                             contentWindow.notice("can't land there: " + why, true);
                         else
                         {
+                            orderedShip = -1;
                             setNav(false);
                             setExterior(false);
                             you.placeAtStart(ship, 0, *universe.at(ship).layout.getIsoLevel(0.f));
@@ -1660,11 +1800,11 @@ int main()
             {
                 const tileNetwork& wiring = power.network();
                 drawNetworkDebug(wiring, HaxelPort.getCurrentLevel(), HaxelPort.getCurrentIsoLevel(), window);
-                gui::label(ImVec2(236, 234), ImVec2(400, 18), "electrical: " + std::to_string(wiring.nodes().size()) + " nodes, " +
+                gui::label(ImVec2(236, column + 234), ImVec2(400, 18), "electrical: " + std::to_string(wiring.nodes().size()) + " nodes, " +
                     std::to_string(wiring.edges().size()) + " links, " + std::to_string(wiring.islands().size()) + " networks, " +
                     std::to_string(powerView::countLiveNetworks(power)) + " live (all levels)");
                 const double joulesPerKWh = 3.6e6;
-                gui::label(ImVec2(236, 254), ImVec2(400, 18), "energy so far: generated " +
+                gui::label(ImVec2(236, column + 254), ImVec2(400, 18), "energy so far: generated " +
                     to_string_with_precision(power.energy().generatedJoules / joulesPerKWh, 3) + " kWh, used " +
                     to_string_with_precision(power.energy().consumedJoules / joulesPerKWh, 3) + " kWh, cables " +
                     to_string_with_precision(power.energy().lostJoules / joulesPerKWh, 3) + " kWh");
@@ -1684,7 +1824,7 @@ int main()
             fluidView::drawInspector(liquid, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel, HaxelPort.getHeading());
         else if (showItemsView && !guiWantsMouse && hoveredInLevel)
             logisticsView::drawInspector(items, HaxelPort.getCurrentLevel(), hoveredTile, fonts.panel);
-        gui::label(ImVec2(13, 70), ImVec2(30, 18), std::to_string(HaxelPort.getCurrentLevel()), true);
+        gui::label(ImVec2(13, column + 70), ImVec2(30, 18), std::to_string(HaxelPort.getCurrentLevel()), true);
         // what is being repaired on the deck shown: a bar for how far each has mended (amber, and what it waits for, when
         // it is short of something)
         if (!showExterior && !showNav && !here.repairs.jobs().empty())

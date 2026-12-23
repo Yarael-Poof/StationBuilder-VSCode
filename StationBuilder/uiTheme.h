@@ -1,8 +1,9 @@
 #pragma once
 #include <imgui.h>
+#include <cfloat>
 
-//the GUI's look: an old computer terminal in one warm hue (amber, like a phosphor monitor, or an orange like Elite
-//Dangerous's), a few accent colours kept apart from it for things that mean something (danger, warnings, all good,
+//the GUI's look: an old computer terminal in one warm hue (an orange like Elite Dangerous's, or amber like a phosphor
+//monitor: Shift+F8), a few accent colours kept apart from it for things that mean something (danger, warnings, all good,
 //information and cold), square corners, thin borders, and the VT323 terminal font (fonts/, SIL Open Font License).
 //the glow and scanlines are drawn over it by screenEffects.h
 namespace uiTheme
@@ -35,9 +36,24 @@ namespace uiTheme
 	//left as they are: each panel sets its own
 	void apply();
 
+	//where a panel at the right edge is held: by its top at y, or (from the bottom) by its bottom at y, growing upwards. it is
+	//never taller than most: it scrolls
+	struct pin
+	{
+		float y = 0.f;
+		bool fromBottom = false;
+		float most = FLT_MAX;
+		pin(float _top) : y(_top) {}
+		pin(float _y, bool _fromBottom, float _most) : y(_y), fromBottom(_fromBottom), most(_most) {}
+	};
+	//before the panel's Begin: puts it there, at least _minWidth wide
+	void pinRight(const pin& _at, float _scale, float _minWidth = 0.f);
+	//before its End: its free edge, the bottom (or the top, if it is held by its bottom)
+	float freeEdge(const pin& _at);
+
 	//the font file, and its size in pixels for a GUI scale (1 = 1080p). VT323 is drawn from a grid of square pixels, so
 	//it is loaded at whole sizes without smoothing to stay crisp
 	const char* const fontFile = "fonts/VT323-Regular.ttf";
-	const float baseFontSize = 20.f;
+	const float baseFontSize = 16.f;
 	float fontSize(float _scale);
 }

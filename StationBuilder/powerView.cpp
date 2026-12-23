@@ -449,13 +449,13 @@ namespace powerView
 		}
 	}
 
-	float drawLegend(const electricalNetwork& _power, float _top, float _scale, ImFont* _font)
+	float drawLegend(const electricalNetwork& _power, const uiTheme::pin& _at, float _scale, ImFont* _font)
 	{
 		const float s = _scale;
 		const ImVec2 display = ImGui::GetIO().DisplaySize;
 		if (_font)
 			ImGui::PushFont(_font);
-		ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
+		uiTheme::pinRight(_at, s);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f * s, 4.f * s));
@@ -464,9 +464,7 @@ namespace powerView
 			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 
 		ImGui::TextUnformatted("POWER VIEW");
-		ImGui::SameLine();
-		ImGui::TextDisabled("(P to close)");
-		ImGui::TextDisabled("tiles: voltage");
+		ImGui::TextDisabled("voltage");
 		swatch(voltageColour(1.0), "100%");
 		swatch(voltageColour(0.93), "93%");
 		swatch(voltageColour(0.85), "85%");
@@ -474,7 +472,7 @@ namespace powerView
 		swatch(noPowerColour, "off");
 		swatch(faultColour, "fault");
 		ImGui::NewLine();
-		ImGui::TextDisabled("cables: current vs rating");
+		ImGui::TextDisabled("cable load");
 		swatch(currentColour(0.0), "0%");
 		swatch(currentColour(0.5), "50%");
 		swatch(currentColour(0.8), "80%");
@@ -526,13 +524,13 @@ namespace powerView
 		ImGui::TextDisabled("so far: %.3f kWh generated, %.3f used, %.3f lost", _power.energy().generatedJoules / kWh,
 			_power.energy().consumedJoules / kWh, _power.energy().lostJoules / kWh);
 
-		const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+		const float edge = uiTheme::freeEdge(_at);
 		ImGui::End();
 		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor();
 		if (_font)
 			ImGui::PopFont();
-		return bottom;
+		return edge;
 	}
 
 	void drawInspector(const electricalNetwork& _power, int _level, sf::Vector2i _tile, ImFont* _font)

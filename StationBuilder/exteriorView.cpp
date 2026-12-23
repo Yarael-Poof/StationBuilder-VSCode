@@ -156,7 +156,7 @@ namespace exteriorView
 		return _deck + 1 >= _body.layout.getLayerListSize() || !_body.layout.getIsoLevel(float(_deck + 1))->hasFloor(_tile);
 	}
 
-	float drawLegend(station& _station, const stackDeck* _hovered, float _top, float _scale, ImFont* _font)
+	float drawLegend(station& _station, const stackDeck* _hovered, const uiTheme::pin& _at, float _scale, ImFont* _font)
 	{
 		const float s = _scale;
 		const ImVec2 display = ImGui::GetIO().DisplaySize;
@@ -188,16 +188,13 @@ namespace exteriorView
 		}
 		if (_font)
 			ImGui::PushFont(_font);
-		ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
+		uiTheme::pinRight(_at, s);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f * s, 4.f * s));
 		ImGui::Begin("exteriorLegend", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 		ImGui::TextUnformatted("EXTERIOR VIEW");
-		ImGui::SameLine();
-		ImGui::TextDisabled("(O to go back inside)");
-		ImGui::TextDisabled("every deck, and what is beside it");
 		ImGui::Separator();
 		ImGui::Text("%d decks, %d hull tiles", _station.getLayerListSize(), hull);
 		if (frames > 0)
@@ -216,14 +213,13 @@ namespace exteriorView
 				floors += t.hasFloor();
 			ImGui::Separator();
 			ImGui::Text("%s, deck %d: %d hull tiles", _hovered->body->name.c_str(), _hovered->deck, floors);
-			ImGui::TextDisabled("click to go inside it");
 		}
-		const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+		const float edge = uiTheme::freeEdge(_at);
 		ImGui::End();
 		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor();
 		if (_font)
 			ImGui::PopFont();
-		return bottom;
+		return edge;
 	}
 }

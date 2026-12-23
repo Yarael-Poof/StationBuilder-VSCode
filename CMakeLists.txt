@@ -111,6 +111,9 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/shipView.cpp
     ${SRC_DIR}/surroundings.cpp
     ${SRC_DIR}/helm.cpp
+    ${SRC_DIR}/guide.cpp
+    ${SRC_DIR}/localMap.cpp
+    ${SRC_DIR}/objectList.cpp
     ${SRC_DIR}/turning.cpp
     ${SRC_DIR}/docking.cpp
     ${SRC_DIR}/lighting.cpp

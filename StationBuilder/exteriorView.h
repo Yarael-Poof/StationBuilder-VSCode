@@ -1,4 +1,5 @@
 #pragma once
+#include "uiTheme.h"
 #include <vector>
 #include <SFML/System/Vector2.hpp>
 #include "lighting.h"
@@ -47,5 +48,5 @@ namespace exteriorView
 
 	//the view's key: decks, hull, what is outside, and the deck under the mouse (_hovered, nullptr: none). pinned to the
 	//right edge at _top. returns its bottom
-	float drawLegend(station& _station, const stackDeck* _hovered, float _top, float _scale, ImFont* _font);
+	float drawLegend(station& _station, const stackDeck* _hovered, const uiTheme::pin& _at, float _scale, ImFont* _font);
 }

@@ -19,7 +19,7 @@ struct inventorySlot
 	bool empty() const { return material.empty() || kg <= 1e-9; }
 };
 
-//what the player carries: the pack, 8 slots across and 4 down (32), and the hotbar's 5 (in the bottom right, picked
+//what the player carries: the pack, 8 slots across and 4 down (32), and the hotbar's 5 (in the top left, picked
 //with 1-5), each slot holding up to 10 kg of one solid. slots are numbered the pack's first, then the hotbar's
 class inventory
 {
@@ -120,8 +120,8 @@ namespace walking
 	//the tiles a circle is over, in drawing order (rows, then along them)
 	std::vector<sf::Vector2i> tilesUnder(const isometricLevel& _level, sf::Vector2f _at, float _radius);
 	//where a new player starts on a deck: the walkable tile nearest a container (to fill the inventory from), else the one
-	//nearest the middle of the deck's floors. (0, 0) if nowhere is walkable
-	sf::Vector2i startTile(const isometricLevel& _level);
+	//nearest the middle of the deck's floors; or the one nearest _near. (0, 0) if nowhere is walkable
+	sf::Vector2i startTile(const isometricLevel& _level, const sf::Vector2i* _near = nullptr);
 	//a way on the screen (x right, y down) as a way on the grid of a deck drawn at that heading (turning.h); its length kept
 	sf::Vector2f screenToGrid(sf::Vector2f _screen, int _heading = 0);
 }
@@ -146,7 +146,7 @@ public:
 	inventory carried;
 
 	//puts it on a deck at its start (walking::startTile); false if nowhere there is walkable
-	bool placeAtStart(int _vessel, int _deck, const isometricLevel& _level);
+	bool placeAtStart(int _vessel, int _deck, const isometricLevel& _level, const sf::Vector2i* _near = nullptr);
 	//puts it on a body with terrain (walking::startOnLand), on the deck its surface is at; false if nowhere is standable
 	bool placeOnLand(int _vessel, const walking::ground& _ground);
 	//the deck its height is on, on a body with terrain (within the deck count)

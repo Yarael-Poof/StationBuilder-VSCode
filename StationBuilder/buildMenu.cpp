@@ -12,13 +12,13 @@
 
 namespace
 {
-	//sizes at scale 1 (the 1080p layout); everything but panelLeft is multiplied by the GUI scale
+	//sizes at scale 1 (the 1080p layout); everything is multiplied by the GUI scale
 	const float panelWidth = 1100.f;        //wide enough for every tab's title in one row (more tabs scroll)
 	const float minPanelWidth = 600.f;      //on a window too narrow for that
 	const float panelHeight = 210.f;
-	const float panelLeft = 130.f;          //right of the button column on the left, which doesn't scale
+	const float panelLeft = 296.f;          //right of the small map (localMap.h)
 	const float panelMargin = 8.f;          //gap under the panel and its inner padding
-	const float rightColumn = 346.f;        //kept clear on the right: the tile panel and the views' keys (330 wide)
+	const float rightColumn = 362.f;        //kept clear on the right: the details and the views' keys
 	const float catalogueWidth = 520.f;     //the item icons, under the tabs; the preview gets the rest
 	const float iconSize = 48.f;
 	const float iconGap = 4.f;
@@ -189,8 +189,8 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 	if (font)
 		ImGui::PushFont(font);
 	//as wide as it likes, but clear of the column of panels on the right on a narrow window
-	const float width = std::max(std::min(panelWidth * s, display.x - panelLeft - rightColumn * s), minPanelWidth * s);
-	ImGui::SetNextWindowPos(ImVec2(panelLeft, display.y - (panelHeight + panelMargin) * s));
+	const float width = std::max(std::min(panelWidth * s, display.x - (panelLeft + rightColumn) * s), minPanelWidth * s);
+	ImGui::SetNextWindowPos(ImVec2(panelLeft * s, display.y - (panelHeight + panelMargin) * s));
 	ImGui::SetNextWindowSize(ImVec2(width, panelHeight * s));
 	ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(panelMargin * s, panelMargin * s));
@@ -298,9 +298,9 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 		else
 			ImGui::TextColored(uiTheme::bright(), "%s", family ? family->name.c_str() : chosen->name.c_str());
 		if (family && chosen->layer == tileLayer::wall)
-			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "on the %s edge (R turns it)", turning::sideName(chosen->wallEdge, _heading));
+			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "on the %s edge", turning::sideName(chosen->wallEdge, _heading));
 		else if (family && chosen->fluid.pump && chosen->fluid.pumpSide >= 0)
-			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "pushes %s (R turns it)", turning::sideName(chosen->fluid.pumpSide, _heading));
+			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "pushes %s", turning::sideName(chosen->fluid.pumpSide, _heading));
 		else if (footprint::isMachine(*chosen))
 		{
 			//a machine: its size as turned, and its ports (marked on the ghost in the world)
@@ -313,13 +313,11 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 				ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "%d x %d tiles", size.x, size.y);
 			if (!ports.empty())
 				ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "ports: %s", ports.c_str());
-			ImGui::TextDisabled("R turns it");
 		}
 		else if (selectedIsLine())
 		{
 			ImGui::TextColored(ImVec4(0.6f, 0.9f, 0.6f, 1.f), "%s: %s", connections::shapeName(lineShape),
 				lineShape == connections::shape::automatic ? "joins whatever is next to it" : connections::describe(placementMask(), _heading).c_str());
-			ImGui::TextDisabled("R turns it, Shift+R changes shape");
 		}
 		const std::string electricalText = electrical::summary(chosen->electrical);
 		if (!electricalText.empty())
@@ -349,7 +347,6 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 	else
 	{
 		ImGui::TextDisabled("nothing selected");
-		ImGui::TextDisabled("pick an item from a tab");
 	}
 	ImGui::EndChild();
 

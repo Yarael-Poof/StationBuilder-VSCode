@@ -306,7 +306,7 @@ namespace shipView
 				stop(_world, _ship);
 		}
 		ImGui::SameLine();
-		map = ImGui::Button("Nav map (N)");
+		map = ImGui::Button("Nav map");
 		ImGui::End();
 		ImGui::PopStyleVar(3);
 		ImGui::PopStyleColor();
