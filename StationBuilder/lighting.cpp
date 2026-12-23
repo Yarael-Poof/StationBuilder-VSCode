@@ -7,6 +7,7 @@
 #include "uiTheme.h"
 #include "damageLook.h"
 #include "terrainView.h"
+#include "frameTiming.h"
 #include "turning.h"
 #include <imgui.h>
 #include <algorithm>
@@ -976,6 +977,7 @@ namespace lighting
 			}
 		};
 
+		frameTiming::mark(nullptr);
 		//---- the normals and the rooms: kept, drawn again only when the view, the decks or the content change; and who
 		//moves about drawn in each frame ----
 		//a room's number in its colour's red and green; alpha: 1 out in the open (haze lies there), less inside
@@ -1065,6 +1067,7 @@ namespace lighting
 			normalsKept.display();
 			roomsKept.display();
 		}
+		frameTiming::mark("normals and rooms, when redrawn");
 		copyAndClear(normalsKept, normals, sf::Color(128, 238, 191, 0));
 		copyAndClear(roomsKept, rooms, sf::Color::Transparent);
 		roomTarget = &rooms;
@@ -1078,6 +1081,7 @@ namespace lighting
 		normals.display();
 		rooms.display();
 
+		frameTiming::mark("normals and rooms, copied");
 		//---- the colours each frame (tool highlights and the power view's shading change them); the glow kept, drawn
 		//again when the view, the decks or the tool highlights change, and who moves about drawn in each frame ----
 		//the glow levels' rows: the things that light on screen this frame, and the highlights (row 255)
@@ -1100,6 +1104,7 @@ namespace lighting
 			_decks[_k].ground->draw(colours, sf::RenderStates(_decks[_k].moved), terrainMesh::set::colours, _y, _x0, _x1);
 		}, seen, true);
 		colours.display();
+		frameTiming::mark("the ground and sprites (colours)");
 		//which sprites in the kept area carry a tool's highlight, and its colour (the kept glow shows them)
 		std::uint64_t highlights = 1469598103934665603ull;
 		eachSprite([&](size_t, tileObject& _o, sf::Vector2i) {
@@ -1173,6 +1178,7 @@ namespace lighting
 		}
 		glows.display();
 
+		frameTiming::mark("what glows");
 		//---- this frame's lights, from the simulation ----
 		struct onLight { sf::Vector2f floor; float lift; sf::Vector3f colour; float reach; int room; sf::Vector2f way; float spotCos = -2.f; };
 		std::vector<onLight> lights;
@@ -1438,6 +1444,7 @@ namespace lighting
 		}
 		lightMap.display();
 
+		frameTiming::mark("lamps and sun");
 		//---- the scene: the colours lit, the glow added ----
 		scene.setView(scene.getDefaultView());
 		{
@@ -1474,6 +1481,7 @@ namespace lighting
 			scene.draw(sf::Sprite(colours.getTexture()), sf::RenderStates(sf::BlendNone, sf::Transform::Identity, nullptr, &composite));
 		}
 
+		frameTiming::mark("lit together, and haze");
 		//---- particles: steam and smoke from what gives them off, sparks ----
 		std::set<const isometricLevel*> drawnLevels;
 		for (const deck& d : _decks)
@@ -1605,6 +1613,7 @@ namespace lighting
 			blurInto(glowB, glowA, { 0.f, texel.y * 4.f });
 		}
 
+		frameTiming::mark("glow blurred");
 		//---- onto the window: one window pixel per picture pixel. (not the window's default view: SFML keeps that at the
 		//size the window was made, so after a resize the lit deck would be stretched away from everything else) ----
 		_window.setView(sf::View(sf::FloatRect(0.f, 0.f, float(size.x), float(size.y))));
@@ -1617,6 +1626,7 @@ namespace lighting
 			glow.setScale(2.f, 2.f);
 			_window.draw(glow, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &adder));
 		}
+		frameTiming::mark("onto the window");
 		_window.setView(view);
 		return true;
 	}

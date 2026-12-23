@@ -105,6 +105,7 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/screenEffects.cpp
     ${SRC_DIR}/textDecode.cpp
     ${SRC_DIR}/flight.cpp
+    ${SRC_DIR}/frameTiming.cpp
     ${SRC_DIR}/world.cpp
     ${SRC_DIR}/navView.cpp
     ${SRC_DIR}/shipView.cpp

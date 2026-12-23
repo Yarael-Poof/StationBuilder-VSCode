@@ -77,6 +77,7 @@ namespace terrainArt
 		std::uint64_t generation = 0;
 		bool listed = false, loaded = false;
 		sf::Texture colours, normals, ripples;
+		std::map<int, std::array<sf::FloatRect, size_t(stones)>> drawn;   //by place: what of each stone's cell isn't empty
 	};
 	sheets& all()
 	{
@@ -135,6 +136,25 @@ namespace terrainArt
 				into->copy(*from, 0, at + unsigned(height) - stonesTall, sf::IntRect(0, stonesAt, width, int(stonesTall)));
 			}
 		}
+		//what of each stone's cell has anything in it (and 2 px round that): only that is drawn. a cell is mostly empty, and
+		//in a wood several lie over each pixel
+		s.drawn.clear();
+		for (const auto& [key, place] : where)
+			for (int k = 0; k < stones; k++)
+			{
+				int left = 68, top = stoneTall, right = -1, bottom = -1;
+				for (int y = 0; y < stoneTall; y++)
+					for (int x = 0; x < 68; x++)
+						if (colours.getPixel(unsigned(k * 68 + x), unsigned(place * height + stonesAt + y)).a > 0)
+						{
+							left = std::min(left, x);
+							right = std::max(right, x);
+							top = std::min(top, y);
+							bottom = std::max(bottom, y);
+						}
+				const float x0 = float(std::max(left - 2, 1)), y0 = float(std::max(top - 2, 1));
+				s.drawn[place][size_t(k)] = right < 0 ? sf::FloatRect() : sf::FloatRect(x0, y0, float(std::min(right + 3, 67)) - x0, float(std::min(bottom + 3, stoneTall - 1)) - y0);
+			}
 		colours.copy(grain, 0, grainAt, sf::IntRect(), true);
 		s.colours.loadFromImage(colours);
 		s.normals.loadFromImage(normals);
@@ -148,6 +168,13 @@ namespace terrainArt
 		s.ripples.loadFromImage(ripples);
 		s.ripples.setRepeated(true);
 		s.ripples.setSmooth(true);
+	}
+	//what to draw of a stone's cell
+	sf::FloatRect drawnOf(int _place, int _stone)
+	{
+		load();
+		const auto found = all().drawn.find(_place);
+		return found == all().drawn.end() ? sf::FloatRect(1.f, 1.f, 66.f, stoneTall - 2.f) : found->second[size_t(_stone)];
 	}
 	//water's place in the texture coordinates: far below the sheet (which has nothing see-through at its foot, for what
 	//draws it with no shader of its own). from there: across the nearest river's middle and down along it, riverTile px
@@ -915,10 +942,12 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 					which = pick < 0.95 ? int(pick / 0.95 * (lowPlants - 0.01)) : 13 + int((pick - 0.95) / 0.05 * 2.99);
 				const int e0 = alongTB ? 0 : 1, e1 = alongTB ? 2 : 3;
 				const float z = float(mine[size_t(e0)] + mine[size_t(e1)]) * 0.5f;   //(the top's middle, on its fold)
-				const sf::Vector2f corner = (at(x - 1, y - 1, z) + at(x, y, z)) * 0.5f - terrainArt::stoneFoot;
+				sf::Vector2f corner = (at(x - 1, y - 1, z) + at(x, y, z)) * 0.5f - terrainArt::stoneFoot;
+				corner = sf::Vector2f(std::floor(corner.x), std::floor(corner.y));   //(whole px: half way between two, which one shows is chance)
 				const sf::Vector2f tex(float(which * 68), artAt(topArt, float(terrainArt::stonesAt)));
 				const sf::Color colour = scaled(sf::Color::White, std::min(depthShade(float(low)) * 1.05f, 1.f)), height = normalColour(0.f, 0.f, 1.f, heightPx(z));
-				const sf::Vector2f box[4] = { { 1.f, 1.f }, { 67.f, 1.f }, { 67.f, terrainArt::stoneTall - 1.f }, { 1.f, terrainArt::stoneTall - 1.f } };   //(short of its cell's edge)
+				const sf::FloatRect b = terrainArt::drawnOf(topArt, which);
+				const sf::Vector2f box[4] = { { b.left, b.top }, { b.left + b.width, b.top }, { b.left + b.width, b.top + b.height }, { b.left, b.top + b.height } };
 				for (int k : { 0, 1, 2, 0, 2, 3 })
 				{
 					r.colours.push_back(sf::Vertex(corner + box[k], colour, tex + box[k]));
