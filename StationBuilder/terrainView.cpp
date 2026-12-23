@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <tuple>
 #include <limits>
 
 namespace
@@ -63,18 +64,19 @@ namespace
 //a ground's art: its colours, and beside them its normals (_normal.png), which lie as the colours do
 namespace terrainArt
 {
-	const int width = 1088, height = 824;                     //a ground's part of the sheet
+	const int width = 1088, height = 888;                     //a ground's part of the sheet
+	const int stoneTall = 128, shortTall = 64;                //its stones' cells: a file 64 px shorter has short ones
 	const int across = 16;                                    //tiles before its top and faces repeat
 	const int facesAt = 544, cratersAt = 664, stonesAt = 760; //its top is from 0: a screenful of ground, seen as the game sees it
-	const int craters = 5, stones = 16;                       //3 x 3 tiles each; 68 x 64 px each, small to large
-	const sf::Vector2f stoneFoot(34.f, 47.5f);                //where a stone stands in its cell
+	const int craters = 5, stones = 16;                       //3 x 3 tiles each; 68 px wide each, small to large
+	const sf::Vector2f stoneFoot(34.f, 111.5f);                //where a stone stands in its cell
 
 	struct sheets
 	{
 		std::map<std::string, int> places;   //by the ground's key
 		std::uint64_t generation = 0;
 		bool listed = false, loaded = false;
-		sf::Texture colours, normals;
+		sf::Texture colours, normals, ripples;
 	};
 	sheets& all()
 	{
@@ -116,13 +118,22 @@ namespace terrainArt
 		for (const auto& [key, place] : where)
 		{
 			sf::Image a, b;
-			if (!a.loadFromFile(fileOf(key)) || !b.loadFromFile(normalsOf(key)) || a.getSize() != sf::Vector2u(width, height) || b.getSize() != a.getSize())
+			if (!a.loadFromFile(fileOf(key)) || !b.loadFromFile(normalsOf(key)) || a.getSize().x != unsigned(width) ||
+				(a.getSize().y != unsigned(height) && a.getSize().y != unsigned(height - shortTall)) || b.getSize() != a.getSize())
 			{
-				std::cout << "[TERRAIN] " << fileOf(key) << " and its normals should both be " << width << " x " << height << " px" << std::endl;
+				std::cout << "[TERRAIN] " << fileOf(key) << " and its normals should both be " << width << " x " << height << " px, or " << height - shortTall << " with short stones" << std::endl;
 				continue;
 			}
-			colours.copy(a, 0, unsigned(place * height));
-			normals.copy(b, 0, unsigned(place * height));
+			const unsigned at = unsigned(place * height), stonesTall = a.getSize().y - unsigned(stonesAt);
+			for (auto& [into, from, bare] : { std::make_tuple(&colours, &a, sf::Color::Transparent), std::make_tuple(&normals, &b, sf::Color(128, 238, 191, 0)) })
+			{
+				for (unsigned y = unsigned(stonesAt); y < unsigned(height); y++)
+					for (unsigned x = 0; x < unsigned(width); x++)
+						into->setPixel(x, at + y, bare);
+				into->copy(*from, 0, at, sf::IntRect(0, 0, width, stonesAt));
+				//(short cells stand at the foot of tall ones)
+				into->copy(*from, 0, at + unsigned(height) - stonesTall, sf::IntRect(0, stonesAt, width, int(stonesTall)));
+			}
 		}
 		colours.copy(grain, 0, grainAt, sf::IntRect(), true);
 		s.colours.loadFromImage(colours);
@@ -130,7 +141,52 @@ namespace terrainArt
 		//(smaller copies for the view from further off: without them small stones break up into specks)
 		s.colours.generateMipmap();
 		s.normals.generateMipmap();
+		//the water's ripples: small ones, a slow swell, and an even noise for its edge
+		sf::Image ripples;
+		if (!ripples.loadFromFile("tiles/terrain/water.png"))
+			ripples.create(1, 1, sf::Color(128, 128, 128));
+		s.ripples.loadFromImage(ripples);
+		s.ripples.setRepeated(true);
+		s.ripples.setSmooth(true);
 	}
+	//water's place in the texture coordinates: far below the sheet (which has nothing see-through at its foot, for what
+	//draws it with no shader of its own). its depth is in its colour's alpha, from edge px over the shore down
+	const float waterAt = 65536.f, waterEdge = 12.f, waterDeep = 180.f;
+
+	//the ground's colours, and its water: more of its own colour the deeper it is, ripples that move, a pale broken edge
+	const char* colourShader = R"(
+uniform sampler2D colours;
+uniform sampler2D ripples;
+uniform float sheetHeight;
+uniform float time;
+void main()
+{
+    vec2 at = gl_TexCoord[0].xy;
+    float down = at.y * sheetHeight;
+    if (down < 60000.0)
+    {
+        gl_FragColor = texture2D(colours, at) * gl_Color;
+        return;
+    }
+    vec2 p = vec2(at.x * 1088.0, down - 65536.0) / 512.0;
+    float edge = texture2D(ripples, p * 1.7).b;
+    float d = gl_Color.a * 192.0 - 12.0 + (edge - 0.5) * 11.0;
+    if (d < 0.0)
+        discard;
+    float small = texture2D(ripples, p + time * vec2(0.012, 0.005)).r;
+    float small2 = texture2D(ripples, p * 1.31 + time * vec2(-0.009, 0.007)).r;
+    float swell = texture2D(ripples, p * 0.6 + time * vec2(0.005, -0.004)).g;
+    float clear = exp(-d / 30.0);
+    vec3 c = mix(vec3(0.05, 0.17, 0.21), vec3(0.20, 0.40, 0.38), exp(-d / 48.0));
+    float lean = clamp(0.5 + (small - 0.5) * 1.1 + (swell - 0.5) * 1.3, 0.0, 1.0);
+    c = c * (1.0 - 0.28 * lean) + vec3(0.52, 0.64, 0.70) * 0.30 * lean;
+    float fine = texture2D(ripples, p * 2.3 + time * vec2(0.014, -0.010)).r;
+    float glint = 0.55 * smoothstep(1.42, 1.80, fine + small2 + (swell - 0.5) * 0.9) * clamp(d / 24.0, 0.0, 1.0);
+    c += glint * vec3(0.85, 0.82, 0.70);
+    float cover = 1.0 - (0.30 + 0.62 * clear) * clear;
+    float foam = exp(-(d - 2.0) * (d - 2.0) / 5.0) * (0.25 + 0.5 * small);
+    gl_FragColor = vec4(mix(c, vec3(0.80, 0.85, 0.83), foam) * gl_Color.rgb, max(cover, max(foam, glint)));
+})";
 
 	//the ground's shape (the vertices' normal and height) and its art's normals together. faces and stones have their own
 	//normals; a top's or a crater's lean the ground's
@@ -142,18 +198,25 @@ uniform float grainAt;
 void main()
 {
     vec2 at = gl_TexCoord[0].xy;
+    if (at.y * sheetHeight > 60000.0)
+    {
+        gl_FragColor = gl_Color;   // (water lies level; its ripples are in its colours, which move)
+        return;
+    }
     if (texture2D(colours, at).a < 0.5)
         discard;
     vec4 art = texture2D(normals, at);
     vec3 fine = art.rgb * 2.0 - 1.0;
     vec3 shape = gl_Color.rgb * 2.0 - 1.0;
     float down = at.y * sheetHeight;
-    float part = down < grainAt ? mod(down, 824.0) : 0.0;
+    float part = down < grainAt ? mod(down, 888.0) : 0.0;
     bool own = part >= 760.0 || (part >= 544.0 && part < 664.0);
     vec3 n = own ? fine : normalize(shape + fine - vec3(0.004, 0.867, 0.498));
     gl_FragColor = vec4(n * 0.5 + 0.5, gl_Color.a + art.a);
 })";
 }
+
+float terrainMesh::waterClock = 0.f;
 
 const sf::Texture& terrainMesh::sheet()
 {
@@ -366,6 +429,14 @@ void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, i
 	for (size_t i = 0; i < palette.size(); i++)
 		if (const auto a = terrainArt::places().find(palette[i]); a != terrainArt::places().end())
 			art[i] = a->second;
+	strewn.assign(palette.size(), 0.05f);
+	wooded.assign(palette.size(), 0.f);
+	for (size_t i = 0; i < palette.size(); i++)
+		if (const groundInfo* g = findGround(palette[i]))
+		{
+			strewn[i] = float(g->strewn);
+			wooded[i] = float(g->woods);
+		}
 	siteSeed = int(_ground.detailSeed() % 9973u);
 	highest = 0;
 	for (int j = 0; j <= _ground.depth(); j++)
@@ -424,8 +495,8 @@ void terrainMesh::applyFade(int _y, int _c)
 bool terrainMesh::craterAt(int _x, int _y) const
 {
 	const double chance = hash2(_x, _y, siteSeed + 51);
-	if (chance > 0.012)
-		return false;
+	if (chance > 0.012 || builtFrom->waterLevel() > 0.0)
+		return false;   //(none where there is air and water to wear them away)
 	//(never two over one another: the likelier one stays)
 	for (int y = _y - 2; y <= _y + 2; y++)
 		for (int x = _x - 2; x <= _x + 2; x++)
@@ -729,6 +800,45 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 					layGround(shares[size_t(k)].ground, over.data(), shares[size_t(k)].ground == topGround);
 				}
 			}
+			//water over it, where it is lower than that: each triangle of the top as far up the shore as the edge may wander,
+			//at the water's height, or on the ground where that is over it. (cut under the water: no water)
+			const float water = float(_ground.waterLevel());
+			const bool wet = water > float(low);
+			if (water > 0.f && float(low) * H < water * H + terrainArt::waterEdge && (builtUncut || float((cutDeck + 1) * terrainTuning::stepsPerDeck) > water))
+				for (const auto& t : tris[alongTB ? 0 : 1])
+				{
+					struct point { float i, j, z; };
+					std::array<point, 4> shape;
+					int count = 0;
+					const float highest = water + (terrainArt::waterEdge - 1.f) / H;
+					for (int k = 0; k < 3; k++)
+					{
+						auto corner = [&](int _c) { return point{ float(x - 1 + di[_c]), float(y - 1 + dj[_c]), float(mine[size_t(_c)]) }; };
+						const point p = corner(t[k]), q = corner(t[(k + 1) % 3]);
+						if (p.z <= highest)
+							shape[size_t(count++)] = p;
+						if ((p.z <= highest) != (q.z <= highest))
+						{
+							const float f = (highest - p.z) / (q.z - p.z);
+							shape[size_t(count++)] = { p.i + (q.i - p.i) * f, p.j + (q.j - p.j) * f, highest };
+						}
+					}
+					auto put = [&](const point& _p) {
+						const float z = std::max(_p.z, water);
+						const sf::Vector2f flat = cornerX * _p.i + cornerY * _p.j;
+						const sf::Vector2f on = cornerBase + flat - sf::Vector2f(0.f, (z - float(ref)) * H);
+						const float depth = (water - _p.z) * H;
+						const sf::Vector2f tex(flat.x, flat.y + terrainArt::waterAt);
+						r.colours.push_back(sf::Vertex(on, sf::Color(255, 255, 255, sf::Uint8(std::lround(255.f * std::clamp((depth + terrainArt::waterEdge) / (terrainArt::waterEdge + terrainArt::waterDeep), 0.f, 1.f)))), tex));
+						r.normals.push_back(sf::Vertex(on, normalColour(0.f, 0.f, 1.f, heightPx(z)), tex));
+					};
+					for (int k = 2; k < count; k++)
+					{
+						put(shape[0]);
+						put(shape[size_t(k - 1)]);
+						put(shape[size_t(k)]);
+					}
+				}
 			const int topArt = art[topGround];
 			if (topArt < 0 || cutPlane)
 				continue;
@@ -745,16 +855,26 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 			//its stones: in drifts, few large. none in the flat middle (ships land there), nor on a cliff's edge
 			const int high = *std::max_element(mine.begin(), mine.end());
 			const double drift = smooth(x, y, 7.0, siteSeed + 55);
-			if (!cratered && !_ground.detailCleared(x, y) && high - low <= 2 && std::hypot(x - W * 0.5, y - _ground.depth() * 0.5) > 13.5 && hash2(x, y, siteSeed + 57) < 0.05 + 0.5 * std::max(drift - 0.45, 0.0))
+			//what grows: woods where a slow noise runs high (its share of the ground), low plants and a lone tree elsewhere
+			const bool grown = wooded[topGround] > 0.f;
+			const double thicket = grown ? 0.7 * smooth(x, y, 8.0, siteSeed + 61) + 0.3 * smooth(x, y, 3.0, siteSeed + 62) : 0.0;
+			const bool inWoods = grown && thicket > 0.68 - 0.40 * wooded[topGround];
+			const double chance = inWoods ? 0.80 : grown ? double(strewn[topGround]) : strewn[topGround] + 0.5 * std::max(drift - 0.45, 0.0) * (strewn[topGround] > 0.f && !(water > 0.f) ? 1.0 : 0.0);
+			if (!cratered && !wet && !_ground.detailCleared(x, y) && high - low <= 2 && std::hypot(x - W * 0.5, y - _ground.depth() * 0.5) > 13.5 && hash2(x, y, siteSeed + 57) < chance)
 			{
 				const double pick = hash2(x, y, siteSeed + 59);
-				const int which = std::min(int(std::pow(pick, 1.4) * terrainArt::stones), terrainArt::stones - 1);
+				const int lowPlants = 9;
+				int which = std::min(int(std::pow(pick, 1.4) * terrainArt::stones), terrainArt::stones - 1);
+				if (inWoods)
+					which = pick < 0.82 ? lowPlants + int(std::pow(pick / 0.82, 1.25) * 6.99) : 4 + int((pick - 0.82) / 0.18 * 4.99);
+				else if (grown)
+					which = pick < 0.95 ? int(pick / 0.95 * (lowPlants - 0.01)) : 13 + int((pick - 0.95) / 0.05 * 2.99);
 				const int e0 = alongTB ? 0 : 1, e1 = alongTB ? 2 : 3;
 				const float z = float(mine[size_t(e0)] + mine[size_t(e1)]) * 0.5f;   //(the top's middle, on its fold)
 				const sf::Vector2f corner = (at(x - 1, y - 1, z) + at(x, y, z)) * 0.5f - terrainArt::stoneFoot;
 				const sf::Vector2f tex(float(which * 68), artAt(topArt, float(terrainArt::stonesAt)));
 				const sf::Color colour = scaled(sf::Color::White, std::min(depthShade(float(low)) * 1.05f, 1.f)), height = normalColour(0.f, 0.f, 1.f, heightPx(z));
-				const sf::Vector2f box[4] = { { 1.f, 1.f }, { 67.f, 1.f }, { 67.f, 63.f }, { 1.f, 63.f } };   //(short of its cell's edge)
+				const sf::Vector2f box[4] = { { 1.f, 1.f }, { 67.f, 1.f }, { 67.f, terrainArt::stoneTall - 1.f }, { 1.f, terrainArt::stoneTall - 1.f } };   //(short of its cell's edge)
 				for (int k : { 0, 1, 2, 0, 2, 3 })
 				{
 					r.colours.push_back(sf::Vertex(corner + box[k], colour, tex + box[k]));
@@ -802,6 +922,19 @@ void terrainMesh::draw(sf::RenderTarget& _target, sf::RenderStates _states, set 
 			shader.setUniform("normals", sheetNormals());
 			shader.setUniform("sheetHeight", float(sheet().getSize().y));
 			shader.setUniform("grainAt", float(terrainArt::places().size()) * terrainArt::height);
+			_states.shader = &shader;
+		}
+	}
+	if (_set == set::colours && !_states.shader && sf::Shader::isAvailable())
+	{
+		static sf::Shader shader;
+		static const bool made = shader.loadFromMemory(terrainArt::colourShader, sf::Shader::Fragment);
+		if (made)
+		{
+			shader.setUniform("colours", sf::Shader::CurrentTexture);
+			shader.setUniform("ripples", terrainArt::all().ripples);
+			shader.setUniform("sheetHeight", float(sheet().getSize().y));
+			shader.setUniform("time", waterClock);
 			_states.shader = &shader;
 		}
 	}

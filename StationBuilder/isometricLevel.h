@@ -192,6 +192,8 @@ public:
 	void setGround(const terrain* _ground, int _deck) { ground = _ground; groundDeck = _deck; }
 	const terrain* groundUnder() const { return ground; }
 	bool rockIn(sf::Vector2i _tile) const;
+	//its body's water under a tile: nothing is built over it, on any deck
+	bool waterUnder(sf::Vector2i _tile) const;
 	//would something mounted outside, covering these tiles, be held on: beside the hull (a floored tile next to one of
 	//them, on this deck) or on a roof (a floor directly below one of them, on the deck below)
 	bool mountedOutside(const std::vector<sf::Vector2i>& _tiles) const;

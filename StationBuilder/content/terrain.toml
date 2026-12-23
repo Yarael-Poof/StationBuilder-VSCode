@@ -3,7 +3,8 @@
 # Grounds ([ground.<key>]): what terrain is made of, a cell (a tile across, half a deck deep) at a time. A terrain's
 # surface takes its colour from the ground under it; where the ground drops, its rock shows in bands (the strata) of
 # each cell's face colour. kg: one cell's mass. yields: the material cutting it gives (the levelling tool puts it in
-# storage, and fills with it).
+# storage, and fills with it). strewn: the share of its tiles with something on them (stones, or plants); woods: it is
+# grown over, and this share of it is woodland. Art: tiles/terrain/<key>.png and <key>_normal.png (none: plain grain).
 
 [ground.regolith]
 name = "Regolith"            # loose dust and grit over the rock: the skin of an airless world
@@ -39,6 +40,23 @@ top = "#b4c8dc"
 face = "#94acc4"
 kg = 5500
 yields = "ice"
+
+[ground.meadow]
+name = "Meadow"              # soil under grass, shrubs and trees: a temperate world's skin
+top = "#6b733f"
+face = "#5e5240"
+kg = 6500
+yields = "regolith"
+strewn = 0.38
+woods = 0.42
+
+[ground.sand]
+name = "Sand"                # shores, and the beds of lakes
+top = "#a8946c"
+face = "#8a785a"
+kg = 7500
+yields = "regolith"
+strewn = 0.05
 
 # Items: the solid rock tiles today's asteroids are made of (until asteroids are made of terrain).
 

@@ -526,6 +526,10 @@ struct groundInfo
 	double kg = 10000.0;                        //a cell of it: a tile across (2 m x 2 m), half a deck deep
 	std::string yields;                         //the solid material cutting it gives (levelling: into storage, and filling
 	                                            //with it takes it back); "" if none: it can't be cut or filled
+	double strewn = 0.05;                       //the share of its tiles with something lying or growing on them, away
+	                                            //from the thick of it
+	double woods = 0.0;                         //over 0: it is grown over (its art's cells are plants: nine low ones, then
+	                                            //seven trees), and this share of it is woods; 0: stones
 };
 //every ground in the content files
 const std::vector<groundInfo>& groundCatalogue();

@@ -290,6 +290,31 @@ int main(int argc, char** argv)
         for (int i = 0; i < 3; i++) drawDeckView(is, 0, m - sf::Vector2f(300.f, -500.f), 1.0f, true, true);
         save("ice_cliff");
     }
+    // a temperate world: the ship landed near its lake, then the whole site
+    if (const regionKindInfo* mild = findRegionKind("temperate_world"))
+    {
+        const int region = w.addRegionOfKind(*mild, 91, vec2(0.0, 40.0));
+        w.jumpTo(ship, region);
+        vessel& site = *const_cast<vessel*>(w.surfaceOf(region));
+        const int deck = -site.deckOffset;
+        w.placeOnGrid(ship, site.gridOffset + sf::Vector2i(119, 119), 0);
+        w.clearGrounds(region);
+        for (int i = 0; i < w.count(); i++) lineArt::update(w.at(i).layout, tm);
+        w.regionAt(region).sun.setTimeOfDay(0.5, lit.gameSeconds);
+        const sf::Vector2f m = site.layout.getIsoLevel(float(deck))->tileCentreWorld(sf::Vector2f(128.5f, 128.5f));
+        for (int i = 0; i < 4; i++) drawDeckView(site, deck, m, 1.6f, true, true);
+        save("mild_landed");
+        t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 5; i++) drawDeckView(site, deck, m, 1.6f, true, true);
+        std::cout << "  temperate, steady frame, lit: " << msSince(t0) / 5 << " ms" << std::endl;
+        drawDeckView(site, deck, m, 1.6f, false, true);
+        save("mild_unlit");
+        for (int i = 0; i < 3; i++) drawDeckView(site, deck, m, 9.0f, true, true);
+        save("mild_whole");
+        w.regionAt(region).sun.setTimeOfDay(0.70, lit.gameSeconds);
+        for (int i = 0; i < 3; i++) drawDeckView(site, deck, m, 1.6f, true, true);
+        save("mild_dusk");
+    }
     ImGui::SFML::Shutdown();
     std::cout << "done" << std::endl;
     return 0;

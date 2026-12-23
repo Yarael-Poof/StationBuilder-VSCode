@@ -228,7 +228,7 @@ bool isometricLevel::addObjectToTile(sf::Vector2f _tileCoords, std::string _text
 			for (int x = 0; x < size.x && fits; x++)
 			{
 				const sf::Vector2i at = origin + sf::Vector2i(x, y);
-				fits = isInLevel(at) && inArea(at) && !rockIn(at) && levelTiles[coords2TileIndex(at.x, at.y)].canPlace(type);
+				fits = isInLevel(at) && inArea(at) && !rockIn(at) && !waterUnder(at) && levelTiles[coords2TileIndex(at.x, at.y)].canPlace(type);
 				covers.push_back(at);
 			}
 		}
@@ -255,7 +255,7 @@ bool isometricLevel::addObjectToTile(sf::Vector2f _tileCoords, std::string _text
 	}
 	//one tile: in the deck's area, and something outside held on by the hull
 	const sf::Vector2i at(int(_tileCoords.x), int(_tileCoords.y));
-	if (!inArea(at) || rockIn(at) || (newObject->type && newObject->type->outside && !mountedOutside({ at })) || !target.placeObject(newObject))
+	if (!inArea(at) || rockIn(at) || waterUnder(at) || (newObject->type && newObject->type->outside && !mountedOutside({ at })) || !target.placeObject(newObject))
 	{
 		delete newObject;
 		return false;
@@ -579,6 +579,11 @@ bool isometricLevel::applyAreaText(const std::string& _text)
 		return false;
 	area = std::count(read.begin(), read.end(), char(0)) == 0 ? std::vector<char>() : read;
 	return true;
+}
+
+bool isometricLevel::waterUnder(sf::Vector2i _tile) const
+{
+	return ground && ground->underWater(_tile.x, _tile.y);
 }
 
 bool isometricLevel::rockIn(sf::Vector2i _tile) const

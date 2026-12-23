@@ -489,6 +489,7 @@ Walk out of the ship's door onto the ground, and back in the same way.
 | `top`, `top_depth` | The ground of its skin, and how many cells deep. Default regolith, 1 |
 | `rock` | The ground under the skin. Default rock |
 | `seams` | `{ ironRock = 0.12 }`: grounds in seams through the rock, and their shares |
+| `water`, `shore` | The share of the site under water, 0-0.6 (lakes in its low ground, and one near where ships land), and the ground at the water's edge and under it. Nobody walks, lands, builds or levels on water. Newly made sites only. Default 0, and its `top` |
 | `flat_radius` | Tiles of flat ground round its middle, where a ship can always land. Default 12 |
 
 `sun = { strength, azimuth, elevation, day_minutes }` gives the region its sun (strength 0-3; azimuth: degrees clockwise
@@ -548,6 +549,10 @@ nav panel's "Add terrain (test)": rolling hills, a cliff with a cave in it, seam
 | `face` | `"#rrggbb"`: its rock where the ground drops. Default: its top, darker |
 | `kg` | One cell's mass (a tile across, half a deck deep), above 0. Default 10000 |
 | `yields` | The solid material (`[material.<key>]`) cutting it gives. The levelling tool puts what it cuts in containers, and fills with it from them. Left out: the ground can't be levelled |
+| `strewn` | 0-1: how many of its tiles have something lying or growing on them. Default 0.05. Only grounds with art |
+| `woods` | 0-1: the things on its art are plants, and this share of it is woods. Default 0: they are stones |
+
+A ground's art is `tiles/terrain/<key>.png` with its normals in `<key>_normal.png`; without them it keeps a plain grain.
 
 ```toml
 [ground.ironRock]

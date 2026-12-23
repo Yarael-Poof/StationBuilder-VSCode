@@ -1318,6 +1318,8 @@ int main()
                         buildBar.warnAt(tileCoords, "nothing is built on an asteroid");   // (solid rock, and no EVA yet)
                     else if (!key.empty() && !buildBar.placesHere())
                         buildBar.warnAt(tileCoords, "only cables, pipes and item tubes go under the floor: U for the deck");
+                    else if (!key.empty() && HaxelPort.getCurrentIsoLevel()->waterUnder(hoveredTile))
+                        buildBar.warnAt(tileCoords, "nothing is built on water");
                     else if (!key.empty() && HaxelPort.getCurrentIsoLevel()->rockIn(hoveredTile))
                         buildBar.warnAt(tileCoords, "rock is in the way on this deck: level the ground first (G)");
                     else if (!key.empty() && !HaxelPort.getCurrentIsoLevel()->addObjectToTile(tileCoords, key, buildBar.placementSettings()))

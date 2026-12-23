@@ -92,6 +92,11 @@ levelPlan levellingSystem::plan(sf::Vector2i _t) const
 		p.problem = "it is too near the top of the terrain";
 		return p;
 	}
+	if (ground->underWater(x, y) || double(height) < ground->waterLevel())
+	{
+		p.problem = ground->underWater(x, y) ? "it is under water" : "water would come in: it is too low";
+		return p;
+	}
 	p.height = height;
 
 	//its corners go to that height; one it shares with a levelled tile higher up stays there (the higher terrace stays
