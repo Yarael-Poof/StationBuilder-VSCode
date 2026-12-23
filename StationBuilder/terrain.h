@@ -61,6 +61,7 @@ public:
 	{
 		std::vector<sf::Vector2f> path;
 		float half = 2.f;
+		double from = 0.0;   //how far down the river its path starts (a stretch of one)
 		//the point of it nearest to a place: how far along it that is, and how far off it the place is (right of it over 0)
 		void nearest(double _x, double _y, double& _along, double& _off) const;
 	};

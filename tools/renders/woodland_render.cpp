@@ -73,7 +73,7 @@ int main(int argc, char** argv)
                 std::printf("%-34s %-28s %7.2f ms\n", _name, _what, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count() / 20.0);
             };
             timed("a tick of the simulation", [&] { sim.step(); });
-            timed("un-highlighting every tile", [&] { site.layout.highlightAllTiles(sf::Color::White); });
+            timed("un-highlighting every tile", [&] { site.layout.highlightAllTiles(sf::Color::White, true); });
             timed("bodies beside", [&] { w.beside(site); });
             timed("tile under the mouse", [&] { pickOnTerrain(level, *site.ground, level.tileCentreWorld(sf::Vector2f(thick)), deck, false); });
         }
@@ -104,7 +104,27 @@ int main(int argc, char** argv)
                     slowest = std::max(slowest, ms);
                 }
                 std::printf("%-34s zoom out %.0fx  %-8s mean %7.1f  slowest %7.1f ms\n", _name, zoom, moving ? "walking" : "still", total / frames, slowest);
-                if (!moving)
+                if (moving)
+                {
+                    // where the slowest frame's goes, on ground not walked on yet
+                    std::vector<std::pair<std::string, double>> worst;
+                    double worstMs = 0.0;
+                    for (int i = 0; i < 40; i++)
+                    {
+                        window.setView(sf::View(middle - sf::Vector2f(24.f * float(i), 12.f * float(i)) * zoom, sf::Vector2f(float(W), float(H)) * zoom));
+                        frameTiming::taken();
+                        frameTiming::on = true;
+                        lit.draw(window, { d }, 1.f / 60.f, false, false);
+                        frameTiming::on = false;
+                        const auto parts = frameTiming::taken();
+                        double sum = 0.0;
+                        for (const auto& [part, ms] : parts) sum += ms;
+                        if (i > 0 && sum > worstMs) { worstMs = sum; worst = parts; }
+                    }
+                    for (const auto& [part, ms] : worst)
+                        std::printf("        slowest: %-34s %7.2f ms\n", part.c_str(), ms);
+                }
+                else
                 {
                     // where a standing frame's time goes (waiting for the card after each part, so together a little more)
                     frameTiming::taken();

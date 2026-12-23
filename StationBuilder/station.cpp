@@ -362,8 +362,15 @@ void station::highlightTile(sf::Vector2f _tileCoords, sf::Color _colour)
 		isoLayerList[currentLevel].setTileColour(_tileCoords, _colour);
 }
 
-void station::highlightAllTiles(sf::Color _colour)
+void station::highlightAllTiles(sf::Color _colour, bool _builtOnly)
 {
+	if (_builtOnly)
+	{
+		isometricLevel& level = isoLayerList[currentLevel];
+		for (const int i : level.builtTiles())
+			level.levelTiles[size_t(i)].setTileObjectColour(_colour);
+		return;
+	}
 	for (int y = 1; y < isoLayerList[currentLevel].getSizeH() + 1; y++)
 	{
 		for (int x = 1; x < isoLayerList[currentLevel].getSizeW() + 1; x++)

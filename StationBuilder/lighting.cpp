@@ -842,6 +842,38 @@ namespace lighting
 				right = std::min(right, sr);
 				bottom = std::min(bottom, sb);
 			}
+			//out on terrain every deck is drawn built-only and nearly all of their tiles are bare: only the ones with something
+			//on them, or someone, are gone to, in the same order as going to them all
+			struct stop { int y, x; size_t deck; };
+			std::vector<stop> stops;
+			bool onlyStops = false;
+			for (const deck& d : _decks)
+				onlyStops = onlyStops || d.ground;
+			for (const deck& d : _decks)
+				onlyStops = onlyStops && d.builtOnly && turning::wrap(d.level->getHeading()) == 0;
+			if (onlyStops)
+			{
+				for (size_t k = 0; k < _decks.size(); k++)
+				{
+					const deck& d = _decks[k];
+					const int wide = int(d.level->getSizeW());
+					auto add = [&](int _x, int _y) {
+						const int gx = _x + d.offset.x, gy = _y + d.offset.y;
+						if (gx >= left && gx <= right && gy >= top && gy <= bottom)
+							stops.push_back({ gy, gx, k });
+					};
+					for (const int i : d.level->builtTiles())
+						add(i % wide + 1, i / wide + 1);
+					if (_withFigures)
+						for (const figure* f : d.figures)
+							add(f->after.x, f->after.y);
+				}
+				std::sort(stops.begin(), stops.end(), [](const stop& _a, const stop& _b) {
+					return _a.y != _b.y ? _a.y < _b.y : _a.x != _b.x ? _a.x < _b.x : _a.deck < _b.deck; });
+				stops.erase(std::unique(stops.begin(), stops.end(), [](const stop& _a, const stop& _b) {
+					return _a.y == _b.y && _a.x == _b.x && _a.deck == _b.deck; }), stops.end());
+			}
+			size_t nextStop = 0;
 			std::vector<int> groundDone(_decks.size(), 0);
 			//(decks drawn together are all turned the same way; one with terrain never is, so there a row is one of the grid's)
 			const turning::order order{ _decks.front().level->getHeading(), left, top, right, bottom };
@@ -864,15 +896,12 @@ namespace lighting
 						groundDone[k] = x1;
 					}
 				};
-				for (int column = 0; column < order.columns(); column++)
-					for (size_t k = 0; k < _decks.size(); k++)
-					{
+				auto visitTile = [&](size_t k, sf::Vector2i onGrid) {
 						const deck& d = _decks[k];
 						isometricLevel& level = *d.level;
-						const sf::Vector2i onGrid = order.at(row, column);
 						const int gx = onGrid.x, x = onGrid.x - d.offset.x, y = onGrid.y - d.offset.y;
 						if (!level.isInLevel(sf::Vector2i(x, y)) || !level.inArea(sf::Vector2i(x, y)))
-							continue;
+							return;
 						tile& t = level.levelTiles[size_t(level.coords2TileIndex(x, y))];
 						//(a bare tile of a deck drawn built-only has nothing to draw, but whoever stands there still is: the
 						//player out on open ground)
@@ -887,7 +916,7 @@ namespace lighting
 							_visit(k, *_o, sf::Vector2i(x, y));
 						});
 						if (!_withFigures)
-							continue;
+							return;
 						for (const figure* f : d.figures)
 						{
 							if (!f->sprite || f->after != sf::Vector2i(x, y) || !d.moved.transformRect(f->sprite->getGlobalBounds()).intersects(_within))
@@ -907,7 +936,14 @@ namespace lighting
 										_visit(k, *wall, o);
 							}
 						}
-					}
+				};
+				if (onlyStops)
+					for (; nextStop < stops.size() && stops[nextStop].y <= gy; nextStop++)
+						visitTile(stops[nextStop].deck, sf::Vector2i(stops[nextStop].x, stops[nextStop].y));
+				else
+					for (int column = 0; column < order.columns(); column++)
+						for (size_t k = 0; k < _decks.size(); k++)
+							visitTile(k, order.at(row, column));
 				groundUpTo(right);
 			}
 		};

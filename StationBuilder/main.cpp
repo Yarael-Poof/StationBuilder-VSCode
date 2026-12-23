@@ -1228,7 +1228,7 @@ int main()
         if (starry)
             stars.draw(window);
         lighting.overBackdrop = starry;
-        HaxelPort.highlightAllTiles(sf::Color::White);
+        HaxelPort.highlightAllTiles(sf::Color::White, here.ground != nullptr);
         // lights, heaters and other loads look as bright as the power they are getting (after the colour reset above,
         // before the cursor highlight below)
         power.update();

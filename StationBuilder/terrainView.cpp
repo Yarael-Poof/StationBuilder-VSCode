@@ -618,6 +618,35 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 				if (const std::uint8_t g = _ground.cell(x, y, z); g != 0)
 					t.under = g;
 		}
+	//the stretch of each river that comes near this chunk (past riverReach tiles off it there is no current)
+	std::vector<terrain::river> riversNear;
+	for (const terrain::river& v : rivers)
+	{
+		const float riverReach = 9.f;
+		size_t first = v.path.size(), last = 0;
+		double run = 0.0, from = 0.0;
+		for (size_t k = 0; k < v.path.size(); k++)
+		{
+			if (k > 0)
+				run += std::hypot(double(v.path[k].x - v.path[k - 1].x), double(v.path[k].y - v.path[k - 1].y));
+			const sf::Vector2f p = v.path[k];
+			if (p.x < float(xFrom) - riverReach || p.x > float(xTo) + riverReach || p.y < float(_row) - riverReach || p.y > float(_row) + riverReach)
+				continue;
+			if (first == v.path.size())
+			{
+				first = k;
+				from = run;
+			}
+			last = k;
+		}
+		if (first >= last)
+			continue;
+		terrain::river part;
+		part.half = v.half;
+		part.from = from;
+		part.path.assign(v.path.begin() + std::ptrdiff_t(first), v.path.begin() + std::ptrdiff_t(last) + 1);
+		riversNear.push_back(part);
+	}
 	auto shownAt = [&](int _x, int _y) -> const shownTile& {
 		static const shownTile none;
 		if (_x < xFrom - 1 || _x > xTo + 1 || _y < _row - 1 || _y > _row + 1)
@@ -888,10 +917,11 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 						const sf::Vector2f on = cornerBase + flat - sf::Vector2f(0.f, (z - float(ref)) * H);
 						const float depth = (water - _p.z) * H;
 						double along = 0.0, off = 1e6;
-						for (const terrain::river& v : rivers)
+						for (const terrain::river& v : riversNear)
 						{
 							double a = 0.0, o = 0.0;
 							v.nearest(_p.i, _p.j, a, o);
+							a += v.from;
 							if (std::abs(o) < std::abs(off))
 							{
 								along = a;
@@ -1004,11 +1034,21 @@ void terrainMesh::draw(sf::RenderTarget& _target, sf::RenderStates _states, set 
 		static const bool made = shader.loadFromMemory(terrainArt::colourVertexShader, terrainArt::colourShader);
 		if (made)
 		{
-			shader.setUniform("colours", sf::Shader::CurrentTexture);
-			shader.setUniform("ripples", terrainArt::all().ripples);
-			shader.setUniform("sheetHeight", float(sheet().getSize().y));
-			shader.setUniform("time", waterClock);
-			shader.setUniform("lift", float(builtDeck * terrainTuning::stepsPerDeck) * H);
+			//(set only as they change: this is called for every row, and setting one is slow)
+			static float tall = -1.f, clockSet = -1.f, liftSet = 0.f;
+			static bool any = false;
+			const float tallNow = float(sheet().getSize().y), lift = float(builtDeck * terrainTuning::stepsPerDeck) * H;
+			if (!any || tall != tallNow)
+			{
+				shader.setUniform("colours", sf::Shader::CurrentTexture);
+				shader.setUniform("ripples", terrainArt::all().ripples);
+				shader.setUniform("sheetHeight", tall = tallNow);
+			}
+			if (!any || clockSet != waterClock)
+				shader.setUniform("time", clockSet = waterClock);
+			if (!any || liftSet != lift)
+				shader.setUniform("lift", liftSet = lift);
+			any = true;
 			_states.shader = &shader;
 		}
 	}
