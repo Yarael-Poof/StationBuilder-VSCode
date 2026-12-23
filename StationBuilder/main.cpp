@@ -35,6 +35,7 @@
 #include "navView.h"
 #include "shipView.h"
 #include "surroundings.h"
+#include "helm.h"
 #include "turning.h"
 #include "lighting.h"
 #include "player.h"
@@ -561,6 +562,28 @@ int main()
     bool centreOnShip = false;
     // the bodies round a ship under way that aren't on its grid, drawn apart (surroundings.h)
     surroundings::painter roundAbout;
+    // the ship flown by hand from its flight console (helm.h). taking the helm shows the ship from outside; letting go goes
+    // back to the view there was
+    helmControl helm;
+    bool insideBeforeHelm = false;
+    auto takeHelm = [&]() {
+        if (!helm.take(universe, you))
+            return;
+        insideBeforeHelm = !showExterior;
+        setExterior(true);
+        if (you.vessel != universe.viewedNumber())
+            universe.requestView(you.vessel);
+        centreOnShip = true;
+        cameraFollows = false;
+    };
+    auto leaveHelm = [&]() {
+        helm.letGo(universe);
+        if (insideBeforeHelm && showExterior)
+        {
+            setExterior(false);
+            cameraFollows = true;
+        }
+    };
     // how the ship on screen is turned (shipView.h), and which it was
     shipView::attitude turnedTo;
     const vessel* turnedVessel = nullptr;
@@ -587,6 +610,7 @@ int main()
             leaveBuildModes();
             blueprintMaker.stop();
             selection.clear();
+            helm.forget();
             worldFiles::load(universe, gameMaster, textureMaster);   // (with what was marked for repair and levelling)
         }
         if (const int next = universe.takeViewChange(); next >= 0 && next != universe.viewedNumber())
@@ -757,6 +781,8 @@ int main()
                         showInventory = false;
                     else if (showNav)
                         setNav(false);
+                    else if (helm.held())
+                        leaveHelm();
                     else if (showExterior)
                         setExterior(false);
                     else if (HaxelPort.getBuildMode())
@@ -867,6 +893,8 @@ int main()
                             blueprintMaker.startSelecting();
                         }
                     }
+                    else if (event.key.code == sf::Keyboard::E && !showNav && !helm.held() && !HaxelPort.getBuildMode() && !blueprintMaker.active() && !deckTools.active())
+                        takeHelm();   // (by a flight console)
                     else if (event.key.code == sf::Keyboard::O)
                         setExterior(!showExterior);
                     else if (event.key.code == sf::Keyboard::N)
@@ -945,7 +973,8 @@ int main()
             you.placeAtStart(0, 0, *universe.home().layout.getIsoLevel(0.f));   // a game loaded from before there was a player
         const bool modifier = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift) ||
             sf::Keyboard::isKeyPressed(sf::Keyboard::LControl) || sf::Keyboard::isKeyPressed(sf::Keyboard::RControl);
-        if (you.placed && !showNav && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier &&
+        // (at the helm they fly the ship instead)
+        if (you.placed && !showNav && !helm.held() && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier &&
             you.vessel >= 0 && you.vessel < universe.count())
         {
             sf::Vector2f way;
@@ -1174,6 +1203,21 @@ int main()
                 cameraFollows = true;
         }
         nav.readControls(universe, showNav && window.hasFocus() && !ImGui::GetIO().WantTextInput);
+        // the helm: the keys fly the ship while it is on screen (on the nav map they do as the map has it)
+        if (helm.held() && !showNav)
+        {
+            const bool flies = helm.shipNumber() == universe.viewedNumber() && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier;
+            if (!helm.update(universe, you, flies ? helmControl::keysDown() : manualControls()))
+                leaveHelm();
+        }
+        if (!showNav)
+        {
+            const bool wasHeld = helm.held();
+            if (helm.drawPanel(universe, you, !HaxelPort.getBuildMode() && !blueprintMaker.active() && !deckTools.active(), panelScale, fonts.panel))
+                takeHelm();
+            else if (wasHeld && !helm.held())
+                leaveHelm();
+        }
         // which vessel is on screen
         // (and on a world with a day, its time of day)
         gui::label(ImVec2(60, 26), ImVec2(380, 18), here.name + (here.region >= 0 ? "  (" + universe.regionAt(here.region).name + ")" +

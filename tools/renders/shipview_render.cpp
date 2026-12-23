@@ -7,6 +7,9 @@
 #include "content.h"
 #include "decks.h"
 #include "exteriorView.h"
+#include "helm.h"
+#include "player.h"
+#include "tileCatalogue.h"
 #include "lineArt.h"
 #include "shipView.h"
 #include "uiTheme.h"
@@ -89,6 +92,60 @@ int main(int argc, char** argv)
         grab.update(window);
         grab.copyToImage().saveToFile(out + "_" + s.name + ".png");
         window.display();
+    }
+    // the helm's panel (helm.h): offered by the console, held under way near the station, and held while parked
+    {
+        ship.region = 0;
+        ship.travel.phase = 0;
+        f.velocity = vec2(3.0, 0.0);
+        f.position = home.flight.position + vec2(80.0, 0.0);
+        player you;
+        you.placed = true;
+        you.vessel = w.numberOf(ship);
+        const isometricLevel& deck = *ship.layout.getIsoLevel(0.f);
+        for (const int i : deck.builtTiles())
+            deck.levelTiles[size_t(i)].forEachObject([&](tileObject* _o) {
+                if (_o->type && _o->type->helm)
+                    you.position = sf::Vector2f(float(i % int(deck.getSizeW()) + 1), float(i / int(deck.getSizeW()) + 1));
+            });
+        helmControl helm;
+        sf::Image sheet;
+        sheet.create(1600, 3 * 90);
+        for (int k = 0; k < 3; k++)
+        {
+            if (k == 1)
+            {
+                helm.take(w, you);
+                manualControls keys;
+                keys.thrust = 1.0;
+                helm.update(w, you, manualControls());
+                helm.update(w, you, keys);
+            }
+            if (k == 2)
+            {
+                f.holdHere();
+                w.placeOnGrid(ship, { 60, 0 }, 0);
+                manualControls keys;
+                keys.thrust = 1.0;
+                helm.update(w, you, keys);
+            }
+            window.clear(sf::Color(12, 13, 17));
+            for (int i = 0; i < 2; i++)
+            {
+                ImGui::SFML::Update(window, sf::seconds(1.f / 60.f));
+                helm.drawPanel(w, you, true, 1.f, panel);
+                if (i == 0)
+                    ImGui::EndFrame();
+            }
+            ImGui::SFML::Render(window);
+            sf::Texture grab;
+            grab.create(window.getSize().x, window.getSize().y);
+            grab.update(window);
+            sheet.copy(grab.copyToImage(), 0, k * 90, sf::IntRect(0, 810, 1600, 90));
+            window.display();
+        }
+        sheet.saveToFile(out + "_helm.png");
+        w.leaveGrid(ship);
     }
     // the eight headings: four across, two down (0 to 3, then 4 to 7)
     ship.region = 0;

@@ -105,6 +105,7 @@ bases, plus a fleet of spacecraft, and build all of them in the same tile editor
 | Left click | Place, bulldoze, or select a tile, depending on the mode |
 | Buttons on the left | Build mode, bulldoze, views, copy, blueprints, decks, exterior, save and load |
 | W, A, S, D | Walk the player (up, left, down, right on the screen); the camera follows |
+| E | Take the helm next to a ship's flight console: W and S thrust forwards and back, A and D turn, Q and E slide; Esc lets go |
 | H, Tab, 1-5 | The player's torch; its inventory; the hotbar slot in hand |
 | Space, F1, F2, F3 | Pause, and run at 1x, 2x or 4x speed |
 | Page Up, Page Down | The deck above or below |
