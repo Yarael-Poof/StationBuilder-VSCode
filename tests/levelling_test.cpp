@@ -227,6 +227,20 @@ int main()
             const bool found = w2.landingPlace(ship, overLake, down, deck, 200);
             check(wetFeet(ship.gridOffset) == 0 && wetFeet(overLake) > 0 && found && wetFeet(down) == 0, "it lands beside a lake, not on it (" +
                 std::to_string(wetFeet(overLake)) + " of its tiles would be over the lake, " + std::to_string(found ? wetFeet(down) : -1) + " are where it comes down)");
+            // a tool's colour on a bare tile (its background) goes with the quick reset too
+            isometricLevel& deckHome = *home.layout.getIsoLevel(0.f);
+            home.layout.setCurrentLevel(0);
+            auto colourOf = [](const tile& _t) { sf::Color c = sf::Color::Transparent; _t.forEachObject([&](tileObject* _o) { c = _o->getColor(); }); return c; };
+            size_t bare = 0;
+            while (bare < deckHome.levelTiles.size() && (deckHome.levelTiles[bare].hasAnything() || colourOf(deckHome.levelTiles[bare]) == sf::Color::Transparent))
+                bare++;
+            const bool anyBare = bare < deckHome.levelTiles.size();
+            const int wide = int(deckHome.getSizeW());
+            if (anyBare)
+                home.layout.highlightTile(sf::Vector2f(float(int(bare) % wide + 1), float(int(bare) / wide + 1)), sf::Color::Yellow);
+            const bool tinted = anyBare && colourOf(deckHome.levelTiles[bare]) == sf::Color::Yellow;
+            home.layout.highlightAllTiles(sf::Color::White, true);
+            check(tinted && colourOf(deckHome.levelTiles[bare]) == sf::Color::White, "a highlighted bare tile is set back");
             // building: refused over water on every deck, though there is no rock in the way
             const int waterDeck = int(g.waterLevel()) / terrainTuning::stepsPerDeck;
             int built = 0, blocked = 0;

@@ -70,6 +70,7 @@ private:
 	int currentLevel = 0;
 	textureManager* textureMaster;
 	std::vector<isometricLevel> isoLayerList;
+	std::vector<std::pair<int, sf::Vector2i>> coloured;   //tiles highlighted since the last highlightAllTiles, by deck
 	std::string debugErrorString = "[ERROR] from [Station].";
 	std::string debuginfoString = "[INFO] from [Station].";
 };

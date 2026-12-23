@@ -107,6 +107,9 @@ int main(int argc, char** argv)
                 if (moving)
                 {
                     // where the slowest frame's goes, on ground not walked on yet
+                    // (then walked again: the ground is made by then)
+                    for (const char* ground : { "new", "made" })
+                    {
                     std::vector<std::pair<std::string, double>> worst;
                     double worstMs = 0.0;
                     for (int i = 0; i < 40; i++)
@@ -122,7 +125,8 @@ int main(int argc, char** argv)
                         if (i > 0 && sum > worstMs) { worstMs = sum; worst = parts; }
                     }
                     for (const auto& [part, ms] : worst)
-                        std::printf("        slowest: %-34s %7.2f ms\n", part.c_str(), ms);
+                        std::printf("        slowest, %s ground: %-34s %7.2f ms\n", ground, part.c_str(), ms);
+                    }
                 }
                 else
                 {
