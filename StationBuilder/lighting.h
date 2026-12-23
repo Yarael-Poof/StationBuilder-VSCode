@@ -74,6 +74,7 @@ namespace lighting
 		float level = 0.f;            //the half step of the terrain it lies at
 		sf::Vector3f colour = sf::Vector3f(0.6f, 0.65f, 0.65f);
 		bool on() const { return all > 0.001f || low > 0.001f; }
+		float rain = 0.f;             //how hard it rains now, 0..1: the sun duller, the ground wet, and drops falling outdoors
 	};
 
 	struct settings

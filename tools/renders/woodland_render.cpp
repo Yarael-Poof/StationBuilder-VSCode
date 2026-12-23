@@ -153,6 +153,8 @@ int main(int argc, char** argv)
     measure("woodland", "temperate_world", true, false);
     measure("woodland with haze", "temperate_world", true, true);
     measure("the same land, nothing growing", "temperate_world", false, false);
+    measure("a coast", "temperate_coast", true, true);
+    measure("a wetland in the rain", "temperate_wetland", true, true);
     measure("a dusty moon", "dusty_moon", true, false);
     ImGui::SFML::Shutdown();
     return 0;

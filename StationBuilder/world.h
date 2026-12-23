@@ -265,6 +265,7 @@ public:
 	//the region's planet surface (a body of kind surface with terrain), or nullptr
 	const vessel* surfaceOf(int _region) const;
 	//the haze in a region's air (its kind's), lying at its site's water, or its flat ground if it has none
+	static float rainAt(const regionKindInfo& _kind, std::uint32_t _seed, double _seconds);   //how hard it rains, 0..1: showers that come and go
 	lighting::haze airOf(int _region) const;
 	//a landing site: the region's planet surface, made from its kind (terrainMaker::site), in the middle of the region's
 	//grid with its flat ground at the grid's deck 0 (where ships park): decks up through its height, all open

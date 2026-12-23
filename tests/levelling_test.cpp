@@ -293,6 +293,54 @@ int main()
         }
     }
 
+    // ---- a coast, islands, and a wetland where it rains ----
+    for (const char* key : { "temperate_coast", "temperate_isles", "temperate_wetland" })
+    {
+        simulationManager sim2;
+        world w2(tm, sim2);
+        vessel& home = w2.add("home", false);
+        decks::derelictStation(home.layout);
+        for (int i = 0; i < 3; i++) sim2.step();
+        const regionKindInfo* kind = findRegionKind(key);
+        std::string why;
+        const int n = kind ? w2.debugLand(*kind, &why) : -1;
+        check(n >= 0, std::string("debug landing on ") + key + " (" + why + ")");
+        if (n < 0)
+            continue;
+        const int region = w2.at(n).region;
+        const terrain& g = *w2.surfaceOf(region)->ground;
+        int wet = 0, salt = 0, trodden = 0, middleWet = 0;
+        for (int y = 1; y <= g.depth(); y++)
+            for (int x = 1; x <= g.width(); x++)
+            {
+                const bool under = g.underWater(x, y);
+                wet += under;
+                salt += under && g.seaAt(x - 0.5, y - 0.5) > 0.5f;
+                trodden += under && g.standable(x, y);
+                middleWet += under && std::hypot(x - g.width() * 0.5, y - g.depth() * 0.5) < kind->surface.flatRadius;
+            }
+        const int all = g.width() * g.depth(), sea = kind->surface.sea;
+        const bool share = sea == 1 ? salt > all / 10 && salt < all / 2 : sea == 2 ? salt > all / 2 && salt == wet : salt == 0 && wet > all / 10;
+        check(share && trodden == 0 && middleWet == 0 && g.openSea().on == (sea != 0), std::to_string(salt * 100 / all) + "% of it is sea, " + std::to_string((wet - salt) * 100 / all) +
+            "% other water; the middle is dry");
+        const std::string file = std::string(SB_WORK_DIR) + "/sea.dat";
+        terrain back;
+        const bool kept = g.save(file, why) && back.load(file, why);
+        check(kept && back.sameAs(g) && back.openSea().on == g.openSea().on && std::abs(back.openSea().from - g.openSea().from) < 0.02f &&
+            std::abs(back.openSea().way.x - g.openSea().way.x) < 0.001f && std::abs(back.openSea().way.y - g.openSea().way.y) < 0.001f, "its sea saved and loaded");
+        int raining = 0;
+        float hardest = 0.f;
+        for (int i = 0; i < 2000; i++)
+        {
+            const float rain = world::rainAt(*kind, 7u, i * 60.0);
+            raining += rain > 0.f;
+            hardest = std::max(hardest, rain);
+        }
+        const bool rains = kind->rainHeavy > 0.0;
+        check((rains ? raining > 1000 && raining < 1800 && std::abs(hardest - float(kind->rainHeavy)) < 0.01f : raining == 0) && w2.airOf(0).rain == 0.f,
+            "rain " + std::to_string(raining / 20) + "% of the time, none in space");
+    }
+
     // ---- the debug landing: straight to a planet ----
     {
         simulationManager sim2;

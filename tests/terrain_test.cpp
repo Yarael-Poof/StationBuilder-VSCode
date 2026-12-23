@@ -159,7 +159,7 @@ int main()
         // a file from before it was kept (the same, without its end) still reads
         std::ifstream whole(cases + "/cleared.dat", std::ios::binary);
         const std::string bytes((std::istreambuf_iterator<char>(whole)), std::istreambuf_iterator<char>());
-        std::ofstream(cases + "/older.dat", std::ios::binary).write(bytes.data(), std::streamsize(bytes.size() - 20));
+        std::ofstream(cases + "/older.dat", std::ios::binary).write(bytes.data(), std::streamsize(bytes.rfind("DET1")));
         terrain older, again;
         check(older.load(cases + "/older.dat", error) && older.sameAs(patch) && older.clearedTiles().empty() && again.load(cases + "/older.dat", error) &&
             again.detailSeed() == older.detailSeed(), "a file from before that: read, nothing cleared, placed the same each time");

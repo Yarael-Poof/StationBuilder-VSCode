@@ -68,6 +68,9 @@ public:
 	static const sf::Texture& sheetNormals();
 	//seconds: how far its water's ripples have moved on (set by whoever draws it)
 	static float waterClock;
+	//the sky its water mirrors (as lit by the light on the ground), and how hard it rains on it (set the same way)
+	static sf::Vector3f waterSky;
+	static float rain;
 	static const sf::Texture& ripples();
 
 private:
@@ -94,6 +97,7 @@ private:
 	std::vector<sf::Color> tops, faces;   //the grounds' colours, by palette number
 	std::vector<float> strewn, wooded;    //how much lies on each, and how much of it is woods (groundInfo)
 	std::vector<int> art;                 //the grounds' places on the sheet, by palette number; -1: no art, so the grain
+	bool sea = false;                     //some of its water is the sea (terrain::seaAt)
 	std::vector<terrain::river> rivers;   //its rivers, for their currents
 	int siteSeed = 0;                     //where its stones and craters are (terrain::detailSeed)
 	size_t clearedSeen = 0;               //how many of its cleared tiles are cleared here

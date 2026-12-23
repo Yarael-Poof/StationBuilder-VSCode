@@ -200,6 +200,9 @@ uniform sampler2D ripples;
 uniform float sheetHeight;
 uniform float time;
 varying vec2 lies;
+uniform vec3 sky;
+uniform float rain;
+float chance(vec2 cell) { return fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); }
 void main()
 {
     vec2 at = gl_TexCoord[0].xy;
@@ -213,13 +216,16 @@ void main()
     vec2 river = vec2(at.x * 1088.0, down - 65536.0);
     float edge = texture2D(ripples, p * 1.7).b;
     float d = gl_Color.a * 192.0 - 12.0 + (edge - 0.5) * 11.0;
+    // (its blue is less than its red the more it is the sea) the sea runs up the beach and back
+    float sea = clamp((1.0 - gl_Color.b / max(gl_Color.r, 0.004)) * 2.0, 0.0, 1.0);
+    d += sea * 4.0 * sin(time * 0.75 + edge * 5.0);
     if (d < 0.0)
         discard;
     float small = texture2D(ripples, p + time * vec2(0.012, 0.005)).r;
     float small2 = texture2D(ripples, p * 1.31 + time * vec2(-0.009, 0.007)).r;
     float swell = texture2D(ripples, p * 0.6 + time * vec2(0.005, -0.004)).g;
     // 1: in a river; 0: still water. a deep lake it runs into swallows its current
-    float current = (1.0 - smoothstep(110.0, 230.0, abs(river.x))) * (1.0 - smoothstep(62.0, 105.0, d));
+    float current = (1.0 - sea) * (1.0 - smoothstep(110.0, 230.0, abs(river.x))) * (1.0 - smoothstep(62.0, 105.0, d));
     if (current > 0.0)
     {
         // a river's ripples run down it, drawn out along it
@@ -229,15 +235,40 @@ void main()
         swell = mix(swell, texture2D(ripples, vec2(r.y * 0.5 - time * 0.040, r.x * 1.6)).g, current);
     }
     float clear = exp(-d / 30.0);
-    vec3 c = mix(vec3(0.05, 0.17, 0.21), vec3(0.20, 0.40, 0.38), exp(-d / 48.0));
+    vec3 c = mix(mix(vec3(0.05, 0.17, 0.21), vec3(0.05, 0.13, 0.19), sea), mix(vec3(0.20, 0.40, 0.38), vec3(0.18, 0.35, 0.36), sea), exp(-d / 48.0));
     float lean = clamp(0.5 + (small - 0.5) * 1.1 + (swell - 0.5) * 1.3, 0.0, 1.0);
-    c = c * (1.0 - 0.28 * lean) + vec3(0.52, 0.64, 0.70) * 0.30 * lean;
+    lean = clamp(lean + sea * (small2 - 0.5) * 0.9, 0.0, 1.0);
+    c = c * (1.0 - 0.28 * lean) + sky * 0.30 * lean;
     float fine = mix(texture2D(ripples, p * 2.3 + time * vec2(0.014, -0.010)).r, small, current);
-    float glint = 0.55 * smoothstep(1.42, 1.80, fine + small2 + (swell - 0.5) * 0.9) * clamp(d / 24.0, 0.0, 1.0);
-    c += glint * vec3(0.85, 0.82, 0.70);
+    float glint = 0.55 * smoothstep(1.42 + 0.06 * sea, 1.80 + 0.02 * sea, fine + small2 + (swell - 0.5) * 0.9) * clamp(d / 24.0, 0.0, 1.0);
+    glint *= (1.0 - 0.8 * rain) * (1.0 - 0.75 * sea * clamp(2.0 - sky.r, 0.0, 1.0));
+    c += glint * (sky * 0.9 + vec3(0.38, 0.24, 0.07) + vec3(0.7, 0.1, -0.35) * max(sky.r - 1.0, 0.0));
     float cover = 1.0 - (0.30 + 0.62 * clear) * clear;
     float foam = exp(-(d - 2.0) * (d - 2.0) / 5.0) * (0.25 + 0.5 * small);
-    gl_FragColor = vec4(mix(c, vec3(0.80, 0.85, 0.83), foam) * gl_Color.rgb, max(cover, max(foam, glint)));
+    if (sea > 0.0)
+    {
+        // waves come in towards the shore and break: a front, and foam thinning out behind it, in patches
+        float torn = texture2D(ripples, p * 3.1 + time * vec2(0.006, 0.004)).r * 0.6 + texture2D(ripples, p * 7.3).r * 0.4;
+        float wave = fract(d / 34.0 + time * 0.11 + (swell - 0.5) * 1.6 + (edge - 0.5) * 0.7);
+        float front = smoothstep(0.0, 0.07, wave) * (1.0 - smoothstep(0.07, 0.62, wave));
+        float near = exp(-max(d, 0.0) / 46.0);
+        float surf = front * near * smoothstep(0.34, 0.62, torn + 0.12 * near) * 1.15;
+        // and further out a crest turns white here and there
+        surf += 0.40 * smoothstep(0.74, 0.90, small * 0.5 + torn * 0.5) * (1.0 - near);
+        foam = max(foam, sea * clamp(surf, 0.0, 0.9));
+    }
+    if (rain > 0.0)
+    {
+        // rings where drops fall
+        vec2 q = lies / vec2(15.0, 9.0);
+        vec2 cell = floor(q);
+        float beat = time * 1.3 + chance(cell) * 9.0;
+        float age = fract(beat);
+        vec2 off = q - cell - 0.5 - 0.3 * vec2(chance(cell + floor(beat)) - 0.5, chance(cell - floor(beat)) - 0.5);
+        float ring = 1.0 - smoothstep(0.0, 0.11, abs(length(off) - age * 0.42));
+        c += sky * ring * (1.0 - age) * 0.55 * rain * step(chance(cell * 1.7 + floor(beat)), 0.55);
+    }
+    gl_FragColor = vec4(mix(c, vec3(0.80, 0.85, 0.83), foam) * gl_Color.r, max(cover, max(foam, glint)));
 })";
 
 	//the ground's shape (the vertices' normal and height) and its art's normals together. faces and stones have their own
@@ -269,6 +300,8 @@ void main()
 }
 
 float terrainMesh::waterClock = 0.f;
+sf::Vector3f terrainMesh::waterSky(0.52f, 0.64f, 0.70f);
+float terrainMesh::rain = 0.f;
 
 const sf::Texture& terrainMesh::sheet()
 {
@@ -497,6 +530,7 @@ void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, i
 		}
 	siteSeed = int(_ground.detailSeed() % 9973u);
 	rivers = _ground.rivers();
+	sea = _ground.openSea().on;
 	highest = 0;
 	for (int j = 0; j <= _ground.depth(); j++)
 		for (int i = 0; i <= _ground.width(); i++)
@@ -930,7 +964,8 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 						}
 						const float across = std::clamp(float(off) * terrainArt::riverTile, -terrainArt::riverNone, terrainArt::riverNone);
 						const sf::Vector2f tex(across, float(along) * terrainArt::riverTile + terrainArt::waterAt);
-						r.colours.push_back(sf::Vertex(on, sf::Color(255, 255, 255, sf::Uint8(std::lround(255.f * std::clamp((depth + terrainArt::waterEdge) / (terrainArt::waterEdge + terrainArt::waterDeep), 0.f, 1.f)))), tex));
+						const sf::Uint8 blue = sf::Uint8(sea ? 255 - std::lround(127.f * _ground.seaAt(_p.i, _p.j)) : 255);
+						r.colours.push_back(sf::Vertex(on, sf::Color(255, 255, blue, sf::Uint8(std::lround(255.f * std::clamp((depth + terrainArt::waterEdge) / (terrainArt::waterEdge + terrainArt::waterDeep), 0.f, 1.f)))), tex));
 						r.normals.push_back(sf::Vertex(on, normalColour(0.f, 0.f, 1.f, heightPx(z)), tex));
 					};
 					for (int k = 2; k < count; k++)
@@ -1048,6 +1083,15 @@ void terrainMesh::draw(sf::RenderTarget& _target, sf::RenderStates _states, set 
 				shader.setUniform("time", clockSet = waterClock);
 			if (!any || liftSet != lift)
 				shader.setUniform("lift", liftSet = lift);
+			static sf::Vector3f skySet;
+			static float rainSet = -1.f;
+			if (!any || skySet != waterSky)
+			{
+				skySet = waterSky;
+				shader.setUniform("sky", sf::Glsl::Vec3(waterSky));
+			}
+			if (!any || rainSet != rain)
+				shader.setUniform("rain", rainSet = rain);
 			any = true;
 			_states.shader = &shader;
 		}

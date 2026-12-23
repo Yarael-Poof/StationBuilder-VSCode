@@ -1701,6 +1701,10 @@ namespace content
 				s.topDepth = int(q.number("top_depth", s.topDepth, false, 0.0, 6.0));
 				s.craters = int(q.number("craters", s.craters, false, 0.0, 60.0));
 				s.water = q.number("water", s.water, false, 0.0, 0.6);
+				const std::string sea = q.text("sea", "none");
+				if (sea != "none" && sea != "coast" && sea != "islands")
+					q.fieldError("sea", "must be \"coast\", \"islands\" or \"none\"");
+				s.sea = sea == "coast" ? 1 : sea == "islands" ? 2 : 0;
 				s.rivers = int(q.number("rivers", s.rivers, false, 0.0, 4.0));
 				s.flatRadius = int(q.number("flat_radius", s.flatRadius, false, 0.0, 60.0));
 				auto groundField = [&](const std::string& _field, std::string& _into) {
@@ -1749,6 +1753,14 @@ namespace content
 					kind.hazeColour = sf::Color(sf::Uint8(rgb >> 16), sf::Uint8(rgb >> 8), sf::Uint8(rgb));
 				else
 					q.fieldError("colour", "must be \"#rrggbb\", e.g. \"#99a6a6\"");
+				q.finish();
+			}
+			//rain = { heavy, share }: showers
+			if (const toml::table* t = r.subTable("rain"))
+			{
+				fieldReader q(*t, entry.where, "rain.", result.messages);
+				kind.rainHeavy = q.number("heavy", 0.7, false, 0.0, 1.0);
+				kind.rainShare = q.number("share", kind.rainShare, false, 0.0, 1.0);
 				q.finish();
 			}
 			r.finish();

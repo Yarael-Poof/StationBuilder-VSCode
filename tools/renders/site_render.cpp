@@ -327,6 +327,37 @@ int main(int argc, char** argv)
         for (int i = 0; i < 3; i++) drawDeckView(site, deck, m, 1.6f, true, true);
         save("mild_dusk");
     }
+    // the sea along a coast, islands in the evening, and a wetland in the rain
+    const char* others[] = { "temperate_coast", "temperate_isles", "temperate_wetland" };
+    for (int k = 0; k < 3; k++)
+    {
+        const regionKindInfo* kind = findRegionKind(others[k]);
+        if (!kind)
+            continue;
+        const std::string name = std::string("mild_") + (k == 0 ? "coast" : k == 1 ? "isles" : "wetland");
+        const int region = w.addRegionOfKind(*kind, 91, vec2(10.0 + k * 10.0, 40.0));
+        w.jumpTo(ship, region);
+        const vessel* at = w.surfaceOf(region);
+        if (!at)
+            continue;
+        vessel& site = *const_cast<vessel*>(at);
+        const int deck = -site.deckOffset;
+        w.placeOnGrid(ship, site.gridOffset + sf::Vector2i(123, 123), 0);
+        w.clearGrounds(region);
+        for (int i = 0; i < w.count(); i++) lineArt::update(w.at(i).layout, tm);
+        w.regionAt(region).sun.setTimeOfDay(k == 1 ? 0.70 : 0.5, lit.gameSeconds);
+        auto middleOf = [&](float _x, float _y) { return site.layout.getIsoLevel(float(deck))->tileCentreWorld(sf::Vector2f(_x, _y)); };
+        const sf::Vector2f m = middleOf(128.5f, 128.5f);
+        for (int i = 0; i < 4; i++) drawDeckView(site, deck, m, 1.6f, true, true);
+        save(name + "_landed");
+        sf::Vector2f shore(100.f, 128.f);
+        if (site.ground->openSea().on && k == 0)
+            shore = sf::Vector2f(128.f, 128.f) + site.ground->openSea().way * (site.ground->openSea().from + 14.f);
+        for (int i = 0; i < 4; i++) drawDeckView(site, deck, middleOf(shore.x, shore.y), 1.0f, true, true);
+        save(name + "_shore");
+        for (int i = 0; i < 3; i++) drawDeckView(site, deck, m, 9.0f, true, true);
+        save(name + "_whole");
+    }
     ImGui::SFML::Shutdown();
     std::cout << "done" << std::endl;
     return 0;
