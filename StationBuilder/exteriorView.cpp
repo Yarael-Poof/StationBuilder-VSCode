@@ -59,7 +59,10 @@ namespace exteriorView
 					stack.push_back({ b.other, k, b.offset, level - k, k == carries, deckPart, nullptr, b.nudge });
 		}
 		for (stackDeck& s : stack)
+		{
 			s.level = s.body->layout.getIsoLevel(float(s.deck));
+			s.cut = !_roofs;
+		}
 		if (_roofs)
 			for (size_t i = 0, decks = stack.size(); i < decks; i++)
 			{
@@ -87,6 +90,7 @@ namespace exteriorView
 		for (const stackDeck& s : _stack)
 		{
 			isometricLevel* level = s.level;
+			level->cutLow(s.cut);
 			const bool isDeck = s.what == stackDeck::part::deck;
 			const bool own = isDeck && s.body == &_here && s.deck == _shown;
 			lighting::deck d;
@@ -94,6 +98,8 @@ namespace exteriorView
 			d.levelIndex = isDeck ? s.deck : -1;   //(a roof: nothing of its deck's is on it)
 			d.offset = s.offset;
 			d.roof = !isDeck;
+			d.roofed = isDeck && !s.cut;
+			d.noHull = s.cut && s.below < 0;
 			d.of = &s.body->layout;
 			d.lift = -float(s.below) * deckHeight;
 			if (!own)

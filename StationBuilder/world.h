@@ -334,8 +334,8 @@ public:
 	double gameSeconds() const;
 	//adds a vessel (and its simulations to the clock). it lives as long as the world, or until clearShips
 	vessel& add(const std::string& _name, bool _ship);
-	//a new ship with the starter layout (shipLayout::starter), a little way from the others, facing up the map
-	vessel& newShip();
+	//a new ship with the starter layout (shipLayout::starter), or another, a little way from the others, facing up the map
+	vessel& newShip(void (*_layout)(station&) = nullptr);
 	//(debug) a ship of the player's (a new one if they have none) jumped for free to a region of a kind with a landing
 	//site (charted first if there is none of it yet) and set straight down on the flat ground in its middle. the
 	//ship's number, or -1 and why
@@ -447,11 +447,10 @@ private:
 
 namespace shipLayout
 {
-	const int gridSize = 24;   //a new ship's grid
-	//a small working ship on one deck: a walled cabin with a flight console, a generator, a gyroscope, a light and a
-	//crate; frames behind it with a propellant tank, a main engine pushing it forwards (towards the grid's upper left)
-	//and manoeuvring thrusters, piped and wired; and a docking collar on its nose, facing forwards, tubed to the crate
-	//and piped to the fuel. it can fly and dock as it is
+	const int gridWidth = 40, gridDepth = 24;   //a new ship's grid
+	//a bulk hauler that carries ore: a bridge, a hold and an engine room in a plated hull, two ore tanks and two propellant
+	//tanks at its sides, two main engines (pushing it towards the grid's upper left), manoeuvring thrusters, and a docking
+	//collar on its nose, tubed to the ore and piped to the propellant. it can fly, land and dock as it is
 	void starter(station& _ship);
 }
 

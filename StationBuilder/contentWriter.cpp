@@ -263,6 +263,8 @@ namespace contentWriter
 			line("edge", quoted(sideName(_t.wallEdge)));
 		if (_t.outside)
 			line("mount", quoted("outside"));
+		if (_t.hull)
+			line("hull", "true");
 		if (_t.turnArt.size() == 3 && _t.diagonalArt.size() == 4)
 		{
 			std::string list = quoted(_t.art);
@@ -274,6 +276,13 @@ namespace contentWriter
 			line("art", "[" + quoted(_t.art) + ", " + quoted(_t.turnArt[0]) + ", " + quoted(_t.turnArt[1]) + ", " + quoted(_t.turnArt[2]) + "]");
 		else
 			line("art", quoted(_t.art));
+		if (!_t.cutArt.empty())
+		{
+			std::string list;
+			for (const std::string& art : _t.cutArt)
+				list += (list.empty() ? "" : ", ") + quoted(art);
+			line("cut_art", "[" + list + "]");
+		}
 		if (!_t.blockedMessage.empty() && _t.blockedMessage != "cannot place " + lowerCase(_t.name) + " here")
 			line("blocked", quoted(_t.blockedMessage));
 		if (findSetting(_t, connections::settingKey))

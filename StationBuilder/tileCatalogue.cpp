@@ -152,6 +152,11 @@ namespace footprint
 		return _type.art;
 	}
 
+	std::string cutKey(const tileTypeInfo& _type, int _eighths)
+	{
+		return _type.key + "@cut" + std::to_string(turning::wrap(_eighths));
+	}
+
 	std::string pictureKey(const tileTypeInfo& _type, int _eighths)
 	{
 		const int e = turning::wrap(_eighths), quarter = e / 2;

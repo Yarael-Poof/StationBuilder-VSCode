@@ -199,15 +199,15 @@ int main()
         std::ofstream(cases + "/bad/mine.toml") <<
             "[item.lavaTank]\nart = \"tiles/tank.png\"\nfluid.tank = { litres = 10, conductance = 1, liquid = \"lava\" }\n\n"
             "[material.ore]\nphase = \"solid\"\ndensity = 2000\nheat_capacity = 500\n\n"
-            "[item.oreTank]\nart = \"tiles/tank.png\"\nfluid.tank = { litres = 10, conductance = 1, liquid = \"ore\" }\n";
+            "[item.rockTank]\nart = \"tiles/tank.png\"\nfluid.tank = { litres = 10, conductance = 1, liquid = \"ore\" }\n";
         content::load(cases + "/bad");
         bool lava = false, ore = false;
         for (const content::message& m : content::lastReport().messages)
         {
             lava |= m.error && m.where.find("lavaTank") != std::string::npos && m.text.find("\"lava\" isn't a liquid material") != std::string::npos;
-            ore |= m.error && m.where.find("oreTank") != std::string::npos && m.text.find("\"ore\" isn't a liquid material") != std::string::npos;
+            ore |= m.error && m.where.find("rockTank") != std::string::npos && m.text.find("\"ore\" isn't a liquid material") != std::string::npos;
         }
-        check(lava && ore && !findTileType("lavaTank") && !findTileType("oreTank"), "a tank of a liquid that doesn't exist, or of a solid: an error, left out");
+        check(lava && ore && !findTileType("lavaTank") && !findTileType("rockTank"), "a tank of a liquid that doesn't exist, or of a solid: an error, left out");
 
         // F5 changes the coolant's heat capacity: a placed coolant network follows at once
         fs::create_directories(cases + "/hot");

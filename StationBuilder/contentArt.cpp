@@ -72,6 +72,9 @@ namespace content
 				if (!_textures.addTexture(key, file))
 					addMessage({ true, type.origin, "art: can't load \"" + file + "\" (paths are from the game folder, e.g. \"tiles/cable.png\")" });
 			}
+			for (size_t e = 0; e < type.cutArt.size(); e++)
+				if (!_textures.addTexture(footprint::cutKey(type, int(e)), type.cutArt[e]))
+					addMessage({ true, type.origin, "cut_art: can't load \"" + type.cutArt[e] + "\"" });
 			sf::Image flat;
 			if (footprint::slanted(type) && flat.loadFromFile(type.art))
 				_textures.addTexture(type.key + "@0d", slantedArt(flat, type.layer == tileLayer::background));

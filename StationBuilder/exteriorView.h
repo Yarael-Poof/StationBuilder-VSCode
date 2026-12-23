@@ -28,6 +28,7 @@ namespace exteriorView
 		enum class part { roof, deck, edges } what = part::deck;
 		isometricLevel* level = nullptr;
 		sf::Vector2f nudge;    //(besideVessel's)
+		bool cut = false;      //no roofs on: the hull round it is cut low (isometricLevel::cutLow)
 	};
 	//the decks to draw round _here, seen from its deck _shown, lowest first (so on a tile a deck is drawn before the one
 	//over it). _whole: every deck with something built on it, and the terrain of each body; else only those level with it. _roofs: and the roofs over them

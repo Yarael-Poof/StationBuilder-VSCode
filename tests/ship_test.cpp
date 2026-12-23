@@ -6,6 +6,7 @@
 #include <iostream>
 #include <filesystem>
 #include <cmath>
+#include "small_ship.h"
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -68,7 +69,7 @@ int main()
     world w(tm, sim);
     vessel& home = w.add("shipTestStation", false);
     decks::startingStation(home.layout);
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     check(w.count() == 2 && ship.ship && ship.name == "Ship 1" && w.nextShipName() == "Ship 2", "a new ship joins the station: Ship 1");
     for (int i = 0; i < 5; i++) sim.step();
     flightSystem& fl = ship.flight;
@@ -155,7 +156,7 @@ int main()
     check(home.flight.position.x == 0.0 && home.flight.position.y == 0.0 && !home.flight.canMove(), "the station keeps still");
 
     // ---- no power at the flight console: no orders ----
-    vessel& dark = w.newShip();
+    vessel& dark = w.newShip(smallShip::layout);
     isometricLevel& deck = *dark.layout.getIsoLevel(0);
     deck.removeTopObjectFromTile(sf::Vector2f(10.f, 11.f));   // the generator
     for (int i = 0; i < 5; i++) sim.step();
@@ -167,7 +168,7 @@ int main()
 
     // ---- an electric drive: no fuel, thrust on power alone ----
     {
-        vessel& volt = w.newShip();
+        vessel& volt = w.newShip(smallShip::layout);
         isometricLevel& d = *volt.layout.getIsoLevel(0);
         d.removeTopObjectFromTile(sf::Vector2f(18.f, 11.f));   // the main engine (kept on its front tile)
         const bool placed = put(d, 17, 10, "electricDrive");   // its power port faces the cable at 16,11
@@ -205,7 +206,7 @@ int main()
     const double savedHeading = fl.heading;
     worldFiles::save(w, files);
     check(fs::exists("shipTestStation.world") && fs::exists("ships/Ship_1/0.level") && fs::exists("ships/Ship_2/0.level") && fs::exists("ships/Ship_3/0.level"), "saved: the .world file and the three ships' decks");
-    w.newShip();   // something to be undone by the load
+    w.newShip(smallShip::layout);   // something to be undone by the load
     const bool loaded = worldFiles::load(w, files, tm);
     check(loaded && w.count() == 4, "loaded: the station and the three saved ships (" + std::to_string(w.count()) + " vessels)");
     check(w.at(3).flight.status().engines == 1 && std::abs(w.at(3).flight.status().electricThrust - 15000.0) < 1.0, "Ship 3 still has its electric drive");
@@ -239,7 +240,7 @@ int main()
         const std::vector<dockPoint>& stationDocks = w2.docksOf(port);
         check(stationDocks.size() == 1 && stationDocks[0].tile == sf::Vector2i(33, 24) && stationDocks[0].face == 3, "the station's dock: the jetty's far end, 33,24, facing LR");
 
-        vessel& s1 = w2.newShip();
+        vessel& s1 = w2.newShip(smallShip::layout);
         const std::vector<dockPoint>& shipDocks = w2.docksOf(s1);
         check(shipDocks.size() == 1 && shipDocks[0].tile == sf::Vector2i(7, 11) && shipDocks[0].face == 0, "the starter ship's collar: its nose, 7,11, facing UL");
         std::vector<world::dockChoice> choices = w2.dockChoices(s1);
@@ -282,7 +283,7 @@ int main()
         check(sf1.status().fuelKg > 4399.0 || std::abs(link->liquidRate) > 0.0, "until its tank is full (" + f(sf1.status().fuelKg) + " kg, " + link->liquidNote + ")");
         link->liquid = 0;
         // a second ship: the dock is taken
-        vessel& s2 = w2.newShip();
+        vessel& s2 = w2.newShip(smallShip::layout);
         choices = w2.dockChoices(s2);
         check(choices.size() == 1 && !choices[0].usable && choices[0].whyNot.find("taken") != std::string::npos, "a second ship: " + (choices.empty() ? std::string("") : choices[0].whyNot));
         // its collar turned the wrong way: it can't use a free dock either

@@ -59,6 +59,8 @@ public:
 	static tileObject* makePart(tileObject* _machine, sf::Vector2i _cell);
 	//the heading its deck is drawn at (turning.h), as it was last fitted
 	int heading = 0;
+	//it is shown cut low, if it has pictures for that (tileTypeInfo::cutArt)
+	bool cut = false;
 	//the texture key of its art at its turn and heading: "pump", or "pump@2" when the item has art of its own for that
 	std::string artKey() const;
 	//puts its picture on its front tile (whose sprite's top left is _frontRoot): a big machine's art reaches back over

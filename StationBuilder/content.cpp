@@ -732,6 +732,16 @@ namespace
 		}
 		else
 			_type.art = r.text("art", "", true);
+		//hull = true: plating round the hull; cut_art: its pictures cut low, for a deck seen from inside
+		_type.hull = r.flag("hull", false);
+		if (_type.hull && !_type.outside)
+			r.fieldError("hull", "plating goes outside (mount = \"outside\")");
+		if (r.has("cut_art"))
+		{
+			_type.cutArt = r.textList("cut_art", true);
+			if (_type.cutArt.size() != 8)
+				r.fieldError("cut_art", "give a list of 8 pictures (each eighth of a turn, unturned first)");
+		}
 		_type.blockedMessage = r.text("blocked", "cannot place " + lowerCase(_type.name) + " here");
 		_type.drawArms = r.text("draw_arms", "");
 		if (r.flag("shape", false))

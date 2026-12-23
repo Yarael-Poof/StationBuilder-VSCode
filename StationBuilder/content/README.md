@@ -66,6 +66,8 @@ The key is the item's name in save files. It must start with a letter, then lett
 | `tab` | Build menu tab it appears in. Leave it out to keep the item out of the menu (the other walls and pumps, which R turns to) | not in the menu |
 | `layer` | Which slot of a tile it takes: `"fixture"` (any number per tile, needs a floor or wall), `"floor"` (one per tile), `"wall"` (one per edge), `"background"` (the blank tile) | `"fixture"` |
 | `mount` | `"outside"`: it goes on a bare tile (no floor) beside the hull, or on the roof of the deck below (see Outside) | `"inside"` |
+| `hull` | `true`: plating round a hull (outside only). It can also be placed at a corner of the hull, so slopes can run round it | `false` |
+| `cut_art` | A list of 8 pictures, one per eighth of a turn, of it cut low. They show while the deck is seen from inside, so tall things outside don't hide the rooms behind them | always `art` |
 | `edge` | Walls only: the tile edge it stands on, `"UL"`, `"UR"`, `"LL"` or `"LR"` | required for walls |
 | `art` | Image file, a path from the game folder (where `tiles/` is), e.g. `"tiles/heater.png"`. 64 x 64 pixels for one tile; the floor diamond's centre is at (32, 46.5). A machine can give a list of 4, one per quarter turn (see Machines), and anything a list of 8, one per eighth of a turn, for ships that turn (see Eight headings) | required |
 | `blocked` | The red message when it can't be placed | "cannot place *name* here" |
@@ -492,7 +494,7 @@ Walk out of the ship's door onto the ground, and back in the same way.
 | `water`, `shore` | The share of the site under water, 0-0.6 (lakes in its low ground, and one near where ships land), and the ground at the water's edge and under it. Nobody walks, lands, builds or levels on water. Newly made sites only. Default 0, and its `top` |
 | `sea` | `"coast"`: the sea along one side of the site, with surf, a beach and stacks of rock. `"islands"`: all sea, with ships landing on an island in the middle. Either way without the lake or rivers. Only with `water`. Newly made sites only. Default `"none"` |
 | `rivers` | 0-4 rivers winding across the site, the first through the lake near where ships land. Only with `water`. Newly made sites only. Default 0 |
-| `flat_radius` | Tiles of flat ground round its middle, where a ship can always land. Default 12 |
+| `flat_radius` | Tiles of flat ground round its middle, where a ship can always land. Default 20 (the starter ship is 34 tiles long) |
 
 `haze = { all, low, colour }` gives it hazy air: `all` (0-0.9) is how much it hides everywhere, `low` how much more over
 water and low ground, thinning upwards, and `colour` its `"#rrggbb"` in full light. It lies outdoors only, goes dark with

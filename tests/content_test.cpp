@@ -102,7 +102,7 @@ int main()
         check(findTileType("riserPipe")->fluid.vertical && near(findTileType("riserDuct")->thermal.ductConductance, 200), "pipe riser links vertically, duct 200 W/K");
         check(familyOf("wallLR") && familyOf("wallLR")->keys.size() == 4 && familyOf("wallLR")->keys[2] == "wallLR" && !familyOf("pump") &&
             kindFamilyOf("riserDuct") && kindFamilyOf("riserDuct")->labels[2] == "Air duct", "families: Wall turns, Riser kinds (the pump turns as a machine)");
-        const std::vector<std::string> tabs = { "Floors", "Walls", "Cables", "Risers", "Power", "Lights", "Heating", "Pipes", "Tanks", "Cooling", "Storage", "Tubes", "Industry", "Outside", "Ship" };
+        const std::vector<std::string> tabs = { "Floors", "Walls", "Hull", "Cables", "Risers", "Power", "Lights", "Heating", "Pipes", "Tanks", "Cooling", "Storage", "Tubes", "Industry", "Outside", "Ship" };
         check(catalogueStore::tabOrder() == tabs, "the menu's tab order");
         const materialInfo* water = findMaterial("water");
         check(water && water->state == materialInfo::phase::liquid && water->colour == sf::Color(0x3a, 0x8c, 0xff) && near(water->density, 1000) &&

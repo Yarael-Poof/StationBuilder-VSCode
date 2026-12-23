@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <cmath>
 #include <map>
+#include "small_ship.h"
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -112,7 +113,7 @@ int main()
     decks::derelictStation(home.layout);
     const vec2 aim = w.gridCorner(0) + vec2(120.0, 20.0) * shipTuning::tileMetres;
     vessel& rock = w.addAsteroid(0, 7919u * 3u, 12, mix, &aim);
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     tileObject *laser = nullptr, *store = nullptr;
     check(miningShip::fit(ship, laser, store), "a laser and a bulk container put on the starter ship's frames");
     if (!laser || !store) return 1;

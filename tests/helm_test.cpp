@@ -5,6 +5,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include "small_ship.h"
 #include "content.h"
 #include "decks.h"
 #include "helm.h"
@@ -31,7 +32,7 @@ int main()
     vessel& home = w.add("Test_Port", false);
     decks::startingStation(home.layout);
     w.placeOnGrid(home, { 0, 0 }, 0);
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     for (int i = 0; i < 30; i++) sim.step();
     if (ship.onGrid) w.leaveGrid(ship);
     flightSystem& f = ship.flight;

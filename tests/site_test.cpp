@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <chrono>
 #include <cmath>
+#include "small_ship.h"
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -133,7 +134,7 @@ int main()
     world w(tm, sim);
     vessel& home = w.add("siteTest", false);
     decks::derelictStation(home.layout);
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     for (int i = 0; i < 5; i++) sim.step();
     const int moon = w.addRegionOfKind(*dusty, 4242, vec2(30.0, 0.0));
     check(!w.regionAt(moon).generated && std::abs(w.regionAt(moon).sun.strength - dusty->sunStrength) < 1e-6 && !w.surfaceOf(moon),

@@ -318,6 +318,11 @@ struct tileTypeInfo
 	//mounted outside the hull (content: mount = "outside"): it goes on a bare tile, one with no floor, either beside the
 	//hull (a floored tile next to it on the same deck) or on the roof of the deck below. everything else needs a floor or wall
 	bool outside = false;
+	//plating of a hull (content: hull = true, outside only): it holds on at a corner of the hull too, so slopes can go round it
+	bool hull = false;
+	//its pictures cut low (content: cut_art, one for each eighth of a turn), shown while its deck is seen from inside, with
+	//no roofs on, so it doesn't hide the rooms behind it. empty: it always looks the same
+	std::vector<std::string> cutArt;
 	double maxTemperature = 0.0;            //recipes stop while its tiles' air is hotter than this (C); 0 = no limit
 	//a frame (content: frame = true, a floor): open structure, outside the hull. it holds no air, and takes what can be
 	//out in the open: cables, pipes, item tubes, risers, pumps, and anything mounted outside
@@ -655,6 +660,7 @@ namespace footprint
 	//without a picture for that: a wall is its neighbour round the corner (wallUL -> wallUR), a flat floor is slanted by the
 	//game (no file), and anything else keeps its nearest
 	std::string pictureKey(const tileTypeInfo& _type, int _eighths);
+	std::string cutKey(const tileTypeInfo& _type, int _eighths);   //the same of its pictures cut low (tileTypeInfo::cutArt)
 	std::string pictureFile(const tileTypeInfo& _type, int _eighths);
 	//a floor (or the blank tile) with no pictures for the odd headings of its own: made from its art (contentArt.cpp)
 	bool slanted(const tileTypeInfo& _type);

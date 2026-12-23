@@ -1,0 +1,218 @@
+# Hull plating in the Black Works look, for the outside of a ship (or a station). Slopes lean on the hull and end level with
+# its roof; R turns each piece. Seen from inside, the slopes and side tanks are cut low (cut_art), so they don't hide the
+# rooms behind them. None of it holds air: the walls inside do. Field reference: README.md in this folder.
+
+# Unturned, a slope faces the upper left: the hull is on its lower right.
+[item.hullSlope]
+name = "Hull slope"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullSlope_0.png", "tiles/blackworks/hullSlope_1.png", "tiles/blackworks/hullSlope_2.png", "tiles/blackworks/hullSlope_3.png", "tiles/blackworks/hullSlope_4.png", "tiles/blackworks/hullSlope_5.png", "tiles/blackworks/hullSlope_6.png", "tiles/blackworks/hullSlope_7.png"]
+cut_art = ["tiles/blackworks/hullSlopeCut_0.png", "tiles/blackworks/hullSlopeCut_1.png", "tiles/blackworks/hullSlopeCut_2.png", "tiles/blackworks/hullSlopeCut_3.png", "tiles/blackworks/hullSlopeCut_4.png", "tiles/blackworks/hullSlopeCut_5.png", "tiles/blackworks/hullSlopeCut_6.png", "tiles/blackworks/hullSlopeCut_7.png"]
+kg = 150
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+[item.hullSlopeVent]
+name = "Hull slope, vented"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullSlopeVent_0.png", "tiles/blackworks/hullSlopeVent_1.png", "tiles/blackworks/hullSlopeVent_2.png", "tiles/blackworks/hullSlopeVent_3.png", "tiles/blackworks/hullSlopeVent_4.png", "tiles/blackworks/hullSlopeVent_5.png", "tiles/blackworks/hullSlopeVent_6.png", "tiles/blackworks/hullSlopeVent_7.png"]
+cut_art = ["tiles/blackworks/hullSlopeCut_0.png", "tiles/blackworks/hullSlopeCut_1.png", "tiles/blackworks/hullSlopeCut_2.png", "tiles/blackworks/hullSlopeCut_3.png", "tiles/blackworks/hullSlopeCut_4.png", "tiles/blackworks/hullSlopeCut_5.png", "tiles/blackworks/hullSlopeCut_6.png", "tiles/blackworks/hullSlopeCut_7.png"]
+kg = 150
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+[item.hullSlopeLamp]
+name = "Hull slope with a lamp"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullSlopeLamp_0.png", "tiles/blackworks/hullSlopeLamp_1.png", "tiles/blackworks/hullSlopeLamp_2.png", "tiles/blackworks/hullSlopeLamp_3.png", "tiles/blackworks/hullSlopeLamp_4.png", "tiles/blackworks/hullSlopeLamp_5.png", "tiles/blackworks/hullSlopeLamp_6.png", "tiles/blackworks/hullSlopeLamp_7.png"]
+cut_art = ["tiles/blackworks/hullSlopeCut_0.png", "tiles/blackworks/hullSlopeCut_1.png", "tiles/blackworks/hullSlopeCut_2.png", "tiles/blackworks/hullSlopeCut_3.png", "tiles/blackworks/hullSlopeCut_4.png", "tiles/blackworks/hullSlopeCut_5.png", "tiles/blackworks/hullSlopeCut_6.png", "tiles/blackworks/hullSlopeCut_7.png"]
+kg = 160
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+light = { colour = "#ffb070", brightness = 0.5, reach = 4, height = 8, follows = "always", glow = 0.8 }
+
+[item.hullSlopeWindow]
+name = "Canopy slope"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullSlopeWindow_0.png", "tiles/blackworks/hullSlopeWindow_1.png", "tiles/blackworks/hullSlopeWindow_2.png", "tiles/blackworks/hullSlopeWindow_3.png", "tiles/blackworks/hullSlopeWindow_4.png", "tiles/blackworks/hullSlopeWindow_5.png", "tiles/blackworks/hullSlopeWindow_6.png", "tiles/blackworks/hullSlopeWindow_7.png"]
+cut_art = ["tiles/blackworks/hullSlopeCut_0.png", "tiles/blackworks/hullSlopeCut_1.png", "tiles/blackworks/hullSlopeCut_2.png", "tiles/blackworks/hullSlopeCut_3.png", "tiles/blackworks/hullSlopeCut_4.png", "tiles/blackworks/hullSlopeCut_5.png", "tiles/blackworks/hullSlopeCut_6.png", "tiles/blackworks/hullSlopeCut_7.png"]
+kg = 150
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+light = { colour = "#d8482a", brightness = 0.2, reach = 3, height = 24, follows = "always", glow = 0.3 }
+
+[item.hullSlopeRed]
+name = "Hull slope, red"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullSlopeRed_0.png", "tiles/blackworks/hullSlopeRed_1.png", "tiles/blackworks/hullSlopeRed_2.png", "tiles/blackworks/hullSlopeRed_3.png", "tiles/blackworks/hullSlopeRed_4.png", "tiles/blackworks/hullSlopeRed_5.png", "tiles/blackworks/hullSlopeRed_6.png", "tiles/blackworks/hullSlopeRed_7.png"]
+cut_art = ["tiles/blackworks/hullSlopeCut_0.png", "tiles/blackworks/hullSlopeCut_1.png", "tiles/blackworks/hullSlopeCut_2.png", "tiles/blackworks/hullSlopeCut_3.png", "tiles/blackworks/hullSlopeCut_4.png", "tiles/blackworks/hullSlopeCut_5.png", "tiles/blackworks/hullSlopeCut_6.png", "tiles/blackworks/hullSlopeCut_7.png"]
+kg = 150
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+# Unturned, the hull is on its lower side only (the tile below it on the screen).
+[item.hullCorner]
+name = "Hull corner"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullCorner_0.png", "tiles/blackworks/hullCorner_1.png", "tiles/blackworks/hullCorner_2.png", "tiles/blackworks/hullCorner_3.png", "tiles/blackworks/hullCorner_4.png", "tiles/blackworks/hullCorner_5.png", "tiles/blackworks/hullCorner_6.png", "tiles/blackworks/hullCorner_7.png"]
+cut_art = ["tiles/blackworks/hullCornerCut_0.png", "tiles/blackworks/hullCornerCut_1.png", "tiles/blackworks/hullCornerCut_2.png", "tiles/blackworks/hullCornerCut_3.png", "tiles/blackworks/hullCornerCut_4.png", "tiles/blackworks/hullCornerCut_5.png", "tiles/blackworks/hullCornerCut_6.png", "tiles/blackworks/hullCornerCut_7.png"]
+kg = 110
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+[item.hullCornerRed]
+name = "Hull corner, red"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullCornerRed_0.png", "tiles/blackworks/hullCornerRed_1.png", "tiles/blackworks/hullCornerRed_2.png", "tiles/blackworks/hullCornerRed_3.png", "tiles/blackworks/hullCornerRed_4.png", "tiles/blackworks/hullCornerRed_5.png", "tiles/blackworks/hullCornerRed_6.png", "tiles/blackworks/hullCornerRed_7.png"]
+cut_art = ["tiles/blackworks/hullCornerCut_0.png", "tiles/blackworks/hullCornerCut_1.png", "tiles/blackworks/hullCornerCut_2.png", "tiles/blackworks/hullCornerCut_3.png", "tiles/blackworks/hullCornerCut_4.png", "tiles/blackworks/hullCornerCut_5.png", "tiles/blackworks/hullCornerCut_6.png", "tiles/blackworks/hullCornerCut_7.png"]
+kg = 110
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+# Where two sides of the hull meet inwards. Unturned, it is open to the upper side.
+[item.hullInner]
+name = "Hull inner corner"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullInner_0.png", "tiles/blackworks/hullInner_1.png", "tiles/blackworks/hullInner_2.png", "tiles/blackworks/hullInner_3.png", "tiles/blackworks/hullInner_4.png", "tiles/blackworks/hullInner_5.png", "tiles/blackworks/hullInner_6.png", "tiles/blackworks/hullInner_7.png"]
+cut_art = ["tiles/blackworks/hullInnerCut_0.png", "tiles/blackworks/hullInnerCut_1.png", "tiles/blackworks/hullInnerCut_2.png", "tiles/blackworks/hullInnerCut_3.png", "tiles/blackworks/hullInnerCut_4.png", "tiles/blackworks/hullInnerCut_5.png", "tiles/blackworks/hullInnerCut_6.png", "tiles/blackworks/hullInnerCut_7.png"]
+kg = 220
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+# A corner cut straight across, for a hull that narrows a tile at a time.
+[item.hullBevel]
+name = "Hull bevel"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullBevel_0.png", "tiles/blackworks/hullBevel_1.png", "tiles/blackworks/hullBevel_2.png", "tiles/blackworks/hullBevel_3.png", "tiles/blackworks/hullBevel_4.png", "tiles/blackworks/hullBevel_5.png", "tiles/blackworks/hullBevel_6.png", "tiles/blackworks/hullBevel_7.png"]
+cut_art = ["tiles/blackworks/hullBevelCut_0.png", "tiles/blackworks/hullBevelCut_1.png", "tiles/blackworks/hullBevelCut_2.png", "tiles/blackworks/hullBevelCut_3.png", "tiles/blackworks/hullBevelCut_4.png", "tiles/blackworks/hullBevelCut_5.png", "tiles/blackworks/hullBevelCut_6.png", "tiles/blackworks/hullBevelCut_7.png"]
+kg = 80
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+[item.hullBevelInner]
+name = "Hull bevel, inner corner"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullBevelInner_0.png", "tiles/blackworks/hullBevelInner_1.png", "tiles/blackworks/hullBevelInner_2.png", "tiles/blackworks/hullBevelInner_3.png", "tiles/blackworks/hullBevelInner_4.png", "tiles/blackworks/hullBevelInner_5.png", "tiles/blackworks/hullBevelInner_6.png", "tiles/blackworks/hullBevelInner_7.png"]
+cut_art = ["tiles/blackworks/hullInnerCut_0.png", "tiles/blackworks/hullInnerCut_1.png", "tiles/blackworks/hullInnerCut_2.png", "tiles/blackworks/hullInnerCut_3.png", "tiles/blackworks/hullInnerCut_4.png", "tiles/blackworks/hullInnerCut_5.png", "tiles/blackworks/hullInnerCut_6.png", "tiles/blackworks/hullInnerCut_7.png"]
+kg = 230
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+# A deck high, flat on top: for building up on a roof.
+[item.hullTop]
+name = "Hull block"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullTop_0.png", "tiles/blackworks/hullTop_1.png", "tiles/blackworks/hullTop_0.png", "tiles/blackworks/hullTop_1.png", "tiles/blackworks/hullTop_0.png", "tiles/blackworks/hullTop_1.png", "tiles/blackworks/hullTop_0.png", "tiles/blackworks/hullTop_1.png"]
+kg = 250
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+[item.hullTopRed]
+name = "Hull block, red"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullTopRed_0.png", "tiles/blackworks/hullTopRed_1.png", "tiles/blackworks/hullTopRed_0.png", "tiles/blackworks/hullTopRed_1.png", "tiles/blackworks/hullTopRed_0.png", "tiles/blackworks/hullTopRed_1.png", "tiles/blackworks/hullTopRed_0.png", "tiles/blackworks/hullTopRed_1.png"]
+kg = 250
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+# Small things for roofs.
+[item.hullVent]
+name = "Roof vent"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullVent_0.png", "tiles/blackworks/hullVent_1.png", "tiles/blackworks/hullVent_2.png", "tiles/blackworks/hullVent_3.png", "tiles/blackworks/hullVent_0.png", "tiles/blackworks/hullVent_1.png", "tiles/blackworks/hullVent_2.png", "tiles/blackworks/hullVent_3.png"]
+kg = 60
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+[item.hullCap]
+name = "Roof hatch"
+tab = "Hull"
+mount = "outside"
+hull = true
+art = ["tiles/blackworks/hullCap_0.png", "tiles/blackworks/hullCap_1.png", "tiles/blackworks/hullCap_0.png", "tiles/blackworks/hullCap_1.png", "tiles/blackworks/hullCap_0.png", "tiles/blackworks/hullCap_1.png", "tiles/blackworks/hullCap_0.png", "tiles/blackworks/hullCap_1.png"]
+kg = 60
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+[item.hullBoxes]
+name = "Roof boxes"
+tab = "Hull"
+mount = "outside"
+hull = true
+rotates = true
+art = ["tiles/blackworks/hullBoxes_0.png", "tiles/blackworks/hullBoxes_1.png", "tiles/blackworks/hullBoxes_2.png", "tiles/blackworks/hullBoxes_3.png", "tiles/blackworks/hullBoxes_4.png", "tiles/blackworks/hullBoxes_5.png", "tiles/blackworks/hullBoxes_6.png", "tiles/blackworks/hullBoxes_7.png"]
+kg = 90
+blocked = "hull plating goes outside: beside the hull, at a corner of it, or on a roof"
+thermal = { mass = 1000 }
+
+# A hauler's side tank for ore and other solids: 96 m3, four bulk containers. Its item port is in the middle of its lower
+# left side; R turns it to face a tube in the hull.
+[item.oreTank]
+name = "Ore tank"
+tab = "Outside"
+mount = "outside"
+footprint = [4, 3]
+art = ["tiles/blackworks/oreTank_0.png", "tiles/blackworks/oreTank_1.png", "tiles/blackworks/oreTank_2.png", "tiles/blackworks/oreTank_3.png", "tiles/blackworks/oreTank_4.png", "tiles/blackworks/oreTank_5.png", "tiles/blackworks/oreTank_6.png", "tiles/blackworks/oreTank_7.png"]
+cut_art = ["tiles/blackworks/oreTankCut_0.png", "tiles/blackworks/oreTankCut_1.png", "tiles/blackworks/oreTankCut_2.png", "tiles/blackworks/oreTankCut_3.png", "tiles/blackworks/oreTankCut_4.png", "tiles/blackworks/oreTankCut_5.png", "tiles/blackworks/oreTankCut_6.png", "tiles/blackworks/oreTankCut_7.png"]
+kg = 9000
+blocked = "an ore tank goes outside: beside the hull or on frames, its port facing a tube"
+storage = { litres = 96000, kg = 172000 }
+thermal = { mass = 18000 }
+ports = [
+    { tile = [1, 2], side = "LL", carries = "items" },
+]
+
+# The same tank for propellant: 96000 L, placed full. A full one weighs 106 tonnes, so a ship may want to fly it part full.
+[item.fuelTank]
+name = "Side propellant tank"
+tab = "Outside"
+mount = "outside"
+footprint = [4, 3]
+art = ["tiles/blackworks/fuelTank_0.png", "tiles/blackworks/fuelTank_1.png", "tiles/blackworks/fuelTank_2.png", "tiles/blackworks/fuelTank_3.png", "tiles/blackworks/fuelTank_4.png", "tiles/blackworks/fuelTank_5.png", "tiles/blackworks/fuelTank_6.png", "tiles/blackworks/fuelTank_7.png"]
+cut_art = ["tiles/blackworks/fuelTankCut_0.png", "tiles/blackworks/fuelTankCut_1.png", "tiles/blackworks/fuelTankCut_2.png", "tiles/blackworks/fuelTankCut_3.png", "tiles/blackworks/fuelTankCut_4.png", "tiles/blackworks/fuelTankCut_5.png", "tiles/blackworks/fuelTankCut_6.png", "tiles/blackworks/fuelTankCut_7.png"]
+kg = 9000
+blocked = "a side tank goes outside: beside the hull or on frames, its port facing a pipe"
+fluid.tank = { litres = 96000, conductance = 5, liquid = "propellant" }
+thermal = { mass = 18000 }
+ports = [
+    { tile = [1, 2], side = "LL", carries = "liquid" },
+]

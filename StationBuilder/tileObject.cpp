@@ -69,6 +69,8 @@ tileObject* tileObject::makePart(tileObject* _machine, sf::Vector2i _cell)
 
 std::string tileObject::artKey() const
 {
+	if (cut && type && type->cutArt.size() == size_t(turning::count))
+		return footprint::cutKey(*type, turning::picture(turns(), heading));
 	return type ? footprint::pictureKey(*type, turning::picture(turns(), heading)) : tileTextureKey;
 }
 

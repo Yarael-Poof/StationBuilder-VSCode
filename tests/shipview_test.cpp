@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include "small_ship.h"
 #include "content.h"
 #include "decks.h"
 #include "navView.h"
@@ -38,7 +39,7 @@ int main()
     world w(tm, sim);
     vessel& home = w.add("Test_Port", false);
     decks::startingStation(home.layout);
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     const int shipNumber = w.numberOf(ship);
     for (int i = 0; i < 5; i++) sim.step();
     flightSystem& f = ship.flight;

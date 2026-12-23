@@ -11,6 +11,7 @@
 #include <sstream>
 #include <cmath>
 #include <set>
+#include "small_ship.h"
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -129,7 +130,7 @@ int main()
     check(w.overlapping(rock, home.gridOffset + sf::Vector2i(14, 14), 0) == &home, "put over the station's room, it would overlap it");
 
     // ---- a ship parks ----
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     for (int i = 0; i < 10; i++) sim.step();
     std::string why;
     const bool ordered = w.parkHere(ship, &why);
@@ -236,7 +237,7 @@ int main()
         decks::startingStation(st.layout);
         isometricLevel& d0 = *st.layout.getIsoLevel(0.f);
         check(d0.addObjectToTile(sf::Vector2f(31.f, 24.f), "dockingJetty"), "a jetty on the station");
-        vessel& ship = w3.newShip();
+        vessel& ship = w3.newShip(smallShip::layout);
         for (int i = 0; i < 3; i++) sim3.step();
         const dockPoint dock = w3.docksOf(st)[0];
         check(w3.relink(ship, 0, sf::Vector2i(7, 11), st, dock.level, dock.tile, 0, 0), "the starter ship docked at it");

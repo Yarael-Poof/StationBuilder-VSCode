@@ -165,7 +165,7 @@ bool isometricLevel::canAddToTile(sf::Vector2f _tileCoords, const std::string& _
 	{
 		const sf::Vector2i at(int(_tileCoords.x), int(_tileCoords.y));
 		return isInLevel(at) && inArea(at) && levelTiles[coords2TileIndex(_tileCoords)].canPlace(*type, subfloor::inSettings(_settings)) &&
-			(!type->outside || mountedOutside({ at }));
+			(!type->outside || mountedOutside({ at }, type->hull));
 	}
 	//a machine: every tile of its footprint, turned as the settings say
 	const sf::Vector2i size = footprint::turnedSize(*type, _settings.empty() ? turnsIn(aliasSettings) : turnsIn(_settings));
@@ -181,7 +181,7 @@ bool isometricLevel::canAddToTile(sf::Vector2f _tileCoords, const std::string& _
 			covers.push_back(at);
 		}
 	}
-	return !type->outside || mountedOutside(covers);
+	return !type->outside || mountedOutside(covers, type->hull);
 }
 
 bool isometricLevel::canReplaceOnTile(sf::Vector2f _tileCoords, const tileObject* _old, const std::string& _textureKey)
@@ -232,7 +232,7 @@ bool isometricLevel::addObjectToTile(sf::Vector2f _tileCoords, std::string _text
 				covers.push_back(at);
 			}
 		}
-		fits = fits && (!type.outside || mountedOutside(covers));
+		fits = fits && (!type.outside || mountedOutside(covers, type.hull));
 		newObject->origin = origin;
 		newObject->cell = size - sf::Vector2i(1, 1);
 		tile& frontTile = fits ? levelTiles[coords2TileIndex(front.x, front.y)] : target;
@@ -255,7 +255,7 @@ bool isometricLevel::addObjectToTile(sf::Vector2f _tileCoords, std::string _text
 	}
 	//one tile: in the deck's area, and something outside held on by the hull
 	const sf::Vector2i at(int(_tileCoords.x), int(_tileCoords.y));
-	if (!inArea(at) || rockIn(at) || waterUnder(at) || (newObject->type && newObject->type->outside && !mountedOutside({ at })) || !target.placeObject(newObject))
+	if (!inArea(at) || rockIn(at) || waterUnder(at) || (newObject->type && newObject->type->outside && !mountedOutside({ at }, newObject->type->hull)) || !target.placeObject(newObject))
 	{
 		delete newObject;
 		return false;
@@ -417,6 +417,7 @@ sf::Vector2i isometricLevel::lastTileOf(const tileObject& _machine) const
 void isometricLevel::fit(tileObject& _object, sf::Vector2i _tile) const
 {
 	_object.heading = heading;
+	_object.cut = cut;
 	if (_object.isPart())
 		return;
 	if (heading == 0)
@@ -431,6 +432,19 @@ void isometricLevel::fit(tileObject& _object, sf::Vector2i _tile) const
 		middle = sf::Vector2f(_object.origin) + sf::Vector2f(size - sf::Vector2i(1, 1)) * 0.5f;
 	}
 	_object.fitTurned(textureMaster, tileCentreWorld(middle));
+}
+
+void isometricLevel::cutLow(bool _cut)
+{
+	if (_cut == cut)
+		return;
+	cut = _cut;
+	const int width = int(levelSizeW);
+	for (const int i : builtTiles())
+		levelTiles[size_t(i)].forEachObject([&](tileObject* _object) {
+			if (_object->type && !_object->type->cutArt.empty())
+				fit(*_object, sf::Vector2i(i % width + 1, i / width + 1));
+		});
 }
 
 bool isometricLevel::turnTo(int _heading)
@@ -474,6 +488,7 @@ tileObject isometricLevel::ghostOf(const std::string& _key, const std::string& _
 		ghost.applySettingsText(_settings);
 	ghost.origin = _origin;
 	ghost.heading = heading;
+	ghost.cut = cut;
 	const sf::Vector2i size = ghost.type ? footprint::turnedSize(*ghost.type, ghost.turns()) : sf::Vector2i(1, 1);
 	const sf::Vector2i front = _origin + size - sf::Vector2i(1, 1);
 	if (heading == 0)
@@ -596,7 +611,7 @@ bool isometricLevel::hasFloor(sf::Vector2i _tile) const
 	return isInLevel(_tile) && levelTiles[size_t(_tile.x - 1) + size_t(levelSizeW) * size_t(_tile.y - 1)].hasFloor();
 }
 
-bool isometricLevel::mountedOutside(const std::vector<sf::Vector2i>& _tiles) const
+bool isometricLevel::mountedOutside(const std::vector<sf::Vector2i>& _tiles, bool _corners) const
 {
 	for (const sf::Vector2i& at : _tiles)
 	{
@@ -610,6 +625,9 @@ bool isometricLevel::mountedOutside(const std::vector<sf::Vector2i>& _tiles) con
 			if (std::find(_tiles.begin(), _tiles.end(), next) == _tiles.end() && hasFloor(next))
 				return true;   //beside the hull
 		}
+		for (int k = 0; _corners && k < 4; k++)
+			if (hasFloor(at + sf::Vector2i(k & 1 ? 1 : -1, k & 2 ? 1 : -1)))
+				return true;
 	}
 	return false;
 }

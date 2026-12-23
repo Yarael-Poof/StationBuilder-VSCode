@@ -269,7 +269,7 @@ namespace terrainMaker
 		int sea = 0;                    //1: the sea along one side of it; 2: all sea, with islands. no lakes or rivers then
 		int rivers = 0;                 //rivers winding across it, edge to edge, the first through the lake (with water only)
 		std::string shore;              //the ground at the water's edge and under it ("": as elsewhere)
-		int flatRadius = 12;            //tiles: the flat ground left round its middle, where a ship can always land
+		int flatRadius = 20;            //tiles: the flat ground left round its middle, where a ship can always land
 	};
 	//what a site was made as (for the tests and the log)
 	struct siteMade

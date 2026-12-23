@@ -1263,7 +1263,7 @@ std::string world::nextShipName() const
 	}
 }
 
-vessel& world::newShip()
+vessel& world::newShip(void (*_layout)(station&))
 {
 	home().flight.update();
 	const double homeRadius = home().flight.radius();
@@ -1271,7 +1271,7 @@ vessel& world::newShip()
 	for (const std::unique_ptr<vessel>& v : vessels)
 		ships += v->ship;
 	vessel& ship = add(nextShipName(), true);
-	shipLayout::starter(ship.layout);
+	(_layout ? _layout : shipLayout::starter)(ship.layout);
 	ship.flight.update();
 	//below the station on the map, each new one further along, facing up the map
 	const double r = ship.flight.radius();
@@ -1319,58 +1319,215 @@ void world::setViewed(int _index)
 
 namespace shipLayout
 {
+	//a bulk hauler, nose to the upper left (low x): a bridge, a hold and an engine room joined by two necks, with a big tank
+	//either side of each neck: ore at the first, propellant at the second. slopes go round the hull, and two humps on its roof
 	void starter(station& _ship)
 	{
-		_ship.appendNewIsoLevel(float(gridSize), float(gridSize), 64.f);
+		//its floors, from x 4, y 8 down
+		static const char* const plan[8] = {
+			"..........######........######",
+			"..##.....########......#######",
+			"####....##########....########",
+			"##############################",
+			"##############################",
+			"####....##########....########",
+			"..##.....########......#######",
+			"..........######........######",
+		};
+		const int left = 4, top = 8;
+		for (int k = 0; k < 2; k++)
+			_ship.appendNewIsoLevel(float(gridWidth), float(gridDepth), 64.f);
 		isometricLevel& deck = *_ship.getIsoLevel(0.f);
-		decks::setArea(deck, decks::shapeTiles(decks::shape::rectangle, sf::Vector2i(16, 10), sf::Vector2i(13, 11)));
-		auto put = [&](int _x, int _y, const char* _key, const std::string& _settings = "") {
-			if (!deck.addObjectToTile(sf::Vector2f(float(_x), float(_y)), _key, _settings))
+		isometricLevel& roof = *_ship.getIsoLevel(1.f);
+		const std::string under = std::string(subfloor::settingKey) + "=1";
+		auto putOn = [&](isometricLevel& _on, int _x, int _y, const std::string& _key, const std::string& _settings = "") {
+			if (!_on.addObjectToTile(sf::Vector2f(float(_x), float(_y)), _key, _settings))
 				std::cout << "[SHIP] the starter ship couldn't place " << _key << " at " << _x << "," << _y << std::endl;
 		};
-		//the cabin: x 8-13, y 9-13, walled
-		for (int y = 9; y <= 13; y++)
-			for (int x = 8; x <= 13; x++)
-				put(x, y, "floor");
-		for (int x = 8; x <= 13; x++)
+		auto put = [&](int _x, int _y, const std::string& _key, const std::string& _settings = "") { putOn(deck, _x, _y, _key, _settings); };
+		auto inside = [&](int _x, int _y) {
+			return _y >= top && _y < top + 8 && _x >= left && _x < left + 30 && plan[_y - top][_x - left] == '#';
+		};
+		for (int y = 1; y <= gridDepth; y++)
+			for (int x = 1; x <= gridWidth; x++)
+				if (inside(x, y))
+					put(x, y, (y == 11 || y == 12) && ((x >= 8 && x <= 11) || (x >= 22 && x <= 25) || (x >= 14 && x <= 19)) ? "bwGrate" : "bwFloor");
+		//its walls, a door at the nose, and one each end of both necks
+		static const char* const sides[4] = { "UL", "UR", "LL", "LR" };
+		for (int y = 1; y <= gridDepth; y++)
+			for (int x = 1; x <= gridWidth; x++)
+				for (int side = 0; inside(x, y) && side < 4; side++)
+				{
+					const sf::Vector2i next = sf::Vector2i(x, y) + footprint::step(side);
+					if (!inside(next.x, next.y))
+						put(x, y, std::string(x == left && y == 11 && side == 0 ? "bwDoor" : (x + 2 * y) % 5 == 0 ? "bwPipes" : "bwWall") + sides[side]);
+				}
+		for (const int x : { 8, 12, 22, 26 })
 		{
-			put(x, 9, "wallUR");
-			put(x, 13, "wallLL");
+			put(x, 11, "bwDoorUL");
+			put(x, 12, "bwWallUL");
 		}
-		for (int y = 9; y <= 13; y++)
+
+		//under the floor from nose to stern: pipes along y 11, cables and item tubes along y 12
+		for (int x = left; x <= 33; x++)
 		{
-			put(8, y, y == 11 ? "doorUL" : "wallUL");   //a door onto the docking collar on its nose
-			put(13, y, "wallLR");
+			put(x, 11, "pipe", under);
+			put(x, 12, "cable", under);
+			if (x <= 17)
+				put(x, 12, "tube", under);
 		}
-		//a cable down its middle: the flight console, the generator, the gyroscope and a light on it
-		for (int x = 9; x <= 13; x++)
-			put(x, 11, "cable");
-		put(9, 11, "flightConsole");
-		put(10, 11, "generator");
-		put(11, 11, "gyroscope");
-		put(12, 11, "light");
-		//frames behind the cabin (x 14-18): the cable on to the engine, and the fuel pipes
-		for (int y = 9; y <= 13; y++)
-			for (int x = 14; x <= 18; x++)
-				put(x, y, "frame");
-		for (int x = 14; x <= 16; x++)
-			put(x, 11, "cable");
-		for (const sf::Vector2i at : { sf::Vector2i(14, 12), sf::Vector2i(14, 11), sf::Vector2i(14, 10), sf::Vector2i(15, 10),
-			sf::Vector2i(16, 10), sf::Vector2i(16, 9), sf::Vector2i(17, 9) })
-			put(at.x, at.y, "pipe");
-		//on the frames (a 2 x 2 machine is placed by its upper tile): the tank, its port facing the pipe at 14,12; the
-		//engine, its fuel port facing 16,10 and its power port 16,11; the thrusters, their port facing 17,9
-		put(15, 12, "propellantTank");
-		put(17, 10, "mainEngine");
-		put(18, 9, "thrusters");
-		//the nose: a docking collar facing forwards (turned twice: its ring to the upper left), its ports facing 8,11,
-		//where a tube joins it to a crate and a pipe runs along the cabin to the fuel line
-		put(8, 11, "tube");
-		put(8, 12, "crate");
-		for (int x = 8; x <= 13; x++)
-			put(x, 10, "pipe");
-		put(8, 11, "pipe");
-		put(7, 11, "dockingCollar", "r=2");
+		auto cableTo = [&](int _x, int _y) {
+			for (int y = 12; y != _y;)
+				put(_x, y += _y > y ? 1 : -1, "cable", under);
+		};
+		put(4, 11, "tube", under);    //to the collar
+		put(9, 11, "tube", under);    //to the ore tank on the upper right
+		put(24, 12, "pipe", under);   //to the propellant tank on the lower left
+		//the engine room's own: to the engines and thrusters behind it, and from the generators
+		for (const int y : { 9, 10, 12, 13 })
+			put(33, y, "pipe", under);
+		for (const int y : { 11, 10, 9, 13, 14 })
+			put(33, y, "cable", under);
+		put(32, 9, "cable", under);
+		put(32, 14, "cable", under);
+
+		//the bridge
+		for (const int y : { 10, 13 })
+		{
+			cableTo(5, y);
+			put(5, y, "flightConsole");
+		}
+		put(7, 9, "crate");
+		//the hold: containers down its sides, two crates on the tubes
+		put(15, 8, "cargoContainer");
+		put(18, 8, "cargoContainer");
+		put(15, 15, "cargoContainer");
+		put(18, 15, "cargoContainer");
+		for (const int x : { 15, 17 })
+		{
+			put(x, 13, "tube", under);
+			put(x, 13, "crate");
+		}
+		//the engine room: two generators and four gyroscopes
+		put(31, 9, "largeGenerator");
+		put(31, 14, "largeGenerator");
+		for (const int x : { 28, 30 })
+			for (const int y : { 10, 13 })
+			{
+				cableTo(x, y);
+				put(x, y, "gyroscope");
+			}
+		for (const sf::Vector2i at : { sf::Vector2i(7, 13), sf::Vector2i(10, 12), sf::Vector2i(13, 10), sf::Vector2i(20, 13), sf::Vector2i(17, 10), sf::Vector2i(24, 12), sf::Vector2i(27, 10), sf::Vector2i(7, 10), sf::Vector2i(13, 13), sf::Vector2i(20, 10), sf::Vector2i(27, 13),
+			sf::Vector2i(29, 8), sf::Vector2i(29, 15),
+			sf::Vector2i(32, 12) })
+		{
+			cableTo(at.x, at.y);
+			put(at.x, at.y, "light");
+		}
+
+		//outside: the collar on its nose (turned twice: its ring to the upper left), the engines and thrusters behind, and the
+		//tanks beside the necks (a machine is placed by its middle). the propellant tanks are far from full: full ones would weigh more than the rest of the ship
+		put(3, 11, "dockingCollar", "r=2");
+		const int tankFuel = 20000;   //L in each
+		const std::string fuel = "@propellant=" + std::to_string(tankFuel);
+		auto big = [&](int _x, int _y, const char* _key, int _turns, const std::string& _more = "") {
+			const sf::Vector2i size = footprint::turnedSize(*findTileType(_key), _turns);
+			for (int k = 0; k < size.x * size.y; k++)
+			{
+				const sf::Vector2i at(_x + k % size.x, _y + k / size.x);
+				if (footprint::originFor(at, size) == sf::Vector2i(_x, _y))
+					return put(at.x, at.y, _key, "r=" + std::to_string(_turns) + (_more.empty() ? "" : ";" + _more));
+			}
+		};
+		big(34, 9, "mainEngine", 0);
+		big(34, 13, "mainEngine", 0);
+		put(34, 11, "thrusters");
+		put(34, 12, "thrusters");
+		big(8, 8, "oreTank", 0);
+		big(8, 13, "oreTank", 2);
+		big(22, 8, "fuelTank", 0, fuel);
+		big(22, 13, "fuelTank", 2, fuel);
+
+		//slopes round a shape, on every tile beside it (or at a corner) with nothing on it. a tile's corners (upper, right,
+		//lower, left on the screen) that touch the shape are high, the others low
+		auto plate = [&](isometricLevel& _on, auto&& _in, auto&& _slope) {
+			auto high = [&](int _x, int _y, int _corner) {
+				const int cx = _x + (_corner == 1 || _corner == 2 ? 1 : 0), cy = _y + (_corner >= 2 ? 1 : 0);
+				return _in(cx - 1, cy - 1) || _in(cx, cy - 1) || _in(cx - 1, cy) || _in(cx, cy);
+			};
+			auto highs = [&](int _x, int _y) {
+				int n = 0;
+				for (int c = 0; c < 4; c++)
+					n += high(_x, _y, c);
+				return _in(_x, _y) ? 4 : n;
+			};
+			for (int y = 1; y <= gridDepth; y++)
+				for (int x = 1; x <= gridWidth; x++)
+				{
+					const int n = highs(x, y);
+					if (n == 0 || _in(x, y) || _on.levelTiles[size_t(_on.coords2TileIndex(x, y))].hasAnything())
+						continue;
+					//where the edge goes a tile in and a tile along, it is cut straight across
+					bool bevel = false;
+					for (int side = 0; side < 4; side++)
+					{
+						const sf::Vector2i next = sf::Vector2i(x, y) + footprint::step(side);
+						bevel = bevel || (n != 2 && !_in(next.x, next.y) && highs(next.x, next.y) == 4 - n);
+					}
+					int turns = 0;
+					std::string key = n == 1 ? (bevel ? "hullBevel" : "hullCorner") : n == 3 ? (bevel ? "hullBevelInner" : "hullInner") : "hullTop";
+					for (int c = 0; c < 4; c++)
+					{
+						if (n == 1 && high(x, y, c))
+							turns = (c + 2) % 4;
+						else if (n == 3 && !high(x, y, c))
+							turns = c;
+						else if (n == 2 && high(x, y, c) && high(x, y, (c + 1) % 4))
+						{
+							turns = (c + 3) % 4;
+							key = _slope(x, y, turns);
+						}
+					}
+					putOn(_on, x, y, key, "r=" + std::to_string(turns));
+				}
+		};
+		plate(deck, inside, [&](int _x, int _y, int _turns) {
+			return _x == 3 ? "hullSlopeWindow" : _turns != 1 && (_x + _y) % 3 == 0 ? "hullSlopeLamp" : (_x * 5 + _y) % 7 == 0 ? "hullSlopeVent" : "hullSlope";
+		});
+		//the humps: one over the hold, one over the engine room with a canopy
+		auto hump = [&](int _x, int _y) { return _y >= 10 && _y <= 13 && _x >= 15 && _x <= 17; };
+		auto canopy = [&](int _x, int _y) { return _y >= 10 && _y <= 13 && _x >= 29 && _x <= 31; };
+		for (int y = 10; y <= 13; y++)
+			for (int x = 1; x <= gridWidth; x++)
+				if (hump(x, y) || canopy(x, y))
+					putOn(roof, x, y, "hullTop");
+		plate(roof, hump, [](int, int, int) { return "hullSlope"; });
+		plate(roof, canopy, [](int, int, int _turns) { return _turns == 2 ? "hullSlopeRed" : "hullSlopeWindow"; });
+		//and small things on the rest of it
+		for (int y = 1; y <= gridDepth; y++)
+			for (int x = 1; x <= gridWidth; x++)
+				if (inside(x, y) && !roof.levelTiles[size_t(roof.coords2TileIndex(x, y))].hasAnything())
+				{
+					const int k = (x * 37 + y * 61 + x * y * 7) % 17;
+					if (k < 7)
+						putOn(roof, x, y, k < 3 ? "hullVent" : k < 5 ? "hullCap" : "hullBoxes", k < 3 || k > 4 ? "r=" + std::to_string((x + y) % 4) : "");
+				}
+		//both decks' area: all of that, and a tile round it
+		for (isometricLevel* level : { &deck, &roof })
+		{
+			std::vector<sf::Vector2i> area;
+			for (int y = 1; y <= gridDepth; y++)
+				for (int x = 1; x <= gridWidth; x++)
+				{
+					bool near = false;
+					for (int k = 0; k < 9 && !near; k++)
+						if (const sf::Vector2i by(x + k % 3 - 1, y + k / 3 - 1); deck.isInLevel(by))
+							near = deck.levelTiles[size_t(deck.coords2TileIndex(by.x, by.y))].hasAnything();
+					if (near)
+						area.push_back(sf::Vector2i(x, y));
+				}
+			decks::setArea(*level, area);
+		}
 		_ship.setCurrentLevel(0);
 	}
 }

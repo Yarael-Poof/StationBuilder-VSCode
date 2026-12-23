@@ -12,6 +12,7 @@
 #include "lineArt.h"
 #include "mining.h"
 #include "../../tests/mining_ship.h"
+#include "../../tests/small_ship.h"
 #include "lighting.h"
 #include "terrain.h"
 #include "terrainView.h"
@@ -38,7 +39,7 @@ int main(int argc, char** argv)
     const std::vector<std::pair<std::string, double>> mix = { { "rock", 70 }, { "ironRock", 22 }, { "iceRock", 8 } };
     const vec2 aim = w.gridCorner(0) + vec2(120.0, 20.0) * shipTuning::tileMetres;
     vessel& rock = w.addAsteroid(0, 7919u * 3u, 14, mix, &aim);
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     tileObject *laser = nullptr, *store = nullptr;
     if (!miningShip::fit(ship, laser, store, true) || !miningShip::parkBeside(w, ship, rock)) return 3;
     laser->setSetting("on", 1.0);

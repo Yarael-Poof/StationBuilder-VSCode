@@ -127,6 +127,8 @@ namespace lighting
 		std::vector<const figure*> figures;         //who is on it (the player)
 		const station* of = nullptr;                //whose it is (a roof is too)
 		float lift = 0.f;                           //its floor over the shown deck's, px
+		bool noHull = false;                        //a deck over the shown one with the roofs off: its hull plating isn't drawn
+		bool roofed = false;                        //its body's roofs are drawn over it
 		bool roof = false;                          //a body's roofs, or their edges (roofs.h): all of it out in the open
 		const terrainMesh* ground = nullptr;        //its body's terrain as seen from it (terrainView.h), or nullptr. on a deck
 		                                            //with terrain, floors and open ground share a room where no wall is
@@ -282,6 +284,7 @@ namespace lighting
 			std::vector<sf::Vector2i> cables;
 			bool generator = false;     //a generator on it, working or not (lamps there without power have had it fail)
 			bool joinsFloors = false;   //floors and open tiles joined (a deck with terrain)
+			std::vector<char> openSided; //by room: a floor of it ends with no wall there (what is in it is seen under its roof)
 			std::vector<char> outdoor;  //by room: it has open tiles (out in the open: the sun reaches it)
 		};
 		deckScan& scanOf(isometricLevel& _level, bool _joinFloors);

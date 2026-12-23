@@ -104,6 +104,9 @@ public:
 	//changes. true if it turned (its line pieces need lineArt::update again then)
 	bool turnTo(int _heading);
 	int getHeading() const { return heading; }
+	//shows what has pictures cut low (tileTypeInfo::cutArt) by them, or whole again. only the drawing changes
+	void cutLow(bool _cut);
+	bool isCutLow() const { return cut; }
 	//the corners of some tiles on the screen, from _first to _last, clockwise from the highest (the upper left one on an
 	//odd heading)
 	void outline(sf::Vector2i _first, sf::Vector2i _last, sf::Vector2f _corners[4]) const;
@@ -196,7 +199,8 @@ public:
 	bool waterUnder(sf::Vector2i _tile) const;
 	//would something mounted outside, covering these tiles, be held on: beside the hull (a floored tile next to one of
 	//them, on this deck) or on a roof (a floor directly below one of them, on the deck below)
-	bool mountedOutside(const std::vector<sf::Vector2i>& _tiles) const;
+	//(_corners: or at a corner of it, as plating is)
+	bool mountedOutside(const std::vector<sf::Vector2i>& _tiles, bool _corners = false) const;
 
 protected:
 	//its picture, in its place on the tile
@@ -204,6 +208,7 @@ protected:
 	static bool isBig(const tileObject& _object);
 	sf::Vector2i lastTileOf(const tileObject& _machine) const;
 	int heading = 0;
+	bool cut = false;                  //see cutLow
 	std::uint64_t revision = newRevision();
 	mutable std::vector<int> builtList;          //builtTiles, as at builtListRevision
 	mutable std::uint64_t builtListRevision = 0;

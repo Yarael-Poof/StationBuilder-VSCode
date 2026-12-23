@@ -7,6 +7,7 @@
 #include <iostream>
 #include <filesystem>
 #include <cmath>
+#include "small_ship.h"
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -54,7 +55,7 @@ int main()
     check(w.distanceBetween(0, field) >= regionTuning::nearestMm && w.distanceBetween(0, field) <= regionTuning::nearestMm + 12.0,
         fieldName + " is " + f(w.distanceBetween(0, field)) + " Mm from home");
 
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     const std::string shipName = ship.name;
     for (int i = 0; i < 10; i++) sim.step();
     const world::travelQuote q = w.quoteTravel(ship, field);

@@ -108,6 +108,8 @@ namespace
 	//line piece's, or a device's drawn over pipe arms, is the one it was cut from
 	std::string artFileOf(const tileObject& _object)
 	{
+		if (_object.cut && _object.type && _object.type->cutArt.size() == size_t(turning::count))
+			return _object.type->cutArt[size_t(turning::picture(_object.turns(), _object.heading))];
 		return _object.type ? footprint::pictureFile(*_object.type, turning::picture(_object.turns(), _object.heading)) : "";
 	}
 
@@ -905,6 +907,14 @@ namespace lighting
 			}
 		//the rooms out in the open: those with open tiles (no floor) in them
 		s.outdoor.assign(size_t(s.roomCount + 1), 0);
+		s.openSided.assign(size_t(s.roomCount + 1), 0);
+		for (const int i : _level.builtTiles())
+		{
+			const sf::Vector2i t(i % w + 1, i / w + 1);
+			for (int edge = 0; floorOn(t) && edge < 4; edge++)
+				if (const sf::Vector2i n = t + footprint::step(edge); !floorOn(n) && !wallOn(t.x, t.y, edge) && !wallOn(n.x, n.y, 3 - edge))
+					s.openSided[size_t(s.rooms[size_t(i)])] = 1;
+		}
 		for (int y = 1; y <= h; y++)
 			for (int x = 1; x <= w; x++)
 			{
@@ -1282,6 +1292,11 @@ namespace lighting
 		}
 		//(the terrain: a row's in runs, each tile's before anything on that tile of the row; _visitGround(deck, row, from x,
 		//to x) in the deck's own tiles)
+		auto shutIn = [&](size_t _k, sf::Vector2i _tile) {
+			const deckScan& s = *deckScans[_k];
+			const size_t room = size_t(s.rooms[size_t(_decks[_k].level->coords2TileIndex(_tile.x, _tile.y))]);
+			return _decks[_k].level->hasFloor(_tile) && room < s.openSided.size() && !s.openSided[room];
+		};
 		auto eachThing = [&](auto&& _visit, auto&& _visitFigure, auto&& _visitGround, const sf::FloatRect& _within, bool _withFigures) {
 			//only the tiles that can show in _within (a big site's grid is mostly off it)
 			int left = gridLeft, top = gridTop, right = gridRight, bottom = gridBottom;
@@ -1368,6 +1383,11 @@ namespace lighting
 						level.eachOnTile(sf::Vector2i(x, y), [&](tileObject* _o) {
 							//(what runs under the floor is hidden by it)
 							if (!_o->getTexture() || _o->isPart() || (d.builtOnly && _o->layer == tileLayer::background) || subfloor::under(*_o))
+								return;
+							if (d.noHull && _o->type && _o->type->hull)
+								return;
+							//(a machine of several tiles is drawn at the last of them, after the roof over the others: shut in, it isn't drawn)
+							if (d.roofed && _o->type && _o->type->footprint.x * _o->type->footprint.y > 1 && shutIn(k, sf::Vector2i(x, y)))
 								return;
 							if (!d.moved.transformRect(_o->getGlobalBounds()).intersects(_within))
 								return;
@@ -1560,7 +1580,7 @@ namespace lighting
 		{
 			key.push_back(float(reinterpret_cast<std::uintptr_t>(d.level) & 0xffffff));
 			key.push_back(float(d.level->getRevision() & 0xffffff));
-			key.push_back(float(d.level->getHeading()));
+			key.push_back(float(d.level->getHeading() + (d.level->isCutLow() ? turning::count : 0)));
 			key.push_back(d.ground ? float(d.ground->revision() & 0xffffff) : -1.f);
 			const float* m = d.moved.getMatrix();
 			key.insert(key.end(), m, m + 16);

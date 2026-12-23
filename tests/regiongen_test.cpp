@@ -12,6 +12,7 @@
 #include <map>
 #include <set>
 #include <cmath>
+#include "small_ship.h"
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -304,7 +305,7 @@ int main()
     }
 
     // ---- a ship docks at it, and the way across ----
-    vessel& ship = w.newShip();
+    vessel& ship = w.newShip(smallShip::layout);
     for (int i = 0; i < 5; i++) sim.step();
     w.jumpTo(ship, relayAt);
     w.character.placed = true;

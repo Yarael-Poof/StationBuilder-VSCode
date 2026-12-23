@@ -164,7 +164,7 @@ int main(int argc, char** argv)
             ship.layout.turnTo(h);
             lineArt::update(ship.layout, tm);
             isometricLevel& deck = *ship.layout.getIsoLevel(0.f);
-            sf::View close(sf::FloatRect(0.f, 0.f, 1600.f / 1.6f, 900.f / 1.6f));
+            sf::View close(sf::FloatRect(0.f, 0.f, 1600.f / 0.52f, 900.f / 0.52f));
             close.setCenter(deck.tileCentreWorld(sf::Vector2f(float(middle.x), float(middle.y))) + sf::Vector2f(0.f, -10.f));
             window.setView(close);
             window.clear(sf::Color(12, 13, 17));
@@ -236,6 +236,44 @@ int main(int argc, char** argv)
             window.display();
         }
         sheet.saveToFile(out + "_all_sorts.png");
+    }
+    // landed, as seen by someone out on the ground beside it, and with its roofs off
+    for (const char* key : { "dusty_moon", "temperate_world", "temperate_coast" })
+    {
+        const regionKindInfo* kind = findRegionKind(key);
+        const int number = kind ? w.debugLand(*kind) : -1;
+        if (number < 0)
+        {
+            std::cout << "couldn't land on " << key << "\n";
+            continue;
+        }
+        vessel& down = w.at(number);
+        down.layout.turnTo(0);
+        for (int i = 0; i < 5; i++) sim.step();
+        w.clearGrounds(down.region);
+        vessel& site = *const_cast<vessel*>(w.surfaceOf(down.region));
+        const auto centre = down.flight.centreOnGrid();
+        const int deck = down.deckOffset - site.deckOffset;
+        lighting::renderer day;
+        day.sun = &w.regionAt(down.region).sun;
+        day.air = w.airOf(down.region);
+        for (const bool roofs : { true, false })
+        {
+            sf::View over(sf::FloatRect(0.f, 0.f, 1600.f, 900.f));
+            over.setCenter(site.layout.getIsoLevel(float(deck))->tileCentreWorld(sf::Vector2f(float(centre.x), float(centre.y)) + sf::Vector2f(down.gridOffset - site.gridOffset)));
+            window.setView(over);
+            window.clear(sf::Color::Black);
+            site.layout.setCurrentLevel(deck);
+            site.layout.highlightAllTiles(sf::Color::White);
+            for (int i = 0; i < 2; i++)
+                if (!day.draw(window, exteriorView::toDraw(site, deck, exteriorView::stackOf(site, deck, w.beside(site), true, roofs), true, true), 1.f / 60.f, false, false))
+                    std::cout << "no lighting\n";
+            sf::Texture grab;
+            grab.create(window.getSize().x, window.getSize().y);
+            grab.update(window);
+            grab.copyToImage().saveToFile(out + "_" + key + (roofs ? "" : "_open") + ".png");
+            window.display();
+        }
     }
     ImGui::SFML::Shutdown();
     return 0;
