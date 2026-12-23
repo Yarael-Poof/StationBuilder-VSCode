@@ -226,6 +226,12 @@ uniform sampler2D glow;
 uniform sampler2D levels;
 uniform vec3 ambient;
 uniform float solid;
+uniform sampler2D normals;
+uniform sampler2D rooms;     // (alpha 1: out in the open)
+uniform sampler2D ripples;
+uniform vec4 haze;           // its colour, lit; how thick at any height
+uniform vec3 hazeLow;        // how thick at its level; how far the shown floor is over that, px; seconds
+uniform vec4 seen;           // the view: its left and top, its size
 void main()
 {
     vec2 uv = gl_TexCoord[0].xy;
@@ -234,7 +240,21 @@ void main()
     vec4 e = texture2D(glow, uv);
     float row = floor(e.a * 255.0 + 0.5);
     vec3 g = row > 0.5 ? e.rgb * texture2D(levels, vec2((row + 0.5) / 256.0, 0.5)).rgb * 2.0 : vec3(0.0);
-    gl_FragColor = vec4(a.rgb * (ambient + l) + g, max(a.a, solid));
+    vec3 c = a.rgb * (ambient + l) + g;
+    if (haze.a + hazeLow.x > 0.001)
+    {
+        vec4 room = texture2D(rooms, uv);
+        if (room.a > 0.8)
+        {
+            vec2 at = seen.xy + vec2(uv.x, 1.0 - uv.y) * seen.zw;
+            float bank = texture2D(ripples, at / vec2(3400.0, 2500.0) + hazeLow.z * vec2(0.0016, 0.0005)).g * 0.65 +
+                texture2D(ripples, at / vec2(1500.0, 1150.0) + hazeLow.z * vec2(0.0030, -0.0008)).g * 0.35;
+            float over = max(texture2D(normals, uv).a * 255.0 + hazeLow.y, 0.0);
+            float thick = haze.a + hazeLow.x * exp(-over / 70.0) * smoothstep(0.30, 0.75, bank);
+            c = mix(c, haze.rgb, clamp(thick, 0.0, 0.92));
+        }
+    }
+    gl_FragColor = vec4(c, max(a.a, solid));
 })";
 	//the glow alone at its levels, for the blur (not the tool highlights)
 	const char* glowSourceShader = R"(
@@ -958,13 +978,23 @@ namespace lighting
 
 		//---- the normals and the rooms: kept, drawn again only when the view, the decks or the content change; and who
 		//moves about drawn in each frame ----
+		//a room's number in its colour's red and green; alpha: 1 out in the open (haze lies there), less inside
+		auto roomId = [&](int _room) {
+			bool open = false;
+			for (size_t k = 0; k < _decks.size() && !open; k++)
+			{
+				const int r = _room - roomBase[k];
+				open = r >= 1 && r <= deckScans[k]->roomCount && size_t(r) < deckScans[k]->outdoor.size() && deckScans[k]->outdoor[size_t(r)];
+			}
+			return sf::Glsl::Vec4(float(_room % 256) / 255.f, float(_room / 256) / 255.f, 1.f, open ? 1.f : 0.6f);
+		};
 		sf::RenderTexture* roomTarget = &roomsKept;
 		sf::RenderTexture* normalTarget = &normalsKept;
 		auto roomAndNormal = [&](size_t _k, tileObject& _o, sf::Vector2i _tile) {
 			const deck& d = _decks[_k];
 			const int room = roomBase[_k] + roomOf(*d.level, *deckScans[_k], _o, _tile);
 			const sf::Glsl::Vec4 wear = damageLook::wearOf(_o);
-			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+			roomPass.setUniform("id", roomId(room));
 			roomPass.setUniform("wear", wear);
 			sf::RenderStates r(sf::BlendNone, d.moved, nullptr, &roomPass);
 			roomTarget->draw(_o, r);
@@ -990,7 +1020,7 @@ namespace lighting
 				int to = from;
 				while (to < _x1 && roomAt(to + 1) == room)
 					to++;
-				flatPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+				flatPass.setUniform("id", roomId(room));
 				d.ground->draw(*roomTarget, sf::RenderStates(sf::BlendNone, d.moved, nullptr, &flatPass), terrainMesh::set::colours, _y, from, to);
 				from = to + 1;
 			}
@@ -998,7 +1028,7 @@ namespace lighting
 		};
 		auto roomAndNormalOfFigure = [&](size_t _k, const figure& _f) {
 			const int room = roomOfFigure(_k, _f);
-			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+			roomPass.setUniform("id", roomId(room));
 			roomPass.setUniform("wear", unworn);
 			sf::RenderStates r(sf::BlendNone, _decks[_k].moved, nullptr, &roomPass);
 			roomTarget->draw(*_f.sprite, r);
@@ -1418,6 +1448,29 @@ namespace lighting
 			composite.setUniform("levels", levels);
 			composite.setUniform("solid", overBackdrop ? 0.f : 1.f);
 			composite.setUniform("ambient", sf::Glsl::Vec3(a, a, std::min(1.f, a * 1.06f)));
+			//the haze: over decks with terrain, or beside them (not while a view is read)
+			const deck* land = nullptr;
+			for (const deck& d : _decks)
+				if (d.ground)
+					land = &d;
+			const bool hazy = land && air.on() && !_viewOn;
+			if (hazy)
+			{
+				const sunlight now = sun ? sun->at(gameSeconds) : sunlight();
+				const float high = std::sqrt(std::max(std::sin(now.elevation * 3.14159265f / 180.f), 0.f)) * now.strength * 0.5f;
+				composite.setUniform("haze", sf::Glsl::Vec4(air.colour.x * (a + now.colour.x * high), air.colour.y * (a + now.colour.y * high),
+					air.colour.z * (a + now.colour.z * high), air.all));
+				composite.setUniform("hazeLow", sf::Glsl::Vec3(air.low, (float(land->levelIndex * terrainTuning::stepsPerDeck) - air.level) * terrainTuning::stepPx, clock));
+				composite.setUniform("seen", sf::Glsl::Vec4(seen.left, seen.top, seen.width, seen.height));
+				composite.setUniform("normals", normals.getTexture());
+				composite.setUniform("rooms", rooms.getTexture());
+				composite.setUniform("ripples", terrainMesh::ripples());
+			}
+			else
+			{
+				composite.setUniform("haze", sf::Glsl::Vec4(0.f, 0.f, 0.f, 0.f));
+				composite.setUniform("hazeLow", sf::Glsl::Vec3(0.f, 0.f, 0.f));
+			}
 			scene.draw(sf::Sprite(colours.getTexture()), sf::RenderStates(sf::BlendNone, sf::Transform::Identity, nullptr, &composite));
 		}
 

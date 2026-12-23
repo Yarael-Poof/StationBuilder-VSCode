@@ -68,6 +68,7 @@ public:
 	static const sf::Texture& sheetNormals();
 	//seconds: how far its water's ripples have moved on (set by whoever draws it)
 	static float waterClock;
+	static const sf::Texture& ripples();
 
 private:
 	struct row
@@ -93,6 +94,7 @@ private:
 	std::vector<sf::Color> tops, faces;   //the grounds' colours, by palette number
 	std::vector<float> strewn, wooded;    //how much lies on each, and how much of it is woods (groundInfo)
 	std::vector<int> art;                 //the grounds' places on the sheet, by palette number; -1: no art, so the grain
+	std::vector<terrain::river> rivers;   //its rivers, for their currents
 	int siteSeed = 0;                     //where its stones and craters are (terrain::detailSeed)
 	size_t clearedSeen = 0;               //how many of its cleared tiles are cleared here
 	bool craterAt(int _x, int _y) const;  //whether a small crater's 3 x 3 tiles start at a tile

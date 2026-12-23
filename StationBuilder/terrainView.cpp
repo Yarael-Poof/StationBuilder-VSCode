@@ -150,15 +150,29 @@ namespace terrainArt
 		s.ripples.setSmooth(true);
 	}
 	//water's place in the texture coordinates: far below the sheet (which has nothing see-through at its foot, for what
-	//draws it with no shader of its own). its depth is in its colour's alpha, from edge px over the shore down
+	//draws it with no shader of its own). from there: across the nearest river's middle and down along it, riverTile px
+	//a tile (riverNone across: there is none near). its depth is in its colour's alpha, from edge px over the shore down
+	const float riverTile = 48.f, riverNone = 4096.f;
 	const float waterAt = 65536.f, waterEdge = 12.f, waterDeep = 180.f;
 
+	//(where a pixel lies on the ground as drawn, for the water's ripples: the same on whichever deck is shown)
+	const char* colourVertexShader = R"(
+uniform float lift;
+varying vec2 lies;
+void main()
+{
+    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+    gl_TexCoord[0] = gl_TextureMatrix[0] * gl_MultiTexCoord0;
+    gl_FrontColor = gl_Color;
+    lies = gl_Vertex.xy - vec2(0.0, lift);
+})";
 	//the ground's colours, and its water: more of its own colour the deeper it is, ripples that move, a pale broken edge
 	const char* colourShader = R"(
 uniform sampler2D colours;
 uniform sampler2D ripples;
 uniform float sheetHeight;
 uniform float time;
+varying vec2 lies;
 void main()
 {
     vec2 at = gl_TexCoord[0].xy;
@@ -168,7 +182,8 @@ void main()
         gl_FragColor = texture2D(colours, at) * gl_Color;
         return;
     }
-    vec2 p = vec2(at.x * 1088.0, down - 65536.0) / 512.0;
+    vec2 p = lies / 512.0;
+    vec2 river = vec2(at.x * 1088.0, down - 65536.0);
     float edge = texture2D(ripples, p * 1.7).b;
     float d = gl_Color.a * 192.0 - 12.0 + (edge - 0.5) * 11.0;
     if (d < 0.0)
@@ -176,11 +191,21 @@ void main()
     float small = texture2D(ripples, p + time * vec2(0.012, 0.005)).r;
     float small2 = texture2D(ripples, p * 1.31 + time * vec2(-0.009, 0.007)).r;
     float swell = texture2D(ripples, p * 0.6 + time * vec2(0.005, -0.004)).g;
+    // 1: in a river; 0: still water. a deep lake it runs into swallows its current
+    float current = (1.0 - smoothstep(110.0, 230.0, abs(river.x))) * (1.0 - smoothstep(62.0, 105.0, d));
+    if (current > 0.0)
+    {
+        // a river's ripples run down it, drawn out along it
+        vec2 r = river / 512.0;
+        small = mix(small, texture2D(ripples, vec2(r.y * 0.55 - time * 0.055, r.x * 1.9)).r, current);
+        small2 = mix(small2, texture2D(ripples, vec2(r.y * 0.8 - time * 0.080, r.x * 2.6 + 0.3)).r, current);
+        swell = mix(swell, texture2D(ripples, vec2(r.y * 0.5 - time * 0.040, r.x * 1.6)).g, current);
+    }
     float clear = exp(-d / 30.0);
     vec3 c = mix(vec3(0.05, 0.17, 0.21), vec3(0.20, 0.40, 0.38), exp(-d / 48.0));
     float lean = clamp(0.5 + (small - 0.5) * 1.1 + (swell - 0.5) * 1.3, 0.0, 1.0);
     c = c * (1.0 - 0.28 * lean) + vec3(0.52, 0.64, 0.70) * 0.30 * lean;
-    float fine = texture2D(ripples, p * 2.3 + time * vec2(0.014, -0.010)).r;
+    float fine = mix(texture2D(ripples, p * 2.3 + time * vec2(0.014, -0.010)).r, small, current);
     float glint = 0.55 * smoothstep(1.42, 1.80, fine + small2 + (swell - 0.5) * 0.9) * clamp(d / 24.0, 0.0, 1.0);
     c += glint * vec3(0.85, 0.82, 0.70);
     float cover = 1.0 - (0.30 + 0.62 * clear) * clear;
@@ -222,6 +247,12 @@ const sf::Texture& terrainMesh::sheet()
 {
 	terrainArt::load();
 	return terrainArt::all().colours;
+}
+
+const sf::Texture& terrainMesh::ripples()
+{
+	terrainArt::load();
+	return terrainArt::all().ripples;
 }
 
 const sf::Texture& terrainMesh::sheetNormals()
@@ -438,6 +469,7 @@ void terrainMesh::update(const terrain& _ground, const isometricLevel& _level, i
 			wooded[i] = float(g->woods);
 		}
 	siteSeed = int(_ground.detailSeed() % 9973u);
+	rivers = _ground.rivers();
 	highest = 0;
 	for (int j = 0; j <= _ground.depth(); j++)
 		for (int i = 0; i <= _ground.width(); i++)
@@ -828,7 +860,19 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 						const sf::Vector2f flat = cornerX * _p.i + cornerY * _p.j;
 						const sf::Vector2f on = cornerBase + flat - sf::Vector2f(0.f, (z - float(ref)) * H);
 						const float depth = (water - _p.z) * H;
-						const sf::Vector2f tex(flat.x, flat.y + terrainArt::waterAt);
+						double along = 0.0, off = 1e6;
+						for (const terrain::river& v : rivers)
+						{
+							double a = 0.0, o = 0.0;
+							v.nearest(_p.i, _p.j, a, o);
+							if (std::abs(o) < std::abs(off))
+							{
+								along = a;
+								off = o;
+							}
+						}
+						const float across = std::clamp(float(off) * terrainArt::riverTile, -terrainArt::riverNone, terrainArt::riverNone);
+						const sf::Vector2f tex(across, float(along) * terrainArt::riverTile + terrainArt::waterAt);
 						r.colours.push_back(sf::Vertex(on, sf::Color(255, 255, 255, sf::Uint8(std::lround(255.f * std::clamp((depth + terrainArt::waterEdge) / (terrainArt::waterEdge + terrainArt::waterDeep), 0.f, 1.f)))), tex));
 						r.normals.push_back(sf::Vertex(on, normalColour(0.f, 0.f, 1.f, heightPx(z)), tex));
 					};
@@ -928,13 +972,14 @@ void terrainMesh::draw(sf::RenderTarget& _target, sf::RenderStates _states, set 
 	if (_set == set::colours && !_states.shader && sf::Shader::isAvailable())
 	{
 		static sf::Shader shader;
-		static const bool made = shader.loadFromMemory(terrainArt::colourShader, sf::Shader::Fragment);
+		static const bool made = shader.loadFromMemory(terrainArt::colourVertexShader, terrainArt::colourShader);
 		if (made)
 		{
 			shader.setUniform("colours", sf::Shader::CurrentTexture);
 			shader.setUniform("ripples", terrainArt::all().ripples);
 			shader.setUniform("sheetHeight", float(sheet().getSize().y));
 			shader.setUniform("time", waterClock);
+			shader.setUniform("lift", float(builtDeck * terrainTuning::stepsPerDeck) * H);
 			_states.shader = &shader;
 		}
 	}

@@ -53,6 +53,7 @@ int main(int argc, char** argv)
         window.clear(sf::Color::Black);
         _viewed.layout.setCurrentLevel(_deck);
         lit.sun = _viewed.region >= 0 ? &w.regionAt(_viewed.region).sun : nullptr;
+        lit.air = w.airOf(_viewed.region);
         std::vector<lighting::deck> shown;
         lighting::deck own;
         own.level = _viewed.layout.getIsoLevel(float(_deck));
@@ -304,6 +305,17 @@ int main(int argc, char** argv)
         const sf::Vector2f m = site.layout.getIsoLevel(float(deck))->tileCentreWorld(sf::Vector2f(128.5f, 128.5f));
         for (int i = 0; i < 4; i++) drawDeckView(site, deck, m, 1.6f, true, true);
         save("mild_landed");
+        // along its river, a way off from the lake
+        const std::vector<sf::Vector2f>& path = site.ground->rivers().front().path;
+        sf::Vector2f up(0.f, 0.f);
+        for (const sf::Vector2f& p : path)
+            if (std::abs(std::hypot(p.x - 128.f, p.y - 128.f) - 75.f) < 3.f) up = p;
+        const sf::Vector2f river = site.layout.getIsoLevel(float(deck))->tileCentreWorld(up);
+        for (int i = 0; i < 4; i++) drawDeckView(site, deck, river, 1.2f, true, true);
+        save("mild_river");
+        drawDeckView(site, deck + 1, river, 1.2f, true, true);
+        save("mild_river_up");
+        for (int i = 0; i < 4; i++) drawDeckView(site, deck, m, 1.6f, true, true);
         t0 = std::chrono::steady_clock::now();
         for (int i = 0; i < 5; i++) drawDeckView(site, deck, m, 1.6f, true, true);
         std::cout << "  temperate, steady frame, lit: " << msSince(t0) / 5 << " ms" << std::endl;

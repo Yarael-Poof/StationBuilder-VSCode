@@ -85,5 +85,6 @@ name = "Temperate world"
 weight = 1
 radius_m = 1000
 names = ["Morrow", "Anselm's Reach", "Fenwick", "Low Harbour"]
-surface = { size = 256, height = 26, hills = 0.4, plateaus = 0.2, caves = 2, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.14, shore = "sand" }
+surface = { size = 256, height = 26, hills = 0.4, plateaus = 0.2, caves = 2, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.14, rivers = 2, shore = "sand" }
 sun = { strength = 1.5, azimuth = 235, elevation = 42 }
+haze = { all = 0.05, low = 0.7, colour = "#9ba8a6" }

@@ -55,6 +55,18 @@ public:
 	//a tile whose middle is under it: nobody walks there, no ship lands and nothing is built over it
 	bool underWater(int _x, int _y) const { return water > 0.0 && inside(_x, _y) && surfaceAt(_x, _y) < water; }
 
+	//a river: the middle of its bed, end to end the way it flows (on the corners' grid), and half its width (tiles). its
+	//bed is in the ground's heights and its water at waterLevel(); this is for its current
+	struct river
+	{
+		std::vector<sf::Vector2f> path;
+		float half = 2.f;
+		//the point of it nearest to a place: how far along it that is, and how far off it the place is (right of it over 0)
+		void nearest(double _x, double _y, double& _along, double& _off) const;
+	};
+	const std::vector<river>& rivers() const { return riverList; }
+	void addRiver(const river& _river) { riverList.push_back(_river); }
+
 	//---- walking ----
 	//a tile you can stand on: it has ground, and no cliff (no corner more than maxRise half steps over its lowest), and isn't under water. the
 	//drawn top of a standable tile is its real surface, so standable tiles next to each other meet without a step; a cliff
@@ -117,7 +129,7 @@ public:
 	const std::vector<sf::Vector2i>& clearedTiles() const { return cleared; }
 
 	//its file: the size, the palette (ground keys), the corners, the columns' feet and the cells (each column's runs),
-	//then what lies on it (its number and the tiles cleared) and its water (a file from before either has none, and is read as it was).
+	//then what lies on it (its number and the tiles cleared) and its water and rivers (a file from before either has none, and is read as it was).
 	//false, and why, if it can't be written or read (a file from before the feet were kept: all on the floor)
 	bool save(const std::string& _file, std::string& _error) const;
 	bool load(const std::string& _file, std::string& _error);
@@ -132,6 +144,7 @@ private:
 	std::vector<std::string> grounds = { "" };
 	std::uint64_t rev = 1;
 	double water = 0.0;
+	std::vector<river> riverList;
 	std::uint32_t detail = 0;
 	std::vector<sf::Vector2i> cleared;
 	std::vector<char> clearedMask;       //w x d, by rows; empty: none
@@ -239,6 +252,7 @@ namespace terrainMaker
 		std::vector<std::pair<std::string, double>> seams;   //grounds in seams through the rock, and their shares
 		int craters = 0;                //large craters, shaped in its ground (away from the flat middle)
 		double water = 0.0;             //the share of it under water: lakes in its low ground, and one near its middle
+		int rivers = 0;                 //rivers winding across it, edge to edge, the first through the lake (with water only)
 		std::string shore;              //the ground at the water's edge and under it ("": as elsewhere)
 		int flatRadius = 12;            //tiles: the flat ground left round its middle, where a ship can always land
 	};

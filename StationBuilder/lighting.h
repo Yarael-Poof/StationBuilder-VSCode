@@ -65,6 +65,17 @@ namespace lighting
 		std::string clockText(double _gameSeconds) const;
 	};
 
+	//the air over a world's ground: haze, thickest over its water and low ground, thinning upwards, drifting. on what is
+	//out in the open on or beside a body with terrain, lit by the ambient light and the sun. none: no air
+	struct haze
+	{
+		float all = 0.f;              //how much of what is under it it hides at any height, 0..1
+		float low = 0.f;              //and at its level besides
+		float level = 0.f;            //the half step of the terrain it lies at
+		sf::Vector3f colour = sf::Vector3f(0.6f, 0.65f, 0.65f);
+		bool on() const { return all > 0.001f || low > 0.001f; }
+	};
+
 	struct settings
 	{
 		bool enabled = true;          //F9
@@ -134,6 +145,7 @@ namespace lighting
 		//time, for where it is in its day
 		sunlight* sun = nullptr;
 		double gameSeconds = 0.0;
+		haze air;                     //the region's
 		bool outside = false;         //the exterior view in space is shown (outsideAmbient)
 		bool overBackdrop = false;    //what is in the window already (the stars) shows where no deck is drawn; else black
 

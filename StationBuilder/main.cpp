@@ -1493,6 +1493,7 @@ int main()
         // the sun of the region on screen (the panel can change it)
         lighting.sun = universe.viewed().region >= 0 ? &universe.regionAt(universe.viewed().region).sun : nullptr;
         lighting.gameSeconds = simulation.getSimTime();
+        lighting.air = universe.airOf(universe.viewed().region);
         lighting.drawPanel(showLightingPanel, panelScale, fonts.panel);
 
         // the electrical network: catch up straight away if anything was built, bulldozed or set this frame (the

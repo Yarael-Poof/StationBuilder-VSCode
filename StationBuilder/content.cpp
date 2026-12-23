@@ -1687,7 +1687,7 @@ namespace content
 				}
 			}
 			//surface = { size, height, hills, plateaus, caves, top, top_depth, rock, seams = { ironRock = 0.1 }, craters, flat_radius,
-			//water = 0.15, shore = "sand" }
+			//water = 0.15, rivers = 2, shore = "sand" }
 			if (const toml::table* t = r.subTable("surface"))
 			{
 				fieldReader q(*t, entry.where, "surface.", result.messages);
@@ -1701,6 +1701,7 @@ namespace content
 				s.topDepth = int(q.number("top_depth", s.topDepth, false, 0.0, 6.0));
 				s.craters = int(q.number("craters", s.craters, false, 0.0, 60.0));
 				s.water = q.number("water", s.water, false, 0.0, 0.6);
+				s.rivers = int(q.number("rivers", s.rivers, false, 0.0, 4.0));
 				s.flatRadius = int(q.number("flat_radius", s.flatRadius, false, 0.0, 60.0));
 				auto groundField = [&](const std::string& _field, std::string& _into) {
 					const std::string key = q.text(_field, _into);
@@ -1734,6 +1735,20 @@ namespace content
 				kind.sunAzimuth = q.number("azimuth", kind.sunAzimuth, false, 0.0, 360.0);
 				kind.sunElevation = q.number("elevation", kind.sunElevation, false, 1.0, 90.0);
 				kind.dayMinutes = q.number("day_minutes", kind.dayMinutes, false, 0.0, 1440.0);
+				q.finish();
+			}
+			//haze = { all, low, colour }: its air
+			if (const toml::table* t = r.subTable("haze"))
+			{
+				fieldReader q(*t, entry.where, "haze.", result.messages);
+				kind.hazeAll = q.number("all", kind.hazeAll, false, 0.0, 0.9);
+				kind.hazeLow = q.number("low", kind.hazeLow, false, 0.0, 0.9);
+				const std::string colour = q.text("colour", "#99a6a6");
+				unsigned int rgb = 0;
+				if (colour.size() == 7 && colour[0] == '#' && sscanf(colour.c_str() + 1, "%6x", &rgb) == 1)
+					kind.hazeColour = sf::Color(sf::Uint8(rgb >> 16), sf::Uint8(rgb >> 8), sf::Uint8(rgb));
+				else
+					q.fieldError("colour", "must be \"#rrggbb\", e.g. \"#99a6a6\"");
 				q.finish();
 			}
 			r.finish();

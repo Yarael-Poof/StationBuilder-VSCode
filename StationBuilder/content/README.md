@@ -490,7 +490,12 @@ Walk out of the ship's door onto the ground, and back in the same way.
 | `rock` | The ground under the skin. Default rock |
 | `seams` | `{ ironRock = 0.12 }`: grounds in seams through the rock, and their shares |
 | `water`, `shore` | The share of the site under water, 0-0.6 (lakes in its low ground, and one near where ships land), and the ground at the water's edge and under it. Nobody walks, lands, builds or levels on water. Newly made sites only. Default 0, and its `top` |
+| `rivers` | 0-4 rivers winding across the site, the first through the lake near where ships land. Only with `water`. Newly made sites only. Default 0 |
 | `flat_radius` | Tiles of flat ground round its middle, where a ship can always land. Default 12 |
+
+`haze = { all, low, colour }` gives it hazy air: `all` (0-0.9) is how much it hides everywhere, `low` how much more over
+water and low ground, thinning upwards, and `colour` its `"#rrggbb"` in full light. It lies outdoors only, goes dark with
+the sun, and is hidden while a view (power, heat...) is on. Left out: clear air.
 
 `sun = { strength, azimuth, elevation, day_minutes }` gives the region its sun (strength 0-3; azimuth: degrees clockwise
 from up the screen, the way to the sun at noon; elevation: degrees over the horizon at noon). Without it, a region has

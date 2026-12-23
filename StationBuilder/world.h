@@ -264,6 +264,8 @@ public:
 	bool landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach = 80) const;
 	//the region's planet surface (a body of kind surface with terrain), or nullptr
 	const vessel* surfaceOf(int _region) const;
+	//the haze in a region's air (its kind's), lying at its site's water, or its flat ground if it has none
+	lighting::haze airOf(int _region) const;
 	//a landing site: the region's planet surface, made from its kind (terrainMaker::site), in the middle of the region's
 	//grid with its flat ground at the grid's deck 0 (where ships park): decks up through its height, all open
 	vessel& addSite(int _region, std::uint32_t _seed, const terrainMaker::siteShape& _shape);

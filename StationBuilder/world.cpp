@@ -516,6 +516,20 @@ const vessel* world::surfaceOf(int _region) const
 	return nullptr;
 }
 
+lighting::haze world::airOf(int _region) const
+{
+	lighting::haze air;
+	const vessel* site = _region >= 0 && _region < int(regions.size()) ? surfaceOf(_region) : nullptr;
+	const regionKindInfo* kind = site ? findRegionKind(regions[size_t(_region)].kind) : nullptr;
+	if (!kind)
+		return air;
+	air.all = float(kind->hazeAll);
+	air.low = float(kind->hazeLow);
+	air.colour = sf::Vector3f(kind->hazeColour.r / 255.f, kind->hazeColour.g / 255.f, kind->hazeColour.b / 255.f);
+	air.level = site->ground->waterLevel() > 0.0 ? float(site->ground->waterLevel()) : float(-site->deckOffset * terrainTuning::stepsPerDeck);
+	return air;
+}
+
 bool world::landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach) const
 {
 	const vessel* site = surfaceOf(_ship.region);

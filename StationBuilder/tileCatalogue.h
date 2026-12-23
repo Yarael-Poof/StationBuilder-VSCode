@@ -509,6 +509,9 @@ struct regionKindInfo
 	//its sun (content: sun = {...}): strength 0 for none; degrees clockwise from up the screen, and over the horizon
 	double sunStrength = 0.0, sunAzimuth = 235.0, sunElevation = 40.0;
 	double dayMinutes = 20.0;   //game minutes a day (0: the sun stays put)
+	//its air (content: haze = {...}): how thick over all of it, and over its water and low ground besides (0..1)
+	double hazeAll = 0.0, hazeLow = 0.0;
+	sf::Color hazeColour = sf::Color(153, 166, 166);
 };
 //every kind of region in the content files
 const std::vector<regionKindInfo>& regionKindCatalogue();

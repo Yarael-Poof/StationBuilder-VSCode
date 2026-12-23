@@ -242,6 +242,24 @@ int main()
             const int dryDeck = int(std::lround(g.surfaceAt(dry.x, dry.y))) / terrainTuning::stepsPerDeck;
             check(built == 0 && blocked == 0 && site.layout.getIsoLevel(float(dryDeck))->addObjectToTile(sf::Vector2f(dry), "bwFloor"),
                 "a floor goes on dry ground, and on no deck over water");
+            // its rivers: from edge to edge, wet all the way down the middle, off the flat ground
+            size_t dryBeds = 0, beds = 0, edges = 0;
+            double nearest = 1e9;
+            for (const terrain::river& r : g.rivers())
+                for (size_t k = 0; k < r.path.size(); k++)
+                {
+                    const sf::Vector2i t(int(std::floor(r.path[k].x)) + 1, int(std::floor(r.path[k].y)) + 1);
+                    if (!g.inside(t.x, t.y)) continue;
+                    beds++;
+                    dryBeds += !g.underWater(t.x, t.y);
+                    edges += k == 0 || !g.inside(int(std::floor(r.path[k - 1].x)) + 1, int(std::floor(r.path[k - 1].y)) + 1);
+                    edges += k + 1 == r.path.size() || !g.inside(int(std::floor(r.path[k + 1].x)) + 1, int(std::floor(r.path[k + 1].y)) + 1);
+                    nearest = std::min(nearest, std::hypot(double(r.path[k].x) - g.width() * 0.5, double(r.path[k].y) - g.depth() * 0.5));
+                }
+            check(g.rivers().size() == size_t(mild->surface.rivers) && beds > 100 && dryBeds == 0 && edges >= 2 * g.rivers().size() && nearest > mild->surface.flatRadius + 8,
+                std::to_string(g.rivers().size()) + " rivers, wet from edge to edge (" + std::to_string(dryBeds) + " of " + std::to_string(beds) + " places dry), the nearest " +
+                f(nearest) + " tiles from the middle");
+            check(w2.airOf(ship.region).on() && std::abs(w2.airOf(ship.region).level - float(g.waterLevel())) < 0.01f && !w2.airOf(0).on(), "haze over its water, none in space");
             // a lake is kept with the terrain; a file from before there was water has none
             const std::string file = std::string(SB_WORK_DIR) + "/lake.dat";
             terrain back, before;
@@ -253,9 +271,10 @@ int main()
             }
             {
                 std::ofstream out(file, std::ios::binary | std::ios::trunc);
-                out.write(bytes.data(), std::streamsize(bytes.size() - 8));
+                out.write(bytes.data(), std::streamsize(bytes.rfind("WAT1")));
             }
-            check(kept && back.sameAs(g) && std::abs(back.waterLevel() - g.waterLevel()) < 0.01 && before.load(file, why) && before.waterLevel() == 0.0,
+            check(kept && back.sameAs(g) && std::abs(back.waterLevel() - g.waterLevel()) < 0.01 && back.rivers().size() == g.rivers().size() && back.rivers()[0].path.size() == g.rivers()[0].path.size() &&
+                std::abs(back.rivers()[0].path[3].x - g.rivers()[0].path[3].x) < 0.02 && before.load(file, why) && before.waterLevel() == 0.0 && before.rivers().empty(),
                 "its water saved and loaded; a file from before it: dry");
         }
     }
