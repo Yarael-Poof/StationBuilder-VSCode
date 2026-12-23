@@ -179,9 +179,11 @@ uniform float directional;   // the sun: lightPos is the way to it (unit, the sa
 void main()
 {
     vec2 uv = gl_FragCoord.xy / resolution;
-    vec2 got = floor(texture2D(rooms, uv).rg * 255.0 + 0.5);
+    vec4 at = texture2D(rooms, uv);
+    vec2 got = floor(at.rg * 255.0 + 0.5);
     if (useRooms > 0.5 && (abs(got.x - room.x) > 0.5 || abs(got.y - room.y) > 0.5)) discard;
     if (got.x + got.y < 0.5) discard;
+    if (directional > 0.5 && at.b < 0.5) discard;   // (a deck's blank grid: the sun isn't on it)
     vec4 nh = texture2D(normals, uv);
     float h = nh.a * 255.0 * scale;
     vec2 p = vec2(gl_FragCoord.x, resolution.y - gl_FragCoord.y);
@@ -964,7 +966,7 @@ namespace lighting
 			const deck& d = _decks[_k];
 			const int room = roomBase[_k] + roomOf(*d.level, *deckScans[_k], _o, _tile);
 			const sf::Glsl::Vec4 wear = damageLook::wearOf(_o);
-			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, _o.layer == tileLayer::background ? 0.f : 1.f, 1.f));
 			roomPass.setUniform("wear", wear);
 			sf::RenderStates r(sf::BlendNone, d.moved, nullptr, &roomPass);
 			roomTarget->draw(_o, r);
@@ -1394,11 +1396,10 @@ namespace lighting
 			quad[1].position = sf::Vector2f(seen.left + seen.width, seen.top);
 			quad[2].position = sf::Vector2f(seen.left, seen.top + seen.height);
 			quad[3].position = sf::Vector2f(seen.left + seen.width, seen.top + seen.height);
-			//(on decks with terrain: in space a deck's open tiles are only blank grid)
 			for (size_t k = 0; k < _decks.size(); k++)
-				for (int r = 1; r <= deckScans[k]->roomCount && _decks[k].ground; r++)
+				for (int r = 1; r <= deckScans[k]->roomCount; r++)
 				{
-					if (size_t(r) >= deckScans[k]->outdoor.size() || !deckScans[k]->outdoor[size_t(r)])
+					if (!_decks[k].roof && (size_t(r) >= deckScans[k]->outdoor.size() || !deckScans[k]->outdoor[size_t(r)]))
 						continue;
 					const int room = roomBase[k] + r;
 					lightPass.setUniform("room", sf::Glsl::Vec2(float(room % 256), float(room / 256)));
@@ -1612,7 +1613,7 @@ namespace lighting
 						sun->setTimeOfDay(t, gameSeconds);
 				}
 				ImGui::ColorEdit3("colour", &sun->colour.x, ImGuiColorEditFlags_NoInputs);
-				ImGui::TextDisabled("lights what is out in the open: terrain, and floors on it with no walls round them");
+				ImGui::TextDisabled("lights what is out in the open: terrain, roofs, hulls, and floors with no walls round them");
 			}
 			if (ImGui::Button("Sparks (a test)"))
 				sparksSomewhere();

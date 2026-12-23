@@ -113,5 +113,8 @@ int main(int argc, char** argv)
     while (!ship.onGrid && steps++ < 6000) sim.step();
     std::cout << "landed " << ship.onGrid << std::endl;
     shoot(ship, "moon_landed", true, 1.5f, 2, vec2(0.0, 0.0));
+    shoot(ship, "moon_landed_inside", false, 1.5f, 2, vec2(0.0, 0.0));
+    lit.gameSeconds += w.regionAt(moon).sun.dayMinutes * 30.0;
+    shoot(ship, "moon_night", true, 1.5f, 2, vec2(0.0, 0.0));
     return 0;
 }

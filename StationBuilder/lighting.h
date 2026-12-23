@@ -40,8 +40,8 @@ struct ImFont;
 //glow blurred and added on top
 namespace lighting
 {
-	//a region's sun: light from far off, the same way everywhere, on what is out in the open on a body with terrain
-	//(rooms with open ground in them: the ground, and floors on it with no wall between them and it). strength 0: none
+	//a region's sun: light from far off, the same way everywhere, on what is out in the open: the ground, and floors on it
+	//with no wall between them and it; and of a ship or a building its roofs, hull and what stands outside. strength 0: none
 	struct sunlight
 	{
 		float strength = 0.f;                     //0: none; 1: full sun
@@ -109,6 +109,7 @@ namespace lighting
 		const electricalNetwork* power = nullptr;   //its vessel's networks: what drives its lights
 		const processingSystem* machines = nullptr;
 		std::vector<const figure*> figures;         //who is on it (the player)
+		bool roof = false;                          //a body's roofs, or their edges (roofs.h): all of it out in the open
 		const terrainMesh* ground = nullptr;        //its body's terrain as seen from it (terrainView.h), or nullptr. on a deck
 		                                            //with terrain, floors and open ground share a room where no wall is
 		                                            //between them (a lamp out on the ground lights the ground)
