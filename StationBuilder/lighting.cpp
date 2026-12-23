@@ -7,6 +7,7 @@
 #include "uiTheme.h"
 #include "damageLook.h"
 #include "terrainView.h"
+#include "frameTiming.h"
 #include "turning.h"
 #include <imgui.h>
 #include <algorithm>
@@ -228,6 +229,15 @@ uniform sampler2D glow;
 uniform sampler2D levels;
 uniform vec3 ambient;
 uniform float solid;
+uniform sampler2D normals;
+uniform sampler2D rooms;     // (alpha 1: out in the open)
+uniform sampler2D ripples;
+uniform vec4 haze;           // its colour, lit; how thick at any height
+uniform vec3 hazeLow;        // how thick at its level; how far the shown floor is over that, px; seconds
+uniform vec4 seen;           // the view: its left and top, its size
+uniform vec3 skyLight;       // light from the sky on what is outdoors, besides
+uniform vec3 rain;           // how hard it rains; seconds; screen px per world px
+float chance(vec2 cell) { return fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453); }
 void main()
 {
     vec2 uv = gl_TexCoord[0].xy;
@@ -236,7 +246,36 @@ void main()
     vec4 e = texture2D(glow, uv);
     float row = floor(e.a * 255.0 + 0.5);
     vec3 g = row > 0.5 ? e.rgb * texture2D(levels, vec2((row + 0.5) / 256.0, 0.5)).rgb * 2.0 : vec3(0.0);
-    gl_FragColor = vec4(a.rgb * (ambient + l) + g, max(a.a, solid));
+    vec3 c = a.rgb * (ambient + l) + g;
+    if (haze.a + hazeLow.x + rain.x > 0.001)
+    {
+        vec4 room = texture2D(rooms, uv);
+        if (room.a > 0.8)
+        {
+            c = a.rgb * (1.0 - 0.16 * rain.x) * (ambient + l + skyLight) + g;
+            vec2 at = seen.xy + vec2(uv.x, 1.0 - uv.y) * seen.zw;
+            float bank = texture2D(ripples, at / vec2(3400.0, 2500.0) + hazeLow.z * vec2(0.0016, 0.0005)).g * 0.65 +
+                texture2D(ripples, at / vec2(1500.0, 1150.0) + hazeLow.z * vec2(0.0030, -0.0008)).g * 0.35;
+            float over = max(texture2D(normals, uv).a * 255.0 + hazeLow.y, 0.0);
+            float thick = haze.a + hazeLow.x * exp(-over / 70.0) * smoothstep(0.30, 0.75, bank);
+            c = mix(c, haze.rgb, clamp(thick, 0.0, 0.92));
+            // rain: streaks falling a little aslant, in three sheets, the nearer longer and faster
+            for (int k = 0; k < 3 && rain.x > 0.001; k++)
+            {
+                float near = 1.0 + 0.5 * float(k);
+                vec2 q = at * rain.z;
+                q.x += q.y * 0.24 + float(k) * 37.0;
+                float column = floor(q.x / (13.0 * near));
+                float fall = q.y / (170.0 * near) - rain.y * (3.4 + 1.2 * chance(vec2(column, float(k)))) + 10.0 * chance(vec2(column, float(k) + 7.0));
+                float drop = floor(fall);
+                float along = fract(fall);
+                float across = fract(q.x / (13.0 * near)) - 0.15 - 0.7 * chance(vec2(column, drop));
+                float streak = (1.0 - smoothstep(0.4, 1.0, abs(across) * 13.0 * near)) * smoothstep(0.62, 0.80, along) * (1.0 - smoothstep(0.80, 0.84, along));
+                c += (haze.rgb * 0.55 + 0.06) * streak * step(chance(vec2(drop, column)), 0.85 * rain.x);
+            }
+        }
+    }
+    gl_FragColor = vec4(c, max(a.a, solid));
 })";
 	//the glow alone at its levels, for the blur (not the tool highlights)
 	const char* glowSourceShader = R"(
@@ -743,6 +782,22 @@ namespace lighting
 		const float dt = _paused ? 0.f : std::min(_dt, 0.1f);
 		clock += dt;
 		terrainMesh::waterClock = clock;
+		//under a sky with air: its light low in the evening and morning, warm; what the water mirrors of it, as bright as it
+		//is though the ground is dark; under rain clouds a duller sun and a greyer, evener light
+		sunlight sunNow = sun ? sun->at(gameSeconds) : sunlight();
+		sf::Vector3f skyLight, mirrored(0.52f, 0.64f, 0.70f);
+		const float wetness = std::clamp(air.rain, 0.f, 1.f);
+		if (sun && (air.on() || wetness > 0.f))
+		{
+			const float up = sun->strength > 0.f ? std::clamp(sunNow.strength / sun->strength, 0.f, 1.f) : 0.f;
+			const float t = std::clamp((sunNow.elevation - 2.f) / 22.f, 0.f, 1.f), evening = (1.f - t * t * (3.f - 2.f * t)) * up * (1.f - wetness);
+			sunNow.strength *= 1.f - 0.55f * wetness;
+			skyLight = sf::Vector3f(0.36f, 0.24f, 0.20f) * evening + sf::Vector3f(0.13f, 0.15f, 0.16f) * (wetness * up);
+			mirrored += (sf::Vector3f(1.75f, 1.02f, 0.86f) - mirrored) * evening;
+			mirrored += (sf::Vector3f(0.50f, 0.56f, 0.58f) - mirrored) * wetness;
+		}
+		terrainMesh::waterSky = mirrored;
+		terrainMesh::rain = wetness;
 		auto uniform = [&](float _a, float _b) { return std::uniform_real_distribution<float>(_a, _b)(random); };
 
 		//the pictures the size of the window
@@ -823,6 +878,38 @@ namespace lighting
 				right = std::min(right, sr);
 				bottom = std::min(bottom, sb);
 			}
+			//out on terrain every deck is drawn built-only and nearly all of their tiles are bare: only the ones with something
+			//on them, or someone, are gone to, in the same order as going to them all
+			struct stop { int y, x; size_t deck; };
+			std::vector<stop> stops;
+			bool onlyStops = false;
+			for (const deck& d : _decks)
+				onlyStops = onlyStops || d.ground;
+			for (const deck& d : _decks)
+				onlyStops = onlyStops && d.builtOnly && turning::wrap(d.level->getHeading()) == 0;
+			if (onlyStops)
+			{
+				for (size_t k = 0; k < _decks.size(); k++)
+				{
+					const deck& d = _decks[k];
+					const int wide = int(d.level->getSizeW());
+					auto add = [&](int _x, int _y) {
+						const int gx = _x + d.offset.x, gy = _y + d.offset.y;
+						if (gx >= left && gx <= right && gy >= top && gy <= bottom)
+							stops.push_back({ gy, gx, k });
+					};
+					for (const int i : d.level->builtTiles())
+						add(i % wide + 1, i / wide + 1);
+					if (_withFigures)
+						for (const figure* f : d.figures)
+							add(f->after.x, f->after.y);
+				}
+				std::sort(stops.begin(), stops.end(), [](const stop& _a, const stop& _b) {
+					return _a.y != _b.y ? _a.y < _b.y : _a.x != _b.x ? _a.x < _b.x : _a.deck < _b.deck; });
+				stops.erase(std::unique(stops.begin(), stops.end(), [](const stop& _a, const stop& _b) {
+					return _a.y == _b.y && _a.x == _b.x && _a.deck == _b.deck; }), stops.end());
+			}
+			size_t nextStop = 0;
 			std::vector<int> groundDone(_decks.size(), 0);
 			//(decks drawn together are all turned the same way; one with terrain never is, so there a row is one of the grid's)
 			const turning::order order{ _decks.front().level->getHeading(), left, top, right, bottom };
@@ -845,15 +932,12 @@ namespace lighting
 						groundDone[k] = x1;
 					}
 				};
-				for (int column = 0; column < order.columns(); column++)
-					for (size_t k = 0; k < _decks.size(); k++)
-					{
+				auto visitTile = [&](size_t k, sf::Vector2i onGrid) {
 						const deck& d = _decks[k];
 						isometricLevel& level = *d.level;
-						const sf::Vector2i onGrid = order.at(row, column);
 						const int gx = onGrid.x, x = onGrid.x - d.offset.x, y = onGrid.y - d.offset.y;
 						if (!level.isInLevel(sf::Vector2i(x, y)) || !level.inArea(sf::Vector2i(x, y)))
-							continue;
+							return;
 						tile& t = level.levelTiles[size_t(level.coords2TileIndex(x, y))];
 						//(a bare tile of a deck drawn built-only has nothing to draw, but whoever stands there still is: the
 						//player out on open ground)
@@ -868,7 +952,7 @@ namespace lighting
 							_visit(k, *_o, sf::Vector2i(x, y));
 						});
 						if (!_withFigures)
-							continue;
+							return;
 						for (const figure* f : d.figures)
 						{
 							if (!f->sprite || f->after != sf::Vector2i(x, y) || !d.moved.transformRect(f->sprite->getGlobalBounds()).intersects(_within))
@@ -888,7 +972,14 @@ namespace lighting
 										_visit(k, *wall, o);
 							}
 						}
-					}
+				};
+				if (onlyStops)
+					for (; nextStop < stops.size() && stops[nextStop].y <= gy; nextStop++)
+						visitTile(stops[nextStop].deck, sf::Vector2i(stops[nextStop].x, stops[nextStop].y));
+				else
+					for (int column = 0; column < order.columns(); column++)
+						for (size_t k = 0; k < _decks.size(); k++)
+							visitTile(k, order.at(row, column));
 				groundUpTo(right);
 			}
 		};
@@ -958,15 +1049,30 @@ namespace lighting
 			}
 		};
 
+		frameTiming::mark(nullptr);
 		//---- the normals and the rooms: kept, drawn again only when the view, the decks or the content change; and who
 		//moves about drawn in each frame ----
+		//a room's number in its colour's red and green; blue: 0 on a deck's blank grid (no sun on it); alpha: 1
+		//out in the open (haze lies there), less inside
+		auto roomId = [&](int _room) {
+			bool open = false;
+			for (size_t k = 0; k < _decks.size() && !open; k++)
+			{
+				const int r = _room - roomBase[k];
+				open = r >= 1 && r <= deckScans[k]->roomCount && (_decks[k].roof || (size_t(r) < deckScans[k]->outdoor.size() && deckScans[k]->outdoor[size_t(r)]));
+			}
+			return sf::Glsl::Vec4(float(_room % 256) / 255.f, float(_room / 256) / 255.f, 1.f, open ? 1.f : 0.6f);
+		};
 		sf::RenderTexture* roomTarget = &roomsKept;
 		sf::RenderTexture* normalTarget = &normalsKept;
 		auto roomAndNormal = [&](size_t _k, tileObject& _o, sf::Vector2i _tile) {
 			const deck& d = _decks[_k];
 			const int room = roomBase[_k] + roomOf(*d.level, *deckScans[_k], _o, _tile);
 			const sf::Glsl::Vec4 wear = damageLook::wearOf(_o);
-			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, _o.layer == tileLayer::background ? 0.f : 1.f, 1.f));
+			sf::Glsl::Vec4 id = roomId(room);
+			if (_o.layer == tileLayer::background)
+				id.z = 0.f;
+			roomPass.setUniform("id", id);
 			roomPass.setUniform("wear", wear);
 			sf::RenderStates r(sf::BlendNone, d.moved, nullptr, &roomPass);
 			roomTarget->draw(_o, r);
@@ -992,7 +1098,7 @@ namespace lighting
 				int to = from;
 				while (to < _x1 && roomAt(to + 1) == room)
 					to++;
-				flatPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+				flatPass.setUniform("id", roomId(room));
 				d.ground->draw(*roomTarget, sf::RenderStates(sf::BlendNone, d.moved, nullptr, &flatPass), terrainMesh::set::colours, _y, from, to);
 				from = to + 1;
 			}
@@ -1000,7 +1106,7 @@ namespace lighting
 		};
 		auto roomAndNormalOfFigure = [&](size_t _k, const figure& _f) {
 			const int room = roomOfFigure(_k, _f);
-			roomPass.setUniform("id", sf::Glsl::Vec4(float(room % 256) / 255.f, float(room / 256) / 255.f, 1.f, 1.f));
+			roomPass.setUniform("id", roomId(room));
 			roomPass.setUniform("wear", unworn);
 			sf::RenderStates r(sf::BlendNone, _decks[_k].moved, nullptr, &roomPass);
 			roomTarget->draw(*_f.sprite, r);
@@ -1037,6 +1143,7 @@ namespace lighting
 			normalsKept.display();
 			roomsKept.display();
 		}
+		frameTiming::mark("normals and rooms, when redrawn");
 		copyAndClear(normalsKept, normals, sf::Color(128, 238, 191, 0));
 		copyAndClear(roomsKept, rooms, sf::Color::Transparent);
 		roomTarget = &rooms;
@@ -1050,6 +1157,7 @@ namespace lighting
 		normals.display();
 		rooms.display();
 
+		frameTiming::mark("normals and rooms, copied");
 		//---- the colours each frame (tool highlights and the power view's shading change them); the glow kept, drawn
 		//again when the view, the decks or the tool highlights change, and who moves about drawn in each frame ----
 		//the glow levels' rows: the things that light on screen this frame, and the highlights (row 255)
@@ -1072,6 +1180,7 @@ namespace lighting
 			_decks[_k].ground->draw(colours, sf::RenderStates(_decks[_k].moved), terrainMesh::set::colours, _y, _x0, _x1);
 		}, seen, true);
 		colours.display();
+		frameTiming::mark("the ground and sprites (colours)");
 		//which sprites in the kept area carry a tool's highlight, and its colour (the kept glow shows them)
 		std::uint64_t highlights = 1469598103934665603ull;
 		eachSprite([&](size_t, tileObject& _o, sf::Vector2i) {
@@ -1145,6 +1254,7 @@ namespace lighting
 		}
 		glows.display();
 
+		frameTiming::mark("what glows");
 		//---- this frame's lights, from the simulation ----
 		struct onLight { sf::Vector2f floor; float lift; sf::Vector3f colour; float reach; int room; sf::Vector2f way; float spotCos = -2.f; };
 		std::vector<onLight> lights;
@@ -1377,7 +1487,6 @@ namespace lighting
 			lightMap.draw(quad, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &lightPass));
 		}
 		//the sun: over the whole screen, a pass for each room out in the open
-		const sunlight sunNow = sun ? sun->at(gameSeconds) : sunlight();
 		if (sun && sunNow.on())
 		{
 			const sunlight* sun = &sunNow;
@@ -1409,6 +1518,7 @@ namespace lighting
 		}
 		lightMap.display();
 
+		frameTiming::mark("lamps and sun");
 		//---- the scene: the colours lit, the glow added ----
 		scene.setView(scene.getDefaultView());
 		{
@@ -1419,9 +1529,36 @@ namespace lighting
 			composite.setUniform("levels", levels);
 			composite.setUniform("solid", overBackdrop ? 0.f : 1.f);
 			composite.setUniform("ambient", sf::Glsl::Vec3(a, a, std::min(1.f, a * 1.06f)));
+			//the haze: over decks with terrain, or beside them (not while a view is read)
+			const deck* land = nullptr;
+			for (const deck& d : _decks)
+				if (d.ground)
+					land = &d;
+			const bool hazy = land && (air.on() || wetness > 0.f) && !_viewOn;
+			if (hazy)
+			{
+				const sunlight& now = sunNow;
+				const float high = std::sqrt(std::max(std::sin(now.elevation * 3.14159265f / 180.f), 0.f)) * now.strength * 0.5f;
+				composite.setUniform("haze", sf::Glsl::Vec4(air.colour.x * (a + skyLight.x + now.colour.x * high), air.colour.y * (a + skyLight.y + now.colour.y * high),
+					air.colour.z * (a + skyLight.z + now.colour.z * high), air.all));
+				composite.setUniform("hazeLow", sf::Glsl::Vec3(air.low, (float(land->levelIndex * terrainTuning::stepsPerDeck) - air.level) * terrainTuning::stepPx, clock));
+				composite.setUniform("skyLight", sf::Glsl::Vec3(skyLight));
+				composite.setUniform("rain", sf::Glsl::Vec3(wetness, clock, scale));
+				composite.setUniform("seen", sf::Glsl::Vec4(seen.left, seen.top, seen.width, seen.height));
+				composite.setUniform("normals", normals.getTexture());
+				composite.setUniform("rooms", rooms.getTexture());
+				composite.setUniform("ripples", terrainMesh::ripples());
+			}
+			else
+			{
+				composite.setUniform("haze", sf::Glsl::Vec4(0.f, 0.f, 0.f, 0.f));
+				composite.setUniform("hazeLow", sf::Glsl::Vec3(0.f, 0.f, 0.f));
+				composite.setUniform("rain", sf::Glsl::Vec3(0.f, 0.f, 1.f));
+			}
 			scene.draw(sf::Sprite(colours.getTexture()), sf::RenderStates(sf::BlendNone, sf::Transform::Identity, nullptr, &composite));
 		}
 
+		frameTiming::mark("lit together, and haze");
 		//---- particles: steam and smoke from what gives them off, sparks ----
 		std::set<const isometricLevel*> drawnLevels;
 		for (const deck& d : _decks)
@@ -1553,6 +1690,7 @@ namespace lighting
 			blurInto(glowB, glowA, { 0.f, texel.y * 4.f });
 		}
 
+		frameTiming::mark("glow blurred");
 		//---- onto the window: one window pixel per picture pixel. (not the window's default view: SFML keeps that at the
 		//size the window was made, so after a resize the lit deck would be stretched away from everything else) ----
 		_window.setView(sf::View(sf::FloatRect(0.f, 0.f, float(size.x), float(size.y))));
@@ -1565,6 +1703,7 @@ namespace lighting
 			glow.setScale(2.f, 2.f);
 			_window.draw(glow, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &adder));
 		}
+		frameTiming::mark("onto the window");
 		_window.setView(view);
 		return true;
 	}

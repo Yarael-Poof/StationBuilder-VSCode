@@ -116,5 +116,20 @@ int main(int argc, char** argv)
     shoot(ship, "moon_landed_inside", false, 1.5f, 2, vec2(0.0, 0.0));
     lit.gameSeconds += w.regionAt(moon).sun.dayMinutes * 30.0;
     shoot(ship, "moon_night", true, 1.5f, 2, vec2(0.0, 0.0));
+    // landed in haze and rain: they lie over its roof too
+    if (const regionKindInfo* wet = findRegionKind("temperate_wetland"))
+    {
+        const int region = w.addRegionOfKind(*wet, 91, vec2(30.0, 40.0));
+        w.jumpTo(ship, region);
+        if (const vessel* land = w.surfaceOf(region))
+        {
+            w.placeOnGrid(ship, land->gridOffset + sf::Vector2i(123, 123), 0);
+            w.regionAt(region).sun.setTimeOfDay(0.5, lit.gameSeconds);
+            lit.sun = &w.regionAt(region).sun;
+            lit.air = w.airOf(region);
+            lit.air.rain = 0.8f;
+            shoot(ship, "wetland_landed", true, 1.5f, 3, vec2(0.0, 0.0));
+        }
+    }
     return 0;
 }

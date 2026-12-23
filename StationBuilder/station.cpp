@@ -360,10 +360,24 @@ void station::highlightTile(sf::Vector2f _tileCoords, sf::Color _colour)
 {	
 	
 		isoLayerList[currentLevel].setTileColour(_tileCoords, _colour);
+		coloured.push_back({ int(currentLevel), sf::Vector2i(_tileCoords) });
 }
 
-void station::highlightAllTiles(sf::Color _colour)
+void station::highlightAllTiles(sf::Color _colour, bool _builtOnly)
 {
+	//(bare tiles a tool coloured are set back too, whichever deck they are on)
+	std::vector<std::pair<int, sf::Vector2i>> were;
+	were.swap(coloured);
+	if (_builtOnly)
+	{
+		for (const auto& [deck, at] : were)
+			if (deck < int(isoLayerList.size()) && isoLayerList[size_t(deck)].isInLevel(at))
+				isoLayerList[size_t(deck)].setTileColour(sf::Vector2f(at), _colour);
+		isometricLevel& level = isoLayerList[currentLevel];
+		for (const int i : level.builtTiles())
+			level.levelTiles[size_t(i)].setTileObjectColour(_colour);
+		return;
+	}
 	for (int y = 1; y < isoLayerList[currentLevel].getSizeH() + 1; y++)
 	{
 		for (int x = 1; x < isoLayerList[currentLevel].getSizeW() + 1; x++)

@@ -227,6 +227,20 @@ int main()
             const bool found = w2.landingPlace(ship, overLake, down, deck, 200);
             check(wetFeet(ship.gridOffset) == 0 && wetFeet(overLake) > 0 && found && wetFeet(down) == 0, "it lands beside a lake, not on it (" +
                 std::to_string(wetFeet(overLake)) + " of its tiles would be over the lake, " + std::to_string(found ? wetFeet(down) : -1) + " are where it comes down)");
+            // a tool's colour on a bare tile (its background) goes with the quick reset too
+            isometricLevel& deckHome = *home.layout.getIsoLevel(0.f);
+            home.layout.setCurrentLevel(0);
+            auto colourOf = [](const tile& _t) { sf::Color c = sf::Color::Transparent; _t.forEachObject([&](tileObject* _o) { c = _o->getColor(); }); return c; };
+            size_t bare = 0;
+            while (bare < deckHome.levelTiles.size() && (deckHome.levelTiles[bare].hasAnything() || colourOf(deckHome.levelTiles[bare]) == sf::Color::Transparent))
+                bare++;
+            const bool anyBare = bare < deckHome.levelTiles.size();
+            const int wide = int(deckHome.getSizeW());
+            if (anyBare)
+                home.layout.highlightTile(sf::Vector2f(float(int(bare) % wide + 1), float(int(bare) / wide + 1)), sf::Color::Yellow);
+            const bool tinted = anyBare && colourOf(deckHome.levelTiles[bare]) == sf::Color::Yellow;
+            home.layout.highlightAllTiles(sf::Color::White, true);
+            check(tinted && colourOf(deckHome.levelTiles[bare]) == sf::Color::White, "a highlighted bare tile is set back");
             // building: refused over water on every deck, though there is no rock in the way
             const int waterDeck = int(g.waterLevel()) / terrainTuning::stepsPerDeck;
             int built = 0, blocked = 0;
@@ -242,6 +256,24 @@ int main()
             const int dryDeck = int(std::lround(g.surfaceAt(dry.x, dry.y))) / terrainTuning::stepsPerDeck;
             check(built == 0 && blocked == 0 && site.layout.getIsoLevel(float(dryDeck))->addObjectToTile(sf::Vector2f(dry), "bwFloor"),
                 "a floor goes on dry ground, and on no deck over water");
+            // its rivers: from edge to edge, wet all the way down the middle, off the flat ground
+            size_t dryBeds = 0, beds = 0, edges = 0;
+            double nearest = 1e9;
+            for (const terrain::river& r : g.rivers())
+                for (size_t k = 0; k < r.path.size(); k++)
+                {
+                    const sf::Vector2i t(int(std::floor(r.path[k].x)) + 1, int(std::floor(r.path[k].y)) + 1);
+                    if (!g.inside(t.x, t.y)) continue;
+                    beds++;
+                    dryBeds += !g.underWater(t.x, t.y);
+                    edges += k == 0 || !g.inside(int(std::floor(r.path[k - 1].x)) + 1, int(std::floor(r.path[k - 1].y)) + 1);
+                    edges += k + 1 == r.path.size() || !g.inside(int(std::floor(r.path[k + 1].x)) + 1, int(std::floor(r.path[k + 1].y)) + 1);
+                    nearest = std::min(nearest, std::hypot(double(r.path[k].x) - g.width() * 0.5, double(r.path[k].y) - g.depth() * 0.5));
+                }
+            check(g.rivers().size() == size_t(mild->surface.rivers) && beds > 100 && dryBeds == 0 && edges >= 2 * g.rivers().size() && nearest > mild->surface.flatRadius + 8,
+                std::to_string(g.rivers().size()) + " rivers, wet from edge to edge (" + std::to_string(dryBeds) + " of " + std::to_string(beds) + " places dry), the nearest " +
+                f(nearest) + " tiles from the middle");
+            check(w2.airOf(ship.region).on() && std::abs(w2.airOf(ship.region).level - float(g.waterLevel())) < 0.01f && !w2.airOf(0).on(), "haze over its water, none in space");
             // a lake is kept with the terrain; a file from before there was water has none
             const std::string file = std::string(SB_WORK_DIR) + "/lake.dat";
             terrain back, before;
@@ -253,11 +285,60 @@ int main()
             }
             {
                 std::ofstream out(file, std::ios::binary | std::ios::trunc);
-                out.write(bytes.data(), std::streamsize(bytes.size() - 8));
+                out.write(bytes.data(), std::streamsize(bytes.rfind("WAT1")));
             }
-            check(kept && back.sameAs(g) && std::abs(back.waterLevel() - g.waterLevel()) < 0.01 && before.load(file, why) && before.waterLevel() == 0.0,
+            check(kept && back.sameAs(g) && std::abs(back.waterLevel() - g.waterLevel()) < 0.01 && back.rivers().size() == g.rivers().size() && back.rivers()[0].path.size() == g.rivers()[0].path.size() &&
+                std::abs(back.rivers()[0].path[3].x - g.rivers()[0].path[3].x) < 0.02 && before.load(file, why) && before.waterLevel() == 0.0 && before.rivers().empty(),
                 "its water saved and loaded; a file from before it: dry");
         }
+    }
+
+    // ---- a coast, islands, and a wetland where it rains ----
+    for (const char* key : { "temperate_coast", "temperate_isles", "temperate_wetland" })
+    {
+        simulationManager sim2;
+        world w2(tm, sim2);
+        vessel& home = w2.add("home", false);
+        decks::derelictStation(home.layout);
+        for (int i = 0; i < 3; i++) sim2.step();
+        const regionKindInfo* kind = findRegionKind(key);
+        std::string why;
+        const int n = kind ? w2.debugLand(*kind, &why) : -1;
+        check(n >= 0, std::string("debug landing on ") + key + " (" + why + ")");
+        if (n < 0)
+            continue;
+        const int region = w2.at(n).region;
+        const terrain& g = *w2.surfaceOf(region)->ground;
+        int wet = 0, salt = 0, trodden = 0, middleWet = 0;
+        for (int y = 1; y <= g.depth(); y++)
+            for (int x = 1; x <= g.width(); x++)
+            {
+                const bool under = g.underWater(x, y);
+                wet += under;
+                salt += under && g.seaAt(x - 0.5, y - 0.5) > 0.5f;
+                trodden += under && g.standable(x, y);
+                middleWet += under && std::hypot(x - g.width() * 0.5, y - g.depth() * 0.5) < kind->surface.flatRadius;
+            }
+        const int all = g.width() * g.depth(), sea = kind->surface.sea;
+        const bool share = sea == 1 ? salt > all / 10 && salt < all / 2 : sea == 2 ? salt > all / 2 && salt == wet : salt == 0 && wet > all / 10;
+        check(share && trodden == 0 && middleWet == 0 && g.openSea().on == (sea != 0), std::to_string(salt * 100 / all) + "% of it is sea, " + std::to_string((wet - salt) * 100 / all) +
+            "% other water; the middle is dry");
+        const std::string file = std::string(SB_WORK_DIR) + "/sea.dat";
+        terrain back;
+        const bool kept = g.save(file, why) && back.load(file, why);
+        check(kept && back.sameAs(g) && back.openSea().on == g.openSea().on && std::abs(back.openSea().from - g.openSea().from) < 0.02f &&
+            std::abs(back.openSea().way.x - g.openSea().way.x) < 0.001f && std::abs(back.openSea().way.y - g.openSea().way.y) < 0.001f, "its sea saved and loaded");
+        int raining = 0;
+        float hardest = 0.f;
+        for (int i = 0; i < 2000; i++)
+        {
+            const float rain = world::rainAt(*kind, 7u, i * 60.0);
+            raining += rain > 0.f;
+            hardest = std::max(hardest, rain);
+        }
+        const bool rains = kind->rainHeavy > 0.0;
+        check((rains ? raining > 1000 && raining < 1800 && std::abs(hardest - float(kind->rainHeavy)) < 0.01f : raining == 0) && w2.airOf(0).rain == 0.f,
+            "rain " + std::to_string(raining / 20) + "% of the time, none in space");
     }
 
     // ---- the debug landing: straight to a planet ----

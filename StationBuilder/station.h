@@ -39,7 +39,8 @@ public:
 	void toggleDebugMode();
 	bool getBuildMode();
 	bool getDebugMode();
-	void highlightAllTiles(sf::Color _colour);
+	//_builtOnly: not the bare tiles (out on terrain they aren't drawn, and there are tens of thousands)
+	void highlightAllTiles(sf::Color _colour, bool _builtOnly = false);
 	void setStationName(const std::string& _name);//the name used for saving and loading this station's files
 	std::string getStationName();
 	//changes whenever anything in the station changes: an object placed or removed on any level, or levels
@@ -69,6 +70,7 @@ private:
 	int currentLevel = 0;
 	textureManager* textureMaster;
 	std::vector<isometricLevel> isoLayerList;
+	std::vector<std::pair<int, sf::Vector2i>> coloured;   //tiles highlighted since the last highlightAllTiles, by deck
 	std::string debugErrorString = "[ERROR] from [Station].";
 	std::string debuginfoString = "[INFO] from [Station].";
 };

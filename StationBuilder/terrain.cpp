@@ -15,6 +15,8 @@ void terrain::create(int _width, int _depth, int _height)
 	cleared.clear();
 	clearedMask.clear();
 	water = 0.0;
+	riverList.clear();
+	seaIs = sea();
 	rev++;
 }
 
@@ -212,6 +214,8 @@ namespace
 	const char magic[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '2', '\n' };
 	const char detailMark[4] = { 'D', 'E', 'T', '1' };
 	const char waterMark[4] = { 'W', 'A', 'T', '1' };
+	const char riverMark[4] = { 'R', 'I', 'V', '1' };
+	const char seaMark[4] = { 'S', 'E', 'A', '1' };
 	const char magicBefore[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '1', '\n' };   //(before the columns' feet were kept)
 	void putU32(std::ofstream& _out, std::uint32_t _v)
 	{
@@ -276,6 +280,24 @@ bool terrain::save(const std::string& _file, std::string& _error) const
 	}
 	out.write(waterMark, sizeof(waterMark));
 	putU32(out, std::uint32_t(std::lround(water * 100.0)));
+	//(in 64ths of a tile, moved up 1024 tiles: a path runs on past the edges)
+	out.write(riverMark, sizeof(riverMark));
+	putU32(out, std::uint32_t(riverList.size()));
+	for (const river& r : riverList)
+	{
+		putU32(out, std::uint32_t(std::lround(r.half * 64.f)));
+		putU32(out, std::uint32_t(r.path.size()));
+		for (const sf::Vector2f& p : r.path)
+		{
+			putU32(out, std::uint32_t(std::lround((p.x + 1024.f) * 64.f)));
+			putU32(out, std::uint32_t(std::lround((p.y + 1024.f) * 64.f)));
+		}
+	}
+	out.write(seaMark, sizeof(seaMark));
+	putU32(out, seaIs.on ? 1u : 0u);
+	putU32(out, std::uint32_t(std::lround((seaIs.way.x + 1.f) * 10000.f)));
+	putU32(out, std::uint32_t(std::lround((seaIs.way.y + 1.f) * 10000.f)));
+	putU32(out, std::uint32_t(std::lround((seaIs.from + 1024.f) * 64.f)));
 	if (!out)
 	{
 		_error = "couldn't finish writing " + _file;
@@ -397,14 +419,62 @@ bool terrain::load(const std::string& _file, std::string& _error)
 	water = 0.0;
 	if (in.read(mark, 4) && std::equal(mark, mark + 4, waterMark) && getU32(in, number))
 		water = number / 100.0;
+	riverList.clear();
+	if (in.read(mark, 4) && std::equal(mark, mark + 4, riverMark) && getU32(in, number))
+		for (std::uint32_t k = 0; k < number && k < 64; k++)
+		{
+			std::uint32_t half = 0, x = 0, y = 0;
+			river r;
+			if (!getU32(in, half) || !getU32(in, count))
+				break;
+			r.half = float(half) / 64.f;
+			for (std::uint32_t i = 0; i < count && getU32(in, x) && getU32(in, y); i++)
+				r.path.push_back(sf::Vector2f(float(x) / 64.f - 1024.f, float(y) / 64.f - 1024.f));
+			riverList.push_back(r);
+		}
+	seaIs = sea();
+	std::uint32_t wayX = 0, wayY = 0, from = 0;
+	if (in.read(mark, 4) && std::equal(mark, mark + 4, seaMark) && getU32(in, number) && getU32(in, wayX) && getU32(in, wayY) && getU32(in, from) && number != 0)
+		seaIs = { true, sf::Vector2f(float(wayX) / 10000.f - 1.f, float(wayY) / 10000.f - 1.f), float(from) / 64.f - 1024.f };
 	rev++;
 	return true;
+}
+
+float terrain::seaAt(double _x, double _y) const
+{
+	if (!seaIs.on)
+		return 0.f;
+	const double out = (_x - w * 0.5) * seaIs.way.x + (_y - d * 0.5) * seaIs.way.y - seaIs.from;
+	return float(std::clamp((out + 5.0) / 6.0, 0.0, 1.0));
+}
+
+void terrain::river::nearest(double _x, double _y, double& _along, double& _off) const
+{
+	_along = 0.0;
+	_off = 1e6;
+	double run = 0.0, best = 1e18;
+	for (size_t k = 1; k < path.size(); k++)
+	{
+		const double ax = path[k - 1].x, ay = path[k - 1].y, dx = path[k].x - ax, dy = path[k].y - ay;
+		const double length = std::hypot(dx, dy);
+		if (length <= 0.0)
+			continue;
+		const double t = std::clamp(((_x - ax) * dx + (_y - ay) * dy) / (length * length), 0.0, 1.0);
+		const double ox = _x - ax - dx * t, oy = _y - ay - dy * t, d = ox * ox + oy * oy;
+		if (d < best)
+		{
+			best = d;
+			_along = run + t * length;
+			_off = dx * oy - dy * ox < 0.0 ? -std::sqrt(d) : std::sqrt(d);
+		}
+		run += length;
+	}
 }
 
 bool terrain::sameAs(const terrain& _other) const
 {
 	return w == _other.w && d == _other.d && h == _other.h && grounds == _other.grounds && corners == _other.corners && bottoms == _other.bottoms &&
-		cells == _other.cells && std::abs(water - _other.water) < 0.01;
+		cells == _other.cells && std::abs(water - _other.water) < 0.01 && seaIs.on == _other.seaIs.on;
 }
 
 namespace
@@ -769,19 +839,111 @@ namespace terrainMaker
 					lie.push_back(2.0 + lift + rolling(i, j) * rise + mesa(i, j));
 			const auto at = lie.begin() + std::ptrdiff_t(std::min(_shape.water, 0.9) * double(lie.size() - 1));
 			std::nth_element(lie.begin(), at, lie.end());
-			level = std::floor(*at) + 0.6;
+			level = _shape.sea == 2 ? 8.6 : std::floor(*at) + 0.6;
 			_ground.setWaterLevel(level);
 		}
 		//a lake close by the middle, whatever the land: seen from where ships land
 		const double lakeWay = unit(_seed, 71, 0) * 6.2831853, lakeRadius = 11.0 + 5.0 * unit(_seed, 72, 0), lakeOff = flatR + 5.0 + lakeRadius;
 		const double lakeX = middle + std::cos(lakeWay) * lakeOff, lakeY = middle + std::sin(lakeWay) * lakeOff;
+		//its rivers: winding from edge to edge at right angles to the way to the lake, the first through it, the others past
+		//the far side of the middle. straighter near the middle, so none comes into the flat ground there
+		for (int k = 0; wet && _shape.sea == 0 && k < _shape.rivers; k++)
+		{
+			terrain::river r;
+			r.half = float(2.0 + 0.8 * unit(_seed, 75, k));
+			const double side = k == 0 ? 0.0 : (k % 2 ? -1.0 : 1.0) * (24.0 + 34.0 * ((k + 1) / 2) + 14.0 * unit(_seed, 76, k));
+			const double off = k == 0 ? lakeOff : side;
+			const double turn = k == 0 ? 0.0 : 0.5 * (unit(_seed, 77, k) - 0.5), flow = unit(_seed, 78, k) < 0.5 ? -1.0 : 1.0;
+			const double ox = std::cos(lakeWay), oy = std::sin(lakeWay), ax = -std::sin(lakeWay + turn) * flow, ay = std::cos(lakeWay + turn) * flow;
+			for (double s = -n * 0.85; s <= n * 0.85; s += 2.0)
+			{
+				const double wind = std::clamp(std::abs(s) / 30.0, 0.0, 1.0);
+				const double m = wind * (44.0 * (smooth(_seed + 79 + std::uint32_t(k), s + 1000.0, 0.5, 38.0) - 0.5) + 14.0 * (smooth(_seed + 89 + std::uint32_t(k), s + 1000.0, 0.5, 15.0) - 0.5));
+				r.path.push_back(sf::Vector2f(float(middle + ox * (off + m) + ax * s), float(middle + oy * (off + m) + ay * s)));
+			}
+			//(smoothed, so it has no corners)
+			for (int pass = 0; pass < 3; pass++)
+			{
+				const std::vector<sf::Vector2f> was = r.path;
+				for (size_t i = 1; i + 1 < was.size(); i++)
+					r.path[i] = (was[i - 1] + was[i] * 2.f + was[i + 1]) * 0.25f;
+			}
+			_ground.addRiver(r);
+		}
+		//a river's bed, and its valley: the land no higher than its sides, which steepen away from it
+		auto valley = [&](double _x, double _y, double _h) {
+			for (const terrain::river& r : _ground.rivers())
+			{
+				double along = 0.0, away = 0.0;
+				r.nearest(_x, _y, along, away);
+				away = std::abs(away);
+				const double half = r.half * (0.85 + 0.5 * smooth(_seed + 99, along, 3.5, 9.0)), out = away - half;
+				if (out < 0.0)
+					_h = std::min(_h, level - 0.6 - 2.6 * (1.0 - (away / half) * (away / half)));
+				else if (out < 24.0)
+					_h = std::min(_h, level + 0.55 * out + 0.06 * out * out);
+			}
+			return _h;
+		};
+		//the sea: a coast winding across the ground, no nearer the middle than coastOff, with a beach, and a few stacks of
+		//rock standing off it; or islands, one of them round the middle
+		const double coastOff = flatR + 9.0;
+		struct isle { double x, y, radius; };
+		std::vector<isle> isles, stacks;
+		if (wet && _shape.sea == 1)
+		{
+			_ground.setSea({ true, sf::Vector2f(float(std::cos(lakeWay)), float(std::sin(lakeWay))), float(coastOff) });
+			for (int k = 0; k < 6; k++)
+			{
+				const double along = (unit(_seed, 111, k) - 0.5) * n * 0.9, out = coastOff + 20.0 + 24.0 * unit(_seed, 112, k);
+				stacks.push_back({ middle + std::cos(lakeWay) * out - std::sin(lakeWay) * along, middle + std::sin(lakeWay) * out + std::cos(lakeWay) * along, 1.8 + 2.0 * unit(_seed, 113, k) });
+			}
+		}
+		if (wet && _shape.sea == 2)
+		{
+			_ground.setSea({ true, sf::Vector2f(), -1000.f });
+			isles.push_back({ middle, middle, flatR + 20.0 });
+			for (int k = 0; k < 90 && isles.size() < 16; k++)
+			{
+				const isle i{ n * (0.04 + 0.92 * unit(_seed, 114, k)), n * (0.04 + 0.92 * unit(_seed, 115, k)), 9.0 + 19.0 * std::pow(unit(_seed, 116, k), 1.6) };
+				bool clear = true;
+				for (const isle& o : isles)
+					clear = clear && std::hypot(i.x - o.x, i.y - o.y) > (i.radius + o.radius) * 0.95 + 3.0;
+				if (clear)
+					isles.push_back(i);
+			}
+		}
+		//(tiles inland of the shore, less than 0 out at sea) into a height: the bed falls away, a beach rises to the land
+		auto shored = [&](double _inland, double _h) {
+			if (_inland < 0.0)
+				return level - 0.4 - 7.0 * (1.0 - std::exp(_inland / 16.0));
+			return std::min(std::max(_h, level + std::min(0.35 * _inland, 3.4)), level + 0.28 * _inland + 0.035 * _inland * _inland);
+		};
 		auto watered = [&](double _x, double _y, double _h) {
 			if (!wet)
 				return _h;
-			const double d = std::hypot(_x - lakeX, _y - lakeY) + 9.0 * (smooth(_seed + 73, _x, _y, 7.0) - 0.5);
+			if (_shape.sea == 1)
+			{
+				const double dx = _x - middle, dy = _y - middle, out = dx * std::cos(lakeWay) + dy * std::sin(lakeWay), along = dy * std::cos(lakeWay) - dx * std::sin(lakeWay);
+				const double shoreAt = coastOff + 16.0 * smooth(_seed + 101, along + 1000.0, 0.5, 30.0) + 7.0 * smooth(_seed + 102, along + 1000.0, 0.5, 9.0) + 3.0 * smooth(_seed + 103, _x, _y, 4.0);
+				for (const isle& s : stacks)
+					if (std::hypot(_x - s.x, _y - s.y) < s.radius && out > shoreAt + 5.0)
+						return level + 5.0 + 4.0 * smooth(_seed + 104, _x, _y, 3.0);
+				if (out > coastOff - 20.0)
+					return shored(shoreAt - out, _h);
+			}
+			if (_shape.sea == 2)
+			{
+				double inland = -1e9;
+				const double rough = 0.62 * smooth(_seed + 105, _x, _y, 12.0) + 0.38 * smooth(_seed + 106, _x, _y, 5.0);
+				for (const isle& i : isles)
+					inland = std::max(inland, i.radius * (0.72 + 0.56 * rough) - std::hypot(_x - i.x, _y - i.y));
+				return shored(inland, _h);
+			}
+			const double d = (_shape.sea ? 1000.0 : 0.0) + std::hypot(_x - lakeX, _y - lakeY) + 9.0 * (smooth(_seed + 73, _x, _y, 7.0) - 0.5);
 			const double t = std::clamp((lakeRadius - d) / 7.0 + 0.5, 0.0, 1.0);
 			_h += (level - 5.0 - _h) * t * t * (3.0 - 2.0 * t);
-			return _h < level ? level - (level - _h) * 1.5 : _h;   //(deeper than the land is high)
+			return valley(_x, _y, _h < level ? level - (level - _h) * 1.5 : _h);   //(deeper than the land is high)
 		};
 		const int flatAt = [&] {
 			if (wet)
@@ -846,7 +1008,7 @@ namespace terrainMaker
 						}
 				//(its top's skin; at the water's edge and under it, the shore's)
 				const std::array<int, 4> c = _ground.topOf(x, y);
-				const bool atWater = wet && double(base) < level && double(*std::max_element(c.begin(), c.end())) < level + 2.5;
+				const bool atWater = wet && double(base) < level + (_ground.seaAt(x - 0.5, y - 0.5) > 0.0 ? 1.0 : 0.0) && double(*std::max_element(c.begin(), c.end())) < level + 2.5;
 				const std::uint8_t skin = atWater ? shore : top;
 				for (int z = std::max(base - _shape.topDepth, 0); z < height; z++)
 					if (_ground.cell(x, y, z) != 0)

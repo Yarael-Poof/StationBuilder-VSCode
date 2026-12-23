@@ -516,6 +516,34 @@ const vessel* world::surfaceOf(int _region) const
 	return nullptr;
 }
 
+//a slow noise over the game's time
+float world::rainAt(const regionKindInfo& _kind, std::uint32_t _seed, double _seconds)
+{
+	if (_kind.rainHeavy <= 0.0 || _kind.rainShare <= 0.0)
+		return 0.f;
+	if (_kind.rainShare >= 1.0)
+		return float(_kind.rainHeavy);
+	const double at = _seconds / 150.0 + double(_seed % 1000u), k = std::floor(at), f = at - k;
+	auto drawn = [](double _k) { const double v = std::sin(_k * 12.9898 + 4.1) * 43758.5453; return v - std::floor(v); };
+	const double noise = drawn(k) + (drawn(k + 1.0) - drawn(k)) * f * f * (3.0 - 2.0 * f);
+	return float(_kind.rainHeavy * std::clamp((noise - (1.0 - _kind.rainShare)) / 0.12 + 0.5, 0.0, 1.0));
+}
+
+lighting::haze world::airOf(int _region) const
+{
+	lighting::haze air;
+	const vessel* site = _region >= 0 && _region < int(regions.size()) ? surfaceOf(_region) : nullptr;
+	const regionKindInfo* kind = site ? findRegionKind(regions[size_t(_region)].kind) : nullptr;
+	if (!kind)
+		return air;
+	air.all = float(kind->hazeAll);
+	air.low = float(kind->hazeLow);
+	air.colour = sf::Vector3f(kind->hazeColour.r / 255.f, kind->hazeColour.g / 255.f, kind->hazeColour.b / 255.f);
+	air.rain = rainAt(*kind, regions[size_t(_region)].seed, gameSeconds());
+	air.level = site->ground->waterLevel() > 0.0 ? float(site->ground->waterLevel()) : float(-site->deckOffset * terrainTuning::stepsPerDeck);
+	return air;
+}
+
 bool world::landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach) const
 {
 	const vessel* site = surfaceOf(_ship.region);

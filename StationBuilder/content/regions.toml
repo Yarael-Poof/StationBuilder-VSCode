@@ -85,5 +85,37 @@ name = "Temperate world"
 weight = 1
 radius_m = 1000
 names = ["Morrow", "Anselm's Reach", "Fenwick", "Low Harbour"]
-surface = { size = 256, height = 26, hills = 0.4, plateaus = 0.2, caves = 2, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.14, shore = "sand" }
+surface = { size = 256, height = 26, hills = 0.4, plateaus = 0.2, caves = 2, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.14, rivers = 2, shore = "sand" }
 sun = { strength = 1.5, azimuth = 235, elevation = 42 }
+haze = { all = 0.05, low = 0.7, colour = "#9ba8a6" }
+
+# The same with the sea along one side: surf on the beach, stacks of rock off it.
+[region.temperate_coast]
+name = "Temperate coast"
+weight = 0.5
+radius_m = 1000
+names = ["Saltmarch", "Gannet Shore", "Long Strand", "Kelder Sound"]
+surface = { size = 256, height = 26, hills = 0.45, plateaus = 0.3, caves = 2, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.04, sea = "coast", shore = "sand" }
+sun = { strength = 1.3, azimuth = 235, elevation = 42 }
+haze = { all = 0.09, low = 0.35, colour = "#93a0a6" }
+
+# Islands in open sea. The ship lands on the largest near the middle; nobody walks off it.
+[region.temperate_isles]
+name = "Temperate isles"
+weight = 0.5
+radius_m = 1000
+names = ["The Skerries", "Tarn Isles", "Farrow Keys", "Ember Isles"]
+surface = { size = 256, height = 26, hills = 0.45, plateaus = 0.1, caves = 0, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.1, sea = "islands", shore = "sand" }
+sun = { strength = 1.5, azimuth = 235, elevation = 42 }
+haze = { all = 0.05, low = 0.3, colour = "#a59c98" }
+
+# Low wet land with many pools, where it rains more often than not.
+[region.temperate_wetland]
+name = "Temperate wetland"
+weight = 0.5
+radius_m = 1000
+names = ["Sedgemoor", "Weeping Fen", "Mire End", "Dunmarsh"]
+surface = { size = 256, height = 24, hills = 0.3, plateaus = 0.0, caves = 0, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.24, rivers = 1, shore = "sand" }
+sun = { strength = 1.3, azimuth = 235, elevation = 42 }
+haze = { all = 0.08, low = 0.6, colour = "#8f9c9c" }
+rain = { heavy = 0.8, share = 0.7 }

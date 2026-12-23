@@ -216,6 +216,7 @@ namespace surroundings
 				lighting::renderer& own = *lights[i];
 				own.options = _like.options;
 				own.sun = _like.sun;
+				own.air = _like.air;
 				own.gameSeconds = _like.gameSeconds;
 				own.outside = _like.outside;
 				own.overBackdrop = true;
