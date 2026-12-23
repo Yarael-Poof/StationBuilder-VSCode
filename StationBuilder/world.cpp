@@ -227,6 +227,43 @@ bool world::gridPlace(const vessel& _body, sf::Vector2i& _offset, int& _deckOffs
 	return false;
 }
 
+double world::heightOf(const vessel& _body) const
+{
+	sf::Vector2i offset;
+	int decks = 0;
+	return gridPlace(_body, offset, decks) ? double(decks) : _body.height;
+}
+
+void world::tickHeights(double _dt)
+{
+	for (const std::unique_ptr<vessel>& v : vessels)
+	{
+		if (!v->ship || !v->ticking)
+			continue;
+		const dockLink* link = linkOf(*v);
+		if (v->onGrid || v->region < 0 || (link && link->docked))
+		{
+			v->height = v->region < 0 ? 0.0 : heightOf(*v);
+			continue;
+		}
+		//in space it stays as high as it is until it has somewhere to come level with
+		const vessel* site = surfaceOf(v->region);
+		const bool overPlanet = site && site->ground->width() > 64;
+		double wanted = overPlanet ? dockTuning::overGround : v->height;
+		if (v->flight.order == flightOrder::dock && (v->parking || link))
+		{
+			const double there = link ? link->deckOffset + heightOf(*link->host) : double(v->parkDeck);
+			const vec2 d = v->flight.berth - v->flight.position;
+			const double metres = std::sqrt(d.x * d.x + d.y * d.y);
+			if (overPlanet)
+				wanted = there + std::max(wanted - there, 0.0) * std::clamp((metres - 1.0) / dockTuning::descendWithin, 0.0, 1.0);
+			else if (metres < dockTuning::levelWithin)
+				wanted = there;
+		}
+		v->height += std::clamp(wanted - v->height, -dockTuning::climbRate * _dt, dockTuning::climbRate * _dt);
+	}
+}
+
 vec2 world::gridCorner(int _region)
 {
 	region& r = regions[size_t(_region)];
@@ -342,7 +379,7 @@ void world::holdGrounded()
 			f.berth = corner + vec2(v->parkOffset.x, v->parkOffset.y) * shipTuning::tileMetres + f.gridCentreMetres();
 			f.berthHeading = 0.0;
 			f.berthOutwards = vec2(0.0, 0.0);
-			if (f.readyToLatch())
+			if (f.readyToLatch() && std::abs(v->height - v->parkDeck) < 0.01)   //(come down to it)
 				placeOnGrid(*v, v->parkOffset, v->parkDeck);
 		}
 	}
@@ -870,6 +907,8 @@ void world::arrive(vessel& _ship, int _to, int _from)
 	_ship.travel.phase = 0;
 	f.docked = false;
 	f.update();
+	const vessel* site = surfaceOf(_to);
+	_ship.height = site && site->ground->width() > 64 ? dockTuning::overGround : 0.0;
 	//on the edge facing the way it came, pointing in
 	f.position = edgeTowards(_to, _from >= 0 && _from != _to ? _from : -1);
 	f.velocity = vec2(0.0, 0.0);
@@ -1450,6 +1489,8 @@ namespace worldFiles
 				out << "grid_offset = [" << v.gridOffset.x << ", " << v.gridOffset.y << "]\n";
 				out << "deck_offset = " << v.deckOffset << "\n";
 			}
+			else if (v.ship)
+				out << "height = " << num(v.height) << "\n";
 			if (v.parking)
 				out << "parking_at = [" << v.parkOffset.x << ", " << v.parkOffset.y << "]\nparking_deck = " << v.parkDeck << "\n";
 			writeMarks(v);
@@ -1656,6 +1697,7 @@ namespace worldFiles
 				}
 				flightSystem& f = v.flight;
 				f.update();
+				v.height = (*t)["height"].value<double>().value_or(0.0);
 				f.position = pair(*t, "position");
 				f.velocity = pair(*t, "velocity");
 				f.heading = (*t)["heading"].value<double>().value_or(0.0);

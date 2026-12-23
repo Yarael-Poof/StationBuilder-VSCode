@@ -108,6 +108,7 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/world.cpp
     ${SRC_DIR}/navView.cpp
     ${SRC_DIR}/shipView.cpp
+    ${SRC_DIR}/surroundings.cpp
     ${SRC_DIR}/turning.cpp
     ${SRC_DIR}/docking.cpp
     ${SRC_DIR}/lighting.cpp

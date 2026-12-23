@@ -110,6 +110,10 @@ namespace dockTuning
 {
 	const double cargoRate = 20.0;      //kg/s of solids through a dock
 	const double liquidRate = 20.0;     //L/s of liquid
+	const double climbRate = 0.5;       //decks/s a ship goes up or down
+	const double levelWithin = 80.0;    //m from its dock: it starts to come level with it
+	const double descendWithin = 25.0;  //m from where it lands: it comes down over these
+	const double overGround = 6.0;      //decks over a planet's flat ground it flies at
 	const double undockSpeed = 0.3;     //m/s it is pushed off at
 }
 
@@ -145,6 +149,7 @@ struct besideVessel
 	sf::Vector2i offset;
 	int deckOffset = 0;
 	sf::Vector2i dockTile;
+	sf::Vector2f nudge;         //and so many px more on the screen (one of them is flying: it isn't on whole tiles)
 };
 
 //something with decks in the local area: the station, or a ship. its decks, its own simulations (wired the way the
@@ -166,6 +171,9 @@ struct vessel
 	bool onGrid = false;
 	sf::Vector2i gridOffset;
 	int deckOffset = 0;
+	//under way: how high it flies, in decks over the grid's deck 0 (heightOf has it for any body). only for drawing, and to
+	//come in level: it goes up or down to its dock's or parking place's deck as it nears it, and flies high over a planet
+	double height = 0.0;
 	//flying to a place on the grid to park there (the dock autopilot, with a berth on the grid)
 	bool parking = false;
 	sf::Vector2i parkOffset;
@@ -235,6 +243,8 @@ public:
 	//---- the region grid ----
 	//where a body sits on its region's grid, if it does: at rest there, or docked to something that is. false if not
 	bool gridPlace(const vessel& _body, sf::Vector2i& _offset, int& _deckOffset) const;
+	//how high a body's deck 0 is over the grid's deck 0, in decks: at rest its deck offset, under way its height
+	double heightOf(const vessel& _body) const;
 	//puts a body at rest on its region's grid (square, still; the first one there sets where the grid is)
 	void placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset);
 	//the region's grid: where its tile 1,1's corner is (set from the station, or the region's middle)
@@ -412,6 +422,8 @@ private:
 	void clearGround(vessel& _body);
 	//holds the bodies at rest on their grid in place (each tick, before the docked ships)
 	void holdGrounded();
+	//each tick: the ships under way go up or down to where they are to be
+	void tickHeights(double _dt);
 	//each tick: ships on their way to the edge, in transit, arriving
 	void tickTravel(double _dt);
 	//a ship arriving in a region, on its edge facing in from where it came (the region made first, if it isn't yet)

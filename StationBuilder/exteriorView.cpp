@@ -49,14 +49,14 @@ namespace exteriorView
 			if (!_whole)
 			{
 				if (level >= 0 && level < decks)
-					stack.push_back({ b.other, level, b.offset, 0, b.other->ground != nullptr, deckPart });
+					stack.push_back({ b.other, level, b.offset, 0, b.other->ground != nullptr, deckPart, nullptr, b.nudge });
 				continue;
 			}
 			//its terrain goes with the deck level with the shown one, or its nearest to that
 			const int carries = b.other->ground && decks > 0 ? std::clamp(level, 0, decks - 1) : -1;
 			for (int k = 0; k < decks; k++)
 				if (k == carries || !b.other->layout.getIsoLevel(float(k))->builtTiles().empty())
-					stack.push_back({ b.other, k, b.offset, level - k, k == carries, deckPart });
+					stack.push_back({ b.other, k, b.offset, level - k, k == carries, deckPart, nullptr, b.nudge });
 		}
 		for (stackDeck& s : stack)
 			s.level = s.body->layout.getIsoLevel(float(s.deck));
@@ -69,9 +69,9 @@ namespace exteriorView
 				under.body->roofs.update(under.body->layout, *under.body->art, under.body->ground != nullptr);
 				roofing::deckRoof& roof = under.body->roofs.of(under.deck);
 				if (roof.anyPlates)
-					stack.push_back({ under.body, under.deck, under.offset + roof.at, under.below - 1, false, stackDeck::part::roof, &roof.plates });
+					stack.push_back({ under.body, under.deck, under.offset + roof.at, under.below - 1, false, stackDeck::part::roof, &roof.plates, under.nudge });
 				if (roof.anyEdges)
-					stack.push_back({ under.body, under.deck, under.offset + roof.at, under.below, false, stackDeck::part::edges, &roof.edges });
+					stack.push_back({ under.body, under.deck, under.offset + roof.at, under.below, false, stackDeck::part::edges, &roof.edges, under.nudge });
 			}
 		//(level with each other: a roof under what stands on it, the shown deck before those beside it, then the edges)
 		std::stable_sort(stack.begin(), stack.end(), [](const stackDeck& _a, const stackDeck& _b) {
@@ -97,7 +97,7 @@ namespace exteriorView
 			{
 				//(to the nearest pixel: on a turned deck tiles aren't whole pixels apart)
 				const sf::Vector2f by = shown.tileCentreWorld(sf::Vector2f(float(1 + s.offset.x), float(1 + s.offset.y))) - level->tileCentreWorld(sf::Vector2f(1.f, 1.f));
-				d.moved.translate(std::round(by.x), std::round(by.y) + drop(s.below));
+				d.moved.translate(std::round(by.x + s.nudge.x), std::round(by.y + s.nudge.y) + drop(s.below));
 			}
 			//(on terrain never the blank tiles: the ground is there)
 			d.builtOnly = !own || _whole || _here.ground != nullptr;

@@ -34,6 +34,7 @@
 #include "world.h"
 #include "navView.h"
 #include "shipView.h"
+#include "surroundings.h"
 #include "turning.h"
 #include "lighting.h"
 #include "player.h"
@@ -558,6 +559,8 @@ int main()
     // the stars behind what is on screen in space, and the ship the nav map just sent off: the screen goes to it (shipView.h)
     shipView::starfield stars;
     bool centreOnShip = false;
+    // the bodies round a ship under way that aren't on its grid, drawn apart (surroundings.h)
+    surroundings::painter roundAbout;
     // how the ship on screen is turned (shipView.h), and which it was
     shipView::attitude turnedTo;
     const vessel* turnedVessel = nullptr;
@@ -628,7 +631,7 @@ int main()
         {
             const bool dragging = sf::Mouse::isButtonPressed(sf::Mouse::Left) && (repairMode || blueprintMaker.active() || deckTools.active());
             const float passed = turnClock.restart().asSeconds() * float(simulation.getSpeed());
-            turnedTo.update(here, dragging, simulation.isPaused() ? 0.f : passed, turnedVessel != &here);
+            turnedTo.update(here, dragging, simulation.isPaused() ? 0.f : passed, turnedVessel != &here, surroundings::anyWithin(universe, here, 400.0));
             if (turnedTo.heading != HaxelPort.getHeading())
             {
                 const sf::Vector2<double> middle = here.flight.centreOnGrid();
@@ -1733,7 +1736,10 @@ int main()
             // the deck, and each body beside it at this height (or the whole stack), on one grid, drawn row by row of it together
             if (here.region >= 0)
                 universe.clearGrounds(here.region);   // (no stones where something was just built, though time is stopped)
-            const std::vector<exteriorView::stackDeck> stack = exteriorView::stackOf(here, deck, alongside, wholeStack, roofed);
+            // (and what is flying near it, or it is flying past: where it really is)
+            const surroundings::scene about = surroundings::around(universe, here, deck, wholeStack, roofed, fullView, window.getView(),
+                (1.0 - simulation.tickFraction()) * simulationManager::tickLength);
+            const std::vector<exteriorView::stackDeck> stack = exteriorView::stackOf(here, deck, about.together, wholeStack, roofed);
             std::vector<lighting::deck> shown = exteriorView::toDraw(here, deck, stack, wholeStack, fullView);
             if (underWay)
                 for (lighting::deck& d : shown)
@@ -1782,6 +1788,8 @@ int main()
             // (on a world with a day, the sun or the night lights the outside)
             lighting.outside = showExterior && !(here.region >= 0 && universe.regionAt(here.region).sun.moves());
             const bool viewOn = !showExterior && (showPowerView || showHeatView || showLiquidView || showItemsView);
+            roundAbout.draw(window, about, false, lighting, frameTime.asSeconds(), simulation.isPaused());
+            lighting.overBackdrop = starry || !about.apart.empty();
             if (!lighting.draw(window, shown, frameTime.asSeconds(), simulation.isPaused(), viewOn))
             {
                 std::vector<gridDeck> together;
@@ -1789,6 +1797,7 @@ int main()
                     together.push_back({ shown[k].level, shown[k].offset, shown[k].moved, shown[k].builtOnly, int(k) == yourShown ? &youFigure : nullptr, shown[k].ground });
                 drawDecksTogether(window, together);
             }
+            roundAbout.draw(window, about, true, lighting, frameTime.asSeconds(), simulation.isPaused());
         }
         // the mining lasers' beams, over the decks (this body's, and those beside it)
         if (!showNav)

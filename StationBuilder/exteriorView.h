@@ -27,6 +27,7 @@ namespace exteriorView
 		//the deck itself; or its roof (which lies a deck higher: below counts that) or its roof's edges
 		enum class part { roof, deck, edges } what = part::deck;
 		isometricLevel* level = nullptr;
+		sf::Vector2f nudge;    //(besideVessel's)
 	};
 	//the decks to draw round _here, seen from its deck _shown, lowest first (so on a tile a deck is drawn before the one
 	//over it). _whole: every deck with something built on it, and the terrain of each body; else only those level with it. _roofs: and the roofs over them

@@ -3,7 +3,7 @@
 Status: agreed in part (2026-12-22): the deck turns with the ship. Questions 2 and 3 go by the recommendation unless Mike
 says otherwise. Step 1 is built (shipView.h/.cpp, shipview_test, shipview_render), tried and liked; its trails were then made
 shorter and slower. Step 2 is built (turning.h/.cpp, below), tried and liked; both are on
-master. Step 3 is built and on master too. Step 4 is next.
+master. Step 3 is built and on master too. Step 4 is built and on master too.
 
 ## What was asked (Mike, 2026-12-22)
 - Player ships turn in 45 degree steps in the game. The Black Works art is made in eight headings from now on.
@@ -90,6 +90,14 @@ master. Step 3 is built and on master too. Step 4 is next.
    - The panels name sides as they lie on the screen ("upper", "right") on a turned deck.
    - The blank grid shows while building, placing a blueprint or changing the deck's area, and is hidden otherwise under way.
 4. The station, asteroids and other ships drawn around a flying ship, so leaving and docking can be watched.
+   Built 2026-12-22/23 (surroundings.h/.cpp, surroundings_test, surroundings_render), waiting for a try in the game. As built:
+   - Everything is drawn where it really is, turned by its own heading, inside and outside. From a body at rest, ships flying
+     past show too.
+   - A square ship close to something shares its grid, so each hides what is behind it. A turned ship is drawn over the
+     station and asteroids. Over a planet a flying ship is drawn over all of the ground.
+   - Ships have a height (vessel::height, in decks): they come level with a dock or parking place on the way in, and fly 6
+     decks over a planet's flat ground, coming down as they land. They latch only once level.
+   - Near other bodies (400 m) the stars go past as the ship really moves, not straight back along the nose as drawn.
 5. Flying by hand from the ship view. (Question 3.)
 
 Each step gets tests, and steps 1 to 4 get a hidden render to look at.

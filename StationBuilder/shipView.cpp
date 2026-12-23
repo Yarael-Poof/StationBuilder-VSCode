@@ -42,7 +42,7 @@ namespace shipView
 
 	bool turns(const vessel& _body) { return _body.ship && !_body.onGrid && !_body.flight.docked && !_body.ground; }
 
-	void attitude::update(const vessel& _body, bool _hold, float _seconds, bool _first)
+	void attitude::update(const vessel& _body, bool _hold, float _seconds, bool _first, bool _near)
 	{
 		const double eighth = 3.14159265358979 / 4.0;
 		if (!turns(_body))
@@ -54,8 +54,8 @@ namespace shipView
 			lean = 0.0;
 			return;
 		}
-		const double wanted = std::remainder(double(heading) * eighth - _body.flight.heading, 8.0 * eighth);
-		lean = _first ? wanted : lean + std::remainder(wanted - lean, 8.0 * eighth) * (1.0 - std::exp(-double(_seconds) / 2.5));
+		const double wanted = _near ? 0.0 : std::remainder(double(heading) * eighth - _body.flight.heading, 8.0 * eighth);
+		lean = _first ? wanted : lean + std::remainder(wanted - lean, 8.0 * eighth) * (1.0 - std::exp(-double(_seconds) / (_near ? 1.2 : 2.5)));
 	}
 
 	motion motionOf(const vessel& _body, double _lean)

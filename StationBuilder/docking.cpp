@@ -487,6 +487,7 @@ void world::tickDocking(double _dt)
 	//ships travelling between regions; then the bodies at rest on their region grid: the station, asteroids, parked ships
 	//(docked ones are held to them)
 	tickTravel(_dt);
+	tickHeights(_dt);
 	holdGrounded();
 	for (int r = 0; r < regionCount(); r++)
 		if (regions[size_t(r)].active)
@@ -529,7 +530,7 @@ void world::tickDocking(double _dt)
 			f.berth = position;
 			f.berthHeading = heading;
 			f.berthOutwards = outwards;
-			if (f.readyToLatch())
+			if (f.readyToLatch() && std::abs(l.ship->height - (l.deckOffset + heightOf(*l.host))) < 0.01)
 			{
 				l.docked = true;
 				f.docked = true;
