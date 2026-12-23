@@ -740,6 +740,7 @@ namespace lighting
 			return false;
 		const float dt = _paused ? 0.f : std::min(_dt, 0.1f);
 		clock += dt;
+		terrainMesh::waterClock = clock;
 		auto uniform = [&](float _a, float _b) { return std::uniform_real_distribution<float>(_a, _b)(random); };
 
 		//the pictures the size of the window

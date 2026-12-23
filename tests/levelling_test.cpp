@@ -6,6 +6,8 @@
 #include <iostream>
 #include <filesystem>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include "gameManager.h"
 #include "tileCatalogue.h"
 #include "content.h"
@@ -169,6 +171,93 @@ int main()
         check(levelling.jobs().size() == 1 && levelling.jobs()[0].waitingFor == "rock" && !levelling.jobs()[0].waitingForRoom, "an empty container: it waits for rock");
         levelling.cancel({ 7, 6 });
         check(levelling.jobs().empty(), "called off");
+    }
+
+    // ---- a world with lakes: nobody walks, lands, builds or levels on their water ----
+    {
+        simulationManager sim2;
+        world w2(tm, sim2);
+        vessel& home = w2.add("home", false);
+        decks::derelictStation(home.layout);
+        for (int i = 0; i < 3; i++) sim2.step();
+        const regionKindInfo* mild = findRegionKind("temperate_world");
+        std::string why;
+        const int n = mild ? w2.debugLand(*mild, &why) : -1;
+        check(n >= 0, "debug landing on a temperate world (" + why + ")");
+        if (n >= 0)
+        {
+            vessel& ship = w2.at(n);
+            vessel& site = *const_cast<vessel*>(w2.surfaceOf(ship.region));
+            const terrain& g = *site.ground;
+            // wet tiles, flat dry ones, and how the two are told apart
+            int wet = 0, trodden = 0, levelled = 0, drowned = 0;
+            sf::Vector2i lake(0, 0);
+            for (int y = 1; y <= g.depth(); y++)
+                for (int x = 1; x <= g.width(); x++)
+                {
+                    const levelPlan p = site.levelling.plan({ x, y });
+                    drowned += p.problem.empty() && p.height < g.waterLevel();
+                    if (!g.underWater(x, y)) continue;
+                    wet++;
+                    trodden += g.standable(x, y);
+                    levelled += p.problem.empty();
+                    const std::array<int, 4> c = g.cornersOf(x, y);
+                    const auto fromMiddle = [&](sf::Vector2i _t) { return std::hypot(_t.x - g.width() * 0.5, _t.y - g.depth() * 0.5); };
+                    if (*std::max_element(c.begin(), c.end()) < g.waterLevel() && (lake.x == 0 || fromMiddle({ x, y }) < fromMiddle(lake))) lake = { x, y };
+                }
+            check(g.waterLevel() > 0.0 && wet > g.width() * g.depth() / 20 && wet < g.width() * g.depth() / 3 && trodden == 0,
+                std::to_string(wet) + " of its tiles are under water, " + std::to_string(trodden) + " of them walked on");
+            check(levelled == 0 && drowned == 0, "none under water can be levelled, nor any down to below the water");
+            // the ship: on dry ground, and it won't come down on a lake: the nearest place is off it
+            auto wetFeet = [&](sf::Vector2i _offset) {
+                int count = 0;
+                const isometricLevel& low = *ship.layout.getIsoLevel(0.f);
+                for (int y = 1; y <= int(low.getSizeH()); y++)
+                    for (int x = 1; x <= int(low.getSizeW()); x++)
+                        if (low.levelTiles[size_t(low.coords2TileIndex(x, y))].hasAnything())
+                        {
+                            const sf::Vector2i t = sf::Vector2i(x, y) + _offset - site.gridOffset;
+                            count += g.underWater(t.x, t.y);
+                        }
+                return count;
+            };
+            sf::Vector2i down;
+            int deck = 0;
+            const sf::Vector2i overLake = lake + site.gridOffset - sf::Vector2i(4, 4);
+            const bool found = w2.landingPlace(ship, overLake, down, deck, 200);
+            check(wetFeet(ship.gridOffset) == 0 && wetFeet(overLake) > 0 && found && wetFeet(down) == 0, "it lands beside a lake, not on it (" +
+                std::to_string(wetFeet(overLake)) + " of its tiles would be over the lake, " + std::to_string(found ? wetFeet(down) : -1) + " are where it comes down)");
+            // building: refused over water on every deck, though there is no rock in the way
+            const int waterDeck = int(g.waterLevel()) / terrainTuning::stepsPerDeck;
+            int built = 0, blocked = 0;
+            for (int k = waterDeck + 1; k < int(site.layout.getLayerListSize()); k++)
+            {
+                isometricLevel& level = *site.layout.getIsoLevel(float(k));
+                blocked += level.rockIn(lake) || !level.waterUnder(lake);
+                built += level.addObjectToTile(sf::Vector2f(lake), "bwFloor");
+            }
+            sf::Vector2i dry(0, 0);
+            for (int x = 1; x <= g.width(); x++)
+                if (g.standable(x, g.depth() / 2) && std::abs(x - g.width() / 2) < 11) dry = { x, g.depth() / 2 };
+            const int dryDeck = int(std::lround(g.surfaceAt(dry.x, dry.y))) / terrainTuning::stepsPerDeck;
+            check(built == 0 && blocked == 0 && site.layout.getIsoLevel(float(dryDeck))->addObjectToTile(sf::Vector2f(dry), "bwFloor"),
+                "a floor goes on dry ground, and on no deck over water");
+            // a lake is kept with the terrain; a file from before there was water has none
+            const std::string file = std::string(SB_WORK_DIR) + "/lake.dat";
+            terrain back, before;
+            const bool kept = g.save(file, why) && back.load(file, why);
+            std::string bytes;
+            {
+                std::ifstream in(file, std::ios::binary);
+                bytes.assign(std::istreambuf_iterator<char>(in), {});
+            }
+            {
+                std::ofstream out(file, std::ios::binary | std::ios::trunc);
+                out.write(bytes.data(), std::streamsize(bytes.size() - 8));
+            }
+            check(kept && back.sameAs(g) && std::abs(back.waterLevel() - g.waterLevel()) < 0.01 && before.load(file, why) && before.waterLevel() == 0.0,
+                "its water saved and loaded; a file from before it: dry");
+        }
     }
 
     // ---- the debug landing: straight to a planet ----

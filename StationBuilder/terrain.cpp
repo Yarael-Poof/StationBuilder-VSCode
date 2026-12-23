@@ -14,6 +14,7 @@ void terrain::create(int _width, int _depth, int _height)
 	grounds = { "" };
 	cleared.clear();
 	clearedMask.clear();
+	water = 0.0;
 	rev++;
 }
 
@@ -47,7 +48,7 @@ bool terrain::standable(int _x, int _y) const
 	for (int v : c)
 		if (v - base > terrainTuning::maxRise)
 			return false;
-	return true;
+	return !underWater(_x, _y);
 }
 
 double terrain::surfaceAt(double _x, double _y) const
@@ -210,6 +211,7 @@ namespace
 {
 	const char magic[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '2', '\n' };
 	const char detailMark[4] = { 'D', 'E', 'T', '1' };
+	const char waterMark[4] = { 'W', 'A', 'T', '1' };
 	const char magicBefore[8] = { 'S', 'B', 'T', 'E', 'R', 'R', '1', '\n' };   //(before the columns' feet were kept)
 	void putU32(std::ofstream& _out, std::uint32_t _v)
 	{
@@ -272,6 +274,8 @@ bool terrain::save(const std::string& _file, std::string& _error) const
 		putU32(out, std::uint32_t(t.x));
 		putU32(out, std::uint32_t(t.y));
 	}
+	out.write(waterMark, sizeof(waterMark));
+	putU32(out, std::uint32_t(std::lround(water * 100.0)));
 	if (!out)
 	{
 		_error = "couldn't finish writing " + _file;
@@ -390,6 +394,9 @@ bool terrain::load(const std::string& _file, std::string& _error)
 		for (std::uint32_t k = 0; k < count && getU32(in, x) && getU32(in, y); k++)
 			clearDetail(int(x), int(y));
 	}
+	water = 0.0;
+	if (in.read(mark, 4) && std::equal(mark, mark + 4, waterMark) && getU32(in, number))
+		water = number / 100.0;
 	rev++;
 	return true;
 }
@@ -397,7 +404,7 @@ bool terrain::load(const std::string& _file, std::string& _error)
 bool terrain::sameAs(const terrain& _other) const
 {
 	return w == _other.w && d == _other.d && h == _other.h && grounds == _other.grounds && corners == _other.corners && bottoms == _other.bottoms &&
-		cells == _other.cells;
+		cells == _other.cells && std::abs(water - _other.water) < 0.01;
 }
 
 namespace
@@ -732,6 +739,7 @@ namespace terrainMaker
 		_ground.setDetailSeed(_seed);
 		const std::uint8_t top = _ground.groundNumber(_shape.top.empty() ? "regolith" : _shape.top);
 		const std::uint8_t rock = _ground.groundNumber(_shape.rock.empty() ? "rock" : _shape.rock);
+		const std::uint8_t shore = _shape.water > 0.0 && !_shape.shore.empty() ? _ground.groundNumber(_shape.shore) : top;
 		const double hills = std::clamp(_shape.hills, 0.0, 1.0), plateaus = std::clamp(_shape.plateaus, 0.0, 1.0);
 		const double middle = n * 0.5;
 		const int flatR = std::clamp(_shape.flatRadius, 0, n / 3);
@@ -749,7 +757,35 @@ namespace terrainMaker
 		};
 		const double rise = 2.0 + hills * height * 0.4;
 		//the flat ground's height: the land at the middle, to a whole deck
+		//water: its level such that the share asked for is under it, wherever the land is low, and the middle over it
+		const bool wet = _shape.water > 0.0;
+		const double lift = wet ? 5.0 : 0.0;   //(room under the land for its lakes)
+		double level = 0.0;
+		if (wet)
+		{
+			std::vector<double> lie;
+			for (int j = 0; j <= n; j += 2)
+				for (int i = 0; i <= n; i += 2)
+					lie.push_back(2.0 + lift + rolling(i, j) * rise + mesa(i, j));
+			const auto at = lie.begin() + std::ptrdiff_t(std::min(_shape.water, 0.9) * double(lie.size() - 1));
+			std::nth_element(lie.begin(), at, lie.end());
+			level = std::floor(*at) + 0.6;
+			_ground.setWaterLevel(level);
+		}
+		//a lake close by the middle, whatever the land: seen from where ships land
+		const double lakeWay = unit(_seed, 71, 0) * 6.2831853, lakeRadius = 11.0 + 5.0 * unit(_seed, 72, 0), lakeOff = flatR + 5.0 + lakeRadius;
+		const double lakeX = middle + std::cos(lakeWay) * lakeOff, lakeY = middle + std::sin(lakeWay) * lakeOff;
+		auto watered = [&](double _x, double _y, double _h) {
+			if (!wet)
+				return _h;
+			const double d = std::hypot(_x - lakeX, _y - lakeY) + 9.0 * (smooth(_seed + 73, _x, _y, 7.0) - 0.5);
+			const double t = std::clamp((lakeRadius - d) / 7.0 + 0.5, 0.0, 1.0);
+			_h += (level - 5.0 - _h) * t * t * (3.0 - 2.0 * t);
+			return _h < level ? level - (level - _h) * 1.5 : _h;   //(deeper than the land is high)
+		};
 		const int flatAt = [&] {
+			if (wet)
+				return std::min(int(std::ceil((level + 0.9) / terrainTuning::stepsPerDeck)) * terrainTuning::stepsPerDeck, height - 4);
 			const int h = 2 + int(std::lround(rolling(middle, middle) * rise)) + mesa(middle, middle);
 			return std::clamp((h / terrainTuning::stepsPerDeck) * terrainTuning::stepsPerDeck, terrainTuning::stepsPerDeck, height - 4);
 		}();
@@ -779,7 +815,7 @@ namespace terrainMaker
 		for (int j = 0; j <= n; j++)
 			for (int i = 0; i <= n; i++)
 			{
-				double h = 2.0 + rolling(i, j) * rise + mesa(i, j) + cratered(i, j);
+				double h = watered(i, j, 2.0 + lift + rolling(i, j) * rise + mesa(i, j)) + cratered(i, j);
 				//round the middle: flat, then easing back to the land over a few tiles
 				const double d = std::hypot(i - middle, j - middle);
 				if (d <= flatR)
@@ -808,9 +844,13 @@ namespace terrainMaker
 							_ground.setCell(x, y, z, seams[k].first);
 							break;
 						}
+				//(its top's skin; at the water's edge and under it, the shore's)
+				const std::array<int, 4> c = _ground.topOf(x, y);
+				const bool atWater = wet && double(base) < level && double(*std::max_element(c.begin(), c.end())) < level + 2.5;
+				const std::uint8_t skin = atWater ? shore : top;
 				for (int z = std::max(base - _shape.topDepth, 0); z < height; z++)
 					if (_ground.cell(x, y, z) != 0)
-						_ground.setCell(x, y, z, top);
+						_ground.setCell(x, y, z, skin);
 			}
 		//caves: in from the foot of a cliff, under the higher ground, a deck high, ending in a chamber. a cliff tile: one
 		//whose corners are more than maxRise apart, beside lower ground it can be walked in from
@@ -844,6 +884,8 @@ namespace terrainMaker
 			const int dx = ways[best][0], dy = ways[best][1];
 			const std::array<int, 4> front = _ground.topOf(cx - dx, cy - dy);
 			const int floor = *std::max_element(front.begin(), front.end());
+			if (double(floor) < level)
+				continue;   //(it would be flooded)
 			const int roof = floor + terrainTuning::headroom;
 			const int length = 8 + int(unit(_seed, 43, k) * 9.0);
 			bool carved = false;

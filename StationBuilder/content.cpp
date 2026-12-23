@@ -1570,6 +1570,9 @@ namespace content
 					ground.yields.clear();
 				}
 			}
+			//strewn = 0.05: what lies on it (its art's last cells); woods = 0.4: they are plants, this share of it wooded
+			ground.strewn = r.number("strewn", ground.strewn, false, 0.0, 1.0);
+			ground.woods = r.number("woods", ground.woods, false, 0.0, 1.0);
 			r.finish();
 			newGrounds.push_back(ground);
 		}
@@ -1683,7 +1686,8 @@ namespace content
 						kind.derelicts.push_back(rule);
 				}
 			}
-			//surface = { size, height, hills, plateaus, caves, top, top_depth, rock, seams = { ironRock = 0.1 }, craters, flat_radius }
+			//surface = { size, height, hills, plateaus, caves, top, top_depth, rock, seams = { ironRock = 0.1 }, craters, flat_radius,
+			//water = 0.15, shore = "sand" }
 			if (const toml::table* t = r.subTable("surface"))
 			{
 				fieldReader q(*t, entry.where, "surface.", result.messages);
@@ -1696,6 +1700,7 @@ namespace content
 				s.caves = int(q.number("caves", s.caves, false, 0.0, 50.0));
 				s.topDepth = int(q.number("top_depth", s.topDepth, false, 0.0, 6.0));
 				s.craters = int(q.number("craters", s.craters, false, 0.0, 60.0));
+				s.water = q.number("water", s.water, false, 0.0, 0.6);
 				s.flatRadius = int(q.number("flat_radius", s.flatRadius, false, 0.0, 60.0));
 				auto groundField = [&](const std::string& _field, std::string& _into) {
 					const std::string key = q.text(_field, _into);
@@ -1706,6 +1711,8 @@ namespace content
 				};
 				groundField("top", s.top);
 				groundField("rock", s.rock);
+				s.shore = s.top;
+				groundField("shore", s.shore);
 				if (const toml::table* seams = q.subTable("seams"))
 					for (auto&& [seamKey, share] : *seams)
 					{

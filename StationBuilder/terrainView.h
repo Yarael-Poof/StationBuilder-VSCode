@@ -66,6 +66,8 @@ public:
 	//at its foot for the grounds that have none; and the same places' normals (their alpha: px above the ground)
 	static const sf::Texture& sheet();
 	static const sf::Texture& sheetNormals();
+	//seconds: how far its water's ripples have moved on (set by whoever draws it)
+	static float waterClock;
 
 private:
 	struct row
@@ -89,6 +91,7 @@ private:
 	float fadeAmount = 0.f;
 	const isometricLevel* builtLevel = nullptr;
 	std::vector<sf::Color> tops, faces;   //the grounds' colours, by palette number
+	std::vector<float> strewn, wooded;    //how much lies on each, and how much of it is woods (groundInfo)
 	std::vector<int> art;                 //the grounds' places on the sheet, by palette number; -1: no art, so the grain
 	int siteSeed = 0;                     //where its stones and craters are (terrain::detailSeed)
 	size_t clearedSeen = 0;               //how many of its cleared tiles are cleared here

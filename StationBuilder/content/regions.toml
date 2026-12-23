@@ -77,3 +77,13 @@ radius_m = 1000
 names = ["Vell", "Brine Hollow", "Kessa", "White Lantern"]
 surface = { size = 256, height = 20, hills = 0.35, plateaus = 0.3, caves = 2, top = "frost", top_depth = 2, rock = "iceRock", seams = { rock = 0.2 }, craters = 7 }
 sun = { strength = 1.0, azimuth = 210, elevation = 28 }
+
+# A temperate world: meadow and woods, with lakes in its low ground (water: the share of it under water; nobody walks,
+# lands or builds there) and sand round them.
+[region.temperate_world]
+name = "Temperate world"
+weight = 1
+radius_m = 1000
+names = ["Morrow", "Anselm's Reach", "Fenwick", "Low Harbour"]
+surface = { size = 256, height = 26, hills = 0.4, plateaus = 0.2, caves = 2, top = "meadow", top_depth = 2, rock = "rock", seams = { ironRock = 0.1 }, water = 0.14, shore = "sand" }
+sun = { strength = 1.5, azimuth = 235, elevation = 42 }
