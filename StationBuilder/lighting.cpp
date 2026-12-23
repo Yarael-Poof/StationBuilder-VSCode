@@ -9,6 +9,7 @@
 #include "terrainView.h"
 #include "frameTiming.h"
 #include "turning.h"
+#include "station.h"
 #include <imgui.h>
 #include <algorithm>
 #include <cmath>
@@ -111,6 +112,115 @@ namespace
 	}
 
 	//---- shaders (SFML: GLSL with the fixed-function vertex stage) ----
+	//who is on a ship drawn between two headings is drawn over it: hidden where what shows there stands nearer (its floor
+	//point further down the screen)
+	const char* hiddenFunction = R"(
+uniform sampler2D spots;
+uniform vec4 behind;         // above 0.5: so drawn; the floor point it stands on (y, from the place turned about); its floor's height
+uniform vec4 screen;         // the place turned about to the screen's top left (world px, y in .y); world px a pixel (.z); its height in pixels (.w)
+uniform float lowestDeck;
+bool hidden()
+{
+    if (behind.x < 0.5) return false;
+    vec4 s = floor(texture2D(spots, gl_FragCoord.xy / vec2(screen.x, screen.w)) * 255.0 + 0.5);
+    float z = max(s.r * 256.0 + s.g, s.b * 256.0 + s.a) / 64.0 - 1.0 + lowestDeck;
+    return z > behind.z + 3.0 && (screen.w - gl_FragCoord.y) * screen.z + screen.y + z > behind.y + 4.0;
+}
+)";
+	const char* figureShader = R"(
+uniform sampler2D texture;
+void main()
+{
+    if (hidden()) discard;
+    gl_FragColor = texture2D(texture, gl_TexCoord[0].xy) * gl_Color;
+})";
+	//a ship between two headings: each pixel looks down its line of sight, from high to low, for the first height at which a
+	//picture shows something. first which height that is in each of the two, then what is there
+	const char* turnFunctions = R"(
+uniform vec2 resolution;
+uniform vec3 corner;         // from the place turned about to the screen's top left (world px); world px a pixel
+uniform vec2 pictureSize;
+uniform vec4 abouts;         // the place turned about in each picture
+uniform vec4 turns;          // cosine and sine of how far past each picture's heading
+uniform vec3 span;           // the lowest and highest height; how far it is from the first picture to the second, 0..1
+vec2 pixel(vec2 off) { return (vec2(gl_FragCoord.x, resolution.y - gl_FragCoord.y) + off) * corner.z + corner.xy; }
+vec2 source(vec2 p, float z, vec2 turn, vec2 about)
+{
+    vec2 f = vec2(p.x, (p.y + z) * 2.0);
+    vec2 at = about + vec2(turn.x * f.x + turn.y * f.y, (turn.x * f.y - turn.y * f.x) * 0.5 - z);
+    return vec2(at.x, pictureSize.y - at.y) / pictureSize;
+}
+)";
+	const char* spotShader = R"(
+uniform sampler2D first;     // (the pictures' normals: their heights)
+uniform sampler2D second;
+vec2 coded(float z) { float v = floor((z - span.x + 1.0) * 64.0); float high = floor(v / 256.0); return vec2(high, v - high * 256.0) / 255.0; }
+void main()
+{
+    vec2 p = pixel(vec2(0.0));
+    float a = -999.0, b = -999.0, za = 0.0, zb = 0.0;
+    for (int i = 0; i < 256; i++)
+    {
+        float z = span.y - float(i);
+        if (z < span.x - 0.5 || (a > -900.0 && b > -900.0)) break;
+        if (a < -900.0)
+        {
+            float h = texture2D(first, source(p, z, turns.xy, abouts.xy)).a * 255.0 - 1.0 + span.x;
+            if (h > span.x - 0.5 && z <= h + 0.5 && h - z < 2.2) { a = z; za = h; }
+        }
+        if (b < -900.0)
+        {
+            float h = texture2D(second, source(p, z, turns.zw, abouts.zw)).a * 255.0 - 1.0 + span.x;
+            if (h > span.x - 0.5 && z <= h + 0.5 && h - z < 2.2) { b = z; zb = h; }
+        }
+    }
+    if (a < -900.0 && b < -900.0) discard;
+    if (a > -900.0 && b > -900.0 && abs(za - zb) > 3.0) { if (za > zb) b = -999.0; else a = -999.0; }
+    gl_FragColor = vec4(a > -900.0 ? coded(max(a, span.x)) : vec2(0.0), b > -900.0 ? coded(max(b, span.x)) : vec2(0.0));
+})";
+	const char* turnShader = R"(
+uniform sampler2D spots;
+uniform sampler2D first;
+uniform sampler2D second;
+uniform float what;          // 0 colours, 1 normals, 2 rooms or glow (from one of them, never mixed)
+vec4 smoothly(sampler2D from, float z, vec2 turn, vec2 about)
+{
+    return (texture2D(from, source(pixel(vec2(-0.25, -0.25)), z, turn, about)) + texture2D(from, source(pixel(vec2(0.25, -0.25)), z, turn, about)) +
+        texture2D(from, source(pixel(vec2(-0.25, 0.25)), z, turn, about)) + texture2D(from, source(pixel(vec2(0.25, 0.25)), z, turn, about))) * 0.25;
+}
+vec4 normalAt(sampler2D from, float z, vec2 turn, vec2 about)
+{
+    // (turned as the ship is, so the light stays where it is)
+    vec4 c = texture2D(from, source(pixel(vec2(0.0)), z, turn, about));
+    vec3 s = c.rgb * 2.0 - 1.0;
+    float g = -0.5 * s.y + 0.8660254 * s.z, up = 0.8660254 * s.y + 0.5 * s.z;
+    float r = turn.x * s.x - turn.y * g, g2 = turn.y * s.x + turn.x * g;
+    return vec4(r, -0.5 * g2 + 0.8660254 * up, 0.8660254 * g2 + 0.5 * up, c.a * 255.0 - 1.0);
+}
+void main()
+{
+    vec4 s = floor(texture2D(spots, gl_FragCoord.xy / resolution) * 255.0 + 0.5);
+    float a = s.r * 256.0 + s.g, b = s.b * 256.0 + s.a;
+    if (a + b < 0.5) discard;
+    float mixed = a < 0.5 ? 1.0 : b < 0.5 ? 0.0 : clamp((span.z - 0.35) / 0.3, 0.0, 1.0);
+    a = a / 64.0 - 1.0 + span.x;
+    b = b / 64.0 - 1.0 + span.x;
+    if (what < 0.5)
+    {
+        gl_FragColor = vec4(0.0);
+        if (mixed < 1.0) gl_FragColor += smoothly(first, a, turns.xy, abouts.xy) * (1.0 - mixed);
+        if (mixed > 0.0) gl_FragColor += smoothly(second, b, turns.zw, abouts.zw) * mixed;
+    }
+    else if (what < 1.5)
+    {
+        vec4 n = vec4(0.0);
+        if (mixed < 1.0) n += normalAt(first, a, turns.xy, abouts.xy) * (1.0 - mixed);
+        if (mixed > 0.0) n += normalAt(second, b, turns.zw, abouts.zw) * mixed;
+        gl_FragColor = vec4(normalize(n.xyz + vec3(0.0, 0.0, 0.0001)) * 0.5 + 0.5, max(n.w, 0.0) / 255.0);
+    }
+    else if (mixed < 0.5) gl_FragColor = texture2D(first, source(pixel(vec2(0.0)), a, turns.xy, abouts.xy));
+    else gl_FragColor = texture2D(second, source(pixel(vec2(0.0)), b, turns.zw, abouts.zw));
+})";
 	//rooms: each sprite's solid pixels in its room's colour
 	//(the passes that draw sprites take damageLook's functions in front: its holes are holes in every picture, and its
 	//dents bend the normals)
@@ -119,7 +229,7 @@ uniform sampler2D texture;
 uniform vec4 id;
 void main()
 {
-    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5 || damageHole()) discard;
+    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5 || damageHole() || hidden()) discard;
     gl_FragColor = id;
 })";
 	//normals: each sprite's normals and heights from its map (a sprite drawn mirrored: x turned round)
@@ -127,13 +237,14 @@ void main()
 uniform sampler2D texture;
 uniform sampler2D normals;
 uniform float mirrored;
+uniform float lift;          // px added to its heights
 void main()
 {
     vec2 uv = gl_TexCoord[0].xy;
-    if (texture2D(texture, uv).a < 0.5 || damageHole()) discard;
+    if (texture2D(texture, uv).a < 0.5 || damageHole() || hidden()) discard;
     vec4 n = texture2D(normals, uv);
     if (mirrored > 0.5) n.r = 1.0 - n.r;
-    gl_FragColor = vec4(dentNormal(n.rgb * 2.0 - 1.0) * 0.5 + 0.5, n.a);
+    gl_FragColor = vec4(dentNormal(n.rgb * 2.0 - 1.0) * 0.5 + 0.5, n.a + lift / 255.0);
 })";
 	//glow: a sprite's glowing pixels with its row of glow levels in alpha (a tool highlight: all of it, tinted); else black
 	const char* glowShader = R"(
@@ -145,7 +256,7 @@ void main()
 {
     vec2 uv = gl_TexCoord[0].xy;
     vec4 c = texture2D(texture, uv);
-    if (c.a < 0.5 || damageHole()) discard;
+    if (c.a < 0.5 || damageHole() || hidden()) discard;
     if (highlight > 0.5) { gl_FragColor = vec4(c.rgb * gl_Color.rgb, 1.0); return; }
     vec4 g = texture2D(glowMap, uv);
     if (row > 0.0 && g.a >= 0.5) gl_FragColor = vec4(g.rgb, row);
@@ -156,7 +267,7 @@ void main()
 uniform sampler2D texture;
 void main()
 {
-    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5 || damageHole()) discard;
+    if (texture2D(texture, gl_TexCoord[0].xy).a < 0.5 || damageHole() || hidden()) discard;
     gl_FragColor = vec4(0.0);
 })";
 	//a light: its quad lights the pixels of its room by their normals and heights. a pixel is put back to the floor
@@ -177,6 +288,40 @@ uniform float heightScale;
 uniform vec3 spot;           // a torch: the way it shines along the floor (x, y doubled; unit) and the cosine of its half
                              // angle; z below -1.5: a lamp, all round
 uniform float directional;   // the sun: lightPos is the way to it (unit, the same frame), no falloff
+uniform float shadow;        // above 0: not the sun's light but what a ship in the air keeps off, this much of it
+uniform sampler2D outline;   // the ship from above, a colour a deck
+uniform vec4 outlineArea;    // where that is on the floor straight under it: left, top, size (screen px)
+uniform vec4 decks;          // its lowest deck over the shown floor; a deck's height (screen px); how many; how soft its edge is
+uniform vec2 ground;         // this deck's floor, and the ground under the ship, over the shown floor (screen px)
+float shaded(vec2 p, float h, float known)
+{
+    // (ground below the shown floor has no height in the picture: as low as it is under the ship)
+    float z = known > 0.5 ? h + ground.x : ground.x + min(ground.y - ground.x, 0.0);
+    vec2 f = vec2(p.x, p.y + z);
+    vec2 way = vec2(lightPos.x, lightPos.y * 0.5) / max(lightPos.z, 0.02) * heightScale;
+    float sum = 0.0;
+    for (int i = 0; i < 12; i++)
+    {
+        float turn = float(i) * 2.399963;
+        vec2 tap = vec2(cos(turn), sin(turn) * 0.5) * sqrt((float(i) + 0.5) / 12.0);
+        float most = 0.0;
+        for (int j = 0; j < 9; j++)
+        {
+            // (from the floor of its lowest deck to the top of its highest, two steps a deck)
+            float k = float(j) * 0.5;
+            if (k > decks.z) break;
+            float up = decks.x + k * decks.y - z;
+            if (up <= 0.0) continue;
+            vec2 at = (f + way * up + tap * (0.8 * scale + decks.w * up) - outlineArea.xy) / outlineArea.zw;
+            if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) continue;
+            vec4 seen = texture2D(outline, vec2(at.x, 1.0 - at.y));
+            float deck = min(floor(k), decks.z - 1.0);
+            most = max(most, deck < 0.5 ? seen.r : deck < 1.5 ? seen.g : deck < 2.5 ? seen.b : seen.a);
+        }
+        sum += most;
+    }
+    return sum / 12.0;
+}
 void main()
 {
     vec2 uv = gl_FragCoord.xy / resolution;
@@ -196,6 +341,11 @@ void main()
     {
         L = lightPos;
         d = 1.0;
+        if (shadow > 0.0)
+        {
+            fall = shadow * shaded(p, h, nh.a * 255.0);
+            if (fall <= 0.0) discard;
+        }
     }
     else
     {
@@ -395,7 +545,7 @@ namespace lighting
 		for (const auto& [shader, source] : { std::make_pair(&roomPass, roomShader), std::make_pair(&normalPass, normalShader),
 			std::make_pair(&glowPass, glowShader), std::make_pair(&blackPass, blackShader) })
 		{
-			if (!shader->loadFromMemory(damageLook::vertexShader, std::string(damageLook::fragmentFunctions) + source))
+			if (!shader->loadFromMemory(damageLook::vertexShader, std::string(damageLook::fragmentFunctions) + hiddenFunction + source))
 			{
 				std::cout << "[LIGHTING] a shader didn't compile: the decks are drawn unlit" << std::endl;
 				return false;
@@ -411,6 +561,14 @@ namespace lighting
 				return false;
 			}
 		}
+		if (!figurePass.loadFromMemory(std::string(hiddenFunction) + figureShader, sf::Shader::Fragment) ||
+			!spotPass.loadFromMemory(std::string(turnFunctions) + spotShader, sf::Shader::Fragment) ||
+			!turnPass.loadFromMemory(std::string(turnFunctions) + turnShader, sf::Shader::Fragment))
+		{
+			std::cout << "[LIGHTING] a shader didn't compile: the decks are drawn unlit" << std::endl;
+			return false;
+		}
+		figurePass.setUniform("texture", sf::Shader::CurrentTexture);
 		flatPass.setUniform("texture", sf::Shader::CurrentTexture);
 		levels.create(256, 1);
 		levelPixels.assign(256 * 4, 0);
@@ -430,6 +588,134 @@ namespace lighting
 		dot.setSmooth(true);
 		loaded = true;
 		return true;
+	}
+
+	void renderer::prepareTurns(station& _body, textureManager& _textures)
+	{
+		if (!options.enabled || !available())
+			return;
+		auto& t = turnsToCome;
+		if (t.body != &_body || t.revision != _body.getRevision() || t.generation != catalogueGeneration())
+		{
+			t.body = &_body;
+			t.revision = _body.getRevision();
+			t.generation = catalogueGeneration();
+			t.next = 0;
+			t.from = _body.getHeading();
+			//each item, each way it is turned, once
+			std::set<std::pair<std::string, std::string>> looks;
+			for (const char* roof : { "roof", "roofEdgeUL", "roofEdgeUR", "roofEdgeLL", "roofEdgeLR" })
+				if (findTileType(roof))
+					looks.insert({ roof, "" });
+			for (int k = 0; k < _body.getLayerListSize(); k++)
+			{
+				const isometricLevel& level = *_body.getIsoLevel(float(k));
+				for (const int i : level.builtTiles())
+					level.levelTiles[size_t(i)].forEachObject([&](tileObject* _o) {
+						if (_o->type && !_o->isPart())
+							looks.insert({ _o->type->key, _o->settingsText(false) });
+					});
+			}
+			t.looks.assign(looks.begin(), looks.end());
+		}
+		//(the nearest headings first)
+		static const int order[8] = { 1, 7, 2, 6, 3, 5, 4, 0 };
+		while (t.next < t.looks.size() * 8)
+		{
+			const auto& [key, turned] = t.looks[t.next % t.looks.size()];
+			tileObject ghost(&_textures, key);
+			if (!turned.empty())
+				ghost.applySettingsText(turned);
+			ghost.heading = turning::wrap(t.from + order[t.next / t.looks.size()]);
+			t.next++;
+			if (!ghost.type)
+				continue;
+			if (ghost.heading == 0)
+				ghost.fitSprite(&_textures, sf::Vector2f());
+			else
+				ghost.fitTurned(&_textures, sf::Vector2f());
+			if (!ghost.getTexture() || maps.count(std::make_pair(ghost.getTexture(), ghost.type)))
+				continue;
+			mapsFor(ghost);
+			return;
+		}
+	}
+
+	const renderer::outline* renderer::outlineOf(const shadowCaster& _caster)
+	{
+		if (_caster.decks.empty())
+			return nullptr;
+		outline& o = outlines[_caster.decks.front()];
+		const int heading = _caster.decks.front()->getHeading();
+		if (o.picture && o.revision == _caster.revision && o.generation == catalogueGeneration() && o.heading == heading && o.by == _caster.turned.by)
+			return &o;
+		o.revision = _caster.revision;
+		o.generation = catalogueGeneration();
+		o.heading = heading;
+		o.by = _caster.turned.by;
+		//a diamond for each tile with something on it (a truss lets half the light by)
+		sf::VertexArray tiles(sf::Triangles);
+		sf::Vector2f least(1e9f, 1e9f), most(-1e9f, -1e9f);
+		float widest = 0.f;
+		for (size_t k = 0; k < _caster.decks.size(); k++)
+		{
+			const isometricLevel& level = *_caster.decks[k];
+			const int wide = int(level.getSizeW());
+			for (const int i : level.builtTiles())
+			{
+				bool solid = false, any = false;
+				level.levelTiles[size_t(i)].forEachObject([&](tileObject* _o) {
+					any = true;
+					solid = solid || _o->layer != tileLayer::background;
+				});
+				if (!any)
+					continue;
+				const sf::Uint8 much = solid ? 255 : 128;
+				const sf::Color colour(k == 0 ? much : 0, k == 1 ? much : 0, k == 2 ? much : 0, k >= 3 ? much : 0);
+				const float x = float(i % wide + 1), y = float(i / wide + 1);
+				sf::Vector2f c[4] = { level.tileCentreWorld({ x - 0.5f, y - 0.5f }), level.tileCentreWorld({ x + 0.5f, y - 0.5f }),
+					level.tileCentreWorld({ x + 0.5f, y + 0.5f }), level.tileCentreWorld({ x - 0.5f, y + 0.5f }) };
+				for (sf::Vector2f& p : c)
+				{
+					p = _caster.turned.place(p);
+					const sf::Vector2f off = p - _caster.turned.about;
+					widest = std::max(widest, std::sqrt(off.x * off.x + off.y * off.y * 4.f));
+				}
+				for (const int n : { 0, 1, 2, 0, 2, 3 })
+					tiles.append(sf::Vertex(c[n], colour));
+				for (const sf::Vector2f& p : c)
+				{
+					least = sf::Vector2f(std::min(least.x, p.x), std::min(least.y, p.y));
+					most = sf::Vector2f(std::max(most.x, p.x), std::max(most.y, p.y));
+				}
+			}
+		}
+		if (tiles.getVertexCount() == 0)
+			return nullptr;
+		o.area = sf::FloatRect(least - sf::Vector2f(4.f, 4.f), most - least + sf::Vector2f(8.f, 8.f));
+		//(turning: a picture that holds it at any angle, not one of another size each frame)
+		if (_caster.turned.on())
+		{
+			widest = std::ceil(widest) + 4.f;
+			o.area = sf::FloatRect(_caster.turned.about - sf::Vector2f(widest, widest * 0.5f), sf::Vector2f(widest * 2.f, widest));
+		}
+		const float fine = std::min(1.f, 2048.f / std::max(o.area.width, o.area.height));
+		const sf::Vector2u pixels(unsigned(std::ceil(o.area.width * fine)), unsigned(std::ceil(o.area.height * fine)));
+		if (!o.picture || o.picture->getSize() != pixels)
+		{
+			o.picture = std::make_unique<sf::RenderTexture>();
+			if (!o.picture->create(pixels.x, pixels.y))
+			{
+				o.picture.reset();
+				return nullptr;
+			}
+			o.picture->setSmooth(true);
+		}
+		o.picture->setView(sf::View(o.area));
+		o.picture->clear(sf::Color::Transparent);
+		o.picture->draw(tiles, sf::RenderStates(sf::BlendMode(sf::BlendMode::One, sf::BlendMode::One)));
+		o.picture->display();
+		return &o;
 	}
 
 	const renderer::artMaps& renderer::mapsFor(const tileObject& _object)
@@ -519,6 +805,8 @@ namespace lighting
 						glowImage.setPixel(x, y, sf::Color(c.r, c.g, c.b, 255));
 				}
 		}
+		for (const float h : heights)
+			m.tallest = std::max(m.tallest, std::min(h, 255.f));
 		for (unsigned y = 0; y < size.y && !m.glows; y++)
 			for (unsigned x = 0; x < size.x && !m.glows; x++)
 				m.glows = glowImage.getPixel(x, y).a >= 128;
@@ -774,14 +1062,101 @@ namespace lighting
 		return text;
 	}
 
+	sf::Vector2f swing::turned(sf::Vector2f _at, float _lift, float _by) const
+	{
+		const float x = _at.x - about.x, y = (_at.y + _lift - about.y) * 2.f, c = std::cos(_by), s = std::sin(_by);
+		return sf::Vector2f(about.x + x * c - y * s, about.y + (x * s + y * c) * 0.5f - _lift);
+	}
+
+	bool renderer::fits(const turnPictures& _what)
+	{
+		//(heights are in 8 bits; a very big ship's pictures would take too much memory)
+		return _what.radius > 0.f && _what.radius < 1900.f && _what.up < 250.f;
+	}
+
+	renderer::picture* renderer::pictureAt(int _heading)
+	{
+		for (const std::unique_ptr<picture>& p : pictures)
+			if (p->heading == turning::wrap(_heading))
+				return p.get();
+		return nullptr;
+	}
+
+	bool renderer::hasPicture(const turnPictures& _what, int _heading) const
+	{
+		if (picturesOf.of != _what.of || picturesOf.look != _what.look || mapsGeneration != catalogueGeneration() || mapsSeen != mapsWritten)
+			return false;
+		for (const std::unique_ptr<picture>& p : pictures)
+			if (p->heading == turning::wrap(_heading))
+				return true;
+		return false;
+	}
+
+	bool renderer::keepPicture(const turnPictures& _what, const std::vector<deck>& _decks, sf::Vector2f _about)
+	{
+		if (!options.enabled || _decks.empty() || !available() || !fits(_what))
+			return false;
+		if (picturesOf.of != _what.of || picturesOf.look != _what.look || mapsGeneration != catalogueGeneration() || mapsSeen != mapsWritten)
+		{
+			for (const std::unique_ptr<picture>& p : pictures)
+				p->heading = -1;
+			lowest = highest = 0.f;
+		}
+		picturesOf = _what;
+		for (const deck& d : _decks)
+			lowest = std::min(lowest, d.lift);
+		//(room round it for art that stands out over its tiles)
+		const float margin = 72.f;
+		const sf::Vector2u wanted(unsigned(std::ceil(_what.radius + margin)) * 2, unsigned(std::ceil(_what.radius + 2.f * margin + _what.up)));
+		if (pictureSize != wanted)
+		{
+			pictures.clear();
+			pictureSize = wanted;
+		}
+		//as many as there is room for (all eight of a small ship), at least the two shown and the next; else the one longest unused
+		const size_t bytes = size_t(wanted.x) * wanted.y * 16, most = std::clamp(size_t(192) * 1024 * 1024 / bytes, size_t(3), size_t(8));
+		picture* into = pictureAt(_decks.front().level->getHeading());
+		for (const std::unique_ptr<picture>& p : pictures)
+			if (!into && p->heading < 0)
+				into = p.get();
+		if (!into && pictures.size() < most)
+		{
+			pictures.push_back(std::make_unique<picture>());
+			into = pictures.back().get();
+			for (sf::RenderTexture* t : { &into->colours, &into->normals, &into->rooms, &into->glows })
+				if (!t->create(wanted.x, wanted.y))
+				{
+					pictures.pop_back();
+					return false;
+				}
+		}
+		for (const std::unique_ptr<picture>& p : pictures)
+			if (!into || (into->heading >= 0 && into->heading != turning::wrap(_decks.front().level->getHeading()) && p->used < into->used))
+				into = p.get();
+		into->heading = turning::wrap(_decks.front().level->getHeading());
+		into->used = ++pictureUses;
+		const sf::Vector2f middle(float(wanted.x / 2), std::ceil(_what.up + margin + _what.radius * 0.5f));
+		into->about = middle + _about - sf::Vector2f(std::floor(_about.x), std::floor(_about.y));
+		pictureFrom = sf::Vector2f(std::floor(_about.x), std::floor(_about.y)) - middle;
+		made++;
+		return drawOn(nullptr, _decks, 0.f, true, false, into);
+	}
+
 	bool renderer::draw(sf::RenderWindow& _window, const std::vector<deck>& _decks, float _dt, bool _paused, bool _viewOn)
+	{
+		return drawOn(&_window, _decks, _dt, _paused, _viewOn, nullptr);
+	}
+
+	//into the window, or (_into) only its colours, normals, rooms and glow into a picture of a ship at its heading
+	bool renderer::drawOn(sf::RenderWindow* _window, const std::vector<deck>& _decks, float _dt, bool _paused, bool _viewOn, picture* _into)
 	{
 		//(the subfloor view is a builder's view: drawn as the art is, see-through, not lit)
 		if (!options.enabled || subfloor::shown || _decks.empty() || !available())
 			return false;
 		const float dt = _paused ? 0.f : std::min(_dt, 0.1f);
 		clock += dt;
-		terrainMesh::waterClock = clock;
+		if (!_into)
+			terrainMesh::waterClock = clock;
 		//under a sky with air: its light low in the evening and morning, warm; what the water mirrors of it, as bright as it
 		//is though the ground is dark; under rain clouds a duller sun and a greyer, evener light
 		sunlight sunNow = sun ? sun->at(gameSeconds) : sunlight();
@@ -796,15 +1171,18 @@ namespace lighting
 			mirrored += (sf::Vector3f(1.75f, 1.02f, 0.86f) - mirrored) * evening;
 			mirrored += (sf::Vector3f(0.50f, 0.56f, 0.58f) - mirrored) * wetness;
 		}
-		terrainMesh::waterSky = mirrored;
-		terrainMesh::rain = wetness;
+		if (!_into)
+		{
+			terrainMesh::waterSky = mirrored;
+			terrainMesh::rain = wetness;
+		}
 		auto uniform = [&](float _a, float _b) { return std::uniform_real_distribution<float>(_a, _b)(random); };
 
 		//the pictures the size of the window
-		if (_window.getSize() != size)
+		if (_window && _window->getSize() != size)
 		{
-			size = _window.getSize();
-			for (sf::RenderTexture* t : { &normals, &rooms, &colours, &glows, &lightMap, &scene })
+			size = _window->getSize();
+			for (sf::RenderTexture* t : { &normals, &rooms, &colours, &glows, &lightMap, &scene, &spots })
 				t->create(size.x, size.y);
 			for (sf::RenderTexture* t : { &normalsKept, &roomsKept, &glowsKept })
 				t->create(size.x + 2 * keptMargin, size.y + 2 * keptMargin);
@@ -823,7 +1201,31 @@ namespace lighting
 			mapsGeneration = catalogueGeneration();
 			mapsSeen = mapsWritten;
 		}
-		const sf::View view = _window.getView();
+		//a ship between two headings: from its pictures at the two nearest
+		picture* from = nullptr;
+		picture* towards = nullptr;
+		const float eighth = 0.785398163f;
+		float share = 0.f;
+		if (_window && turn.on())
+		{
+			const float k = float(_decks.front().level->getHeading()) + turn.by / eighth;
+			from = pictureAt(int(std::floor(k)));
+			towards = pictureAt(int(std::floor(k)) + 1);
+			share = k - std::floor(k);
+			if (!from || !towards || picturesOf.of != _decks.front().of)
+				from = towards = nullptr;
+			else
+				from->used = towards->used = ++pictureUses;
+		}
+		const bool turned = from != nullptr;
+		const bool whole = turned || _into;
+		const float underneath = turned ? -lowest : 0.f;   //from the lowest deck's floor to the shown one's
+		const swing none, &swung = turned ? turn : none;
+		sf::View view;
+		if (_into)
+			view = sf::View(sf::FloatRect(pictureFrom, sf::Vector2f(pictureSize)));
+		else
+			view = _window->getView();
 		const float scale = float(size.x) / view.getSize().x;   //screen px per world px
 		const sf::FloatRect seen(view.getCenter() - view.getSize() * 0.5f, view.getSize());
 		onScreen = _decks.front().level;
@@ -833,13 +1235,34 @@ namespace lighting
 
 		//each deck's scan, and where its rooms start among all the decks' (rooms are numbered across them)
 		std::vector<deckScan*> deckScans;
-		std::vector<int> roomBase;
+		std::vector<int> roomBase, roomCounts;
 		int roomTotal = 0;
 		for (const deck& d : _decks)
 		{
 			deckScans.push_back(&scanOf(*d.level, d.ground != nullptr));
 			roomBase.push_back(roomTotal);
+			roomCounts.push_back(deckScans.back()->roomCount);
 			roomTotal += deckScans.back()->roomCount;
+		}
+		//(a ship's front edges, and so its roofs' rooms, are not the same at every heading: in its pictures all its roofs are
+		//one room, after the others)
+		if (whole)
+		{
+			roomTotal = 0;
+			for (size_t k = 0; k < _decks.size(); k++)
+				if (!_decks[k].roof)
+				{
+					roomBase[k] = roomTotal;
+					roomTotal += roomCounts[k];
+				}
+			bool counted = false;
+			for (size_t k = 0; k < _decks.size(); k++)
+				if (_decks[k].roof)
+				{
+					roomBase[k] = roomTotal;
+					roomCounts[k] = counted ? 0 : 1;
+					counted = true;
+				}
 		}
 
 		//every sprite drawn, in the game's order, as it lands on the screen's grid, that meets _within (the screen, or a patch
@@ -995,6 +1418,13 @@ namespace lighting
 			return roomBase[_k] + deckScans[_k]->rooms[size_t(level.coords2TileIndex(_f.tile.x, _f.tile.y))];
 		};
 		const sf::Glsl::Vec4 unworn(0.f, 0.f, 0.f, 0.f);
+		//(on a ship between two headings: carried round with the floor under it, upright)
+		auto movedFigure = [&](size_t _k, const figure& _f) {
+			sf::Transform t;
+			const sf::Vector2f at = _decks[_k].moved.transformPoint(_f.sprite->getPosition());
+			t.translate(swung.place(at, _decks[_k].lift) - at);
+			return t * _decks[_k].moved;
+		};
 
 		//who moves about (the player) is drawn into the normals, rooms and glow each frame without drawing them all again:
 		//they are kept without it, copied, and a patch round each one drawn again in order, it among them. a patch: the
@@ -1007,7 +1437,7 @@ namespace lighting
 			for (const deck& d : _decks)
 				for (const figure* f : d.figures)
 				{
-					if (!f->sprite)
+					if (!f->sprite || whole)
 						continue;
 					const sf::FloatRect bounds = d.moved.transformRect(f->sprite->getGlobalBounds());
 					if (!bounds.intersects(seen))
@@ -1033,6 +1463,7 @@ namespace lighting
 			seen.left + seen.width <= keptArea.left + keptArea.width && seen.top + seen.height <= keptArea.top + keptArea.height;
 		const sf::FloatRect newKeptArea(screenTopLeft - perPixel * float(keptMargin),
 			sf::Vector2f(perPixel.x * float(size.x + 2 * keptMargin), perPixel.y * float(size.y + 2 * keptMargin)));
+		sf::VertexArray turnQuad(sf::TriangleStrip, 4);
 		//a kept picture copied into the one drawn with, and each patch in it cleared to _clear (then drawn again by the caller)
 		auto copyAndClear = [&](sf::RenderTexture& _kept, sf::RenderTexture& _into, sf::Color _clear) {
 			_into.setView(_into.getDefaultView());
@@ -1059,7 +1490,7 @@ namespace lighting
 			for (size_t k = 0; k < _decks.size() && !open; k++)
 			{
 				const int r = _room - roomBase[k];
-				open = r >= 1 && r <= deckScans[k]->roomCount && (_decks[k].roof || (size_t(r) < deckScans[k]->outdoor.size() && deckScans[k]->outdoor[size_t(r)]));
+				open = r >= 1 && r <= roomCounts[k] && (_decks[k].roof || (size_t(r) < deckScans[k]->outdoor.size() && deckScans[k]->outdoor[size_t(r)]));
 			}
 			return sf::Glsl::Vec4(float(_room % 256) / 255.f, float(_room / 256) / 255.f, 1.f, open ? 1.f : 0.6f);
 		};
@@ -1067,7 +1498,7 @@ namespace lighting
 		sf::RenderTexture* normalTarget = &normalsKept;
 		auto roomAndNormal = [&](size_t _k, tileObject& _o, sf::Vector2i _tile) {
 			const deck& d = _decks[_k];
-			const int room = roomBase[_k] + roomOf(*d.level, *deckScans[_k], _o, _tile);
+			const int room = roomBase[_k] + (whole && d.roof ? 1 : roomOf(*d.level, *deckScans[_k], _o, _tile));
 			const sf::Glsl::Vec4 wear = damageLook::wearOf(_o);
 			sf::Glsl::Vec4 id = roomId(room);
 			if (_o.layer == tileLayer::background)
@@ -1076,7 +1507,11 @@ namespace lighting
 			roomPass.setUniform("wear", wear);
 			sf::RenderStates r(sf::BlendNone, d.moved, nullptr, &roomPass);
 			roomTarget->draw(_o, r);
-			normalPass.setUniform("normals", mapsFor(_o).normals);
+			const artMaps& own = mapsFor(_o);
+			if (_into)
+				highest = std::max(highest, d.lift + own.tallest);
+			normalPass.setUniform("normals", own.normals);
+			normalPass.setUniform("lift", _into ? d.lift - lowest + 1.f : 0.f);
 			normalPass.setUniform("mirrored", _o.getScale().x < 0.f ? 1.f : 0.f);
 			normalPass.setUniform("wear", wear);
 			r.shader = &normalPass;
@@ -1108,11 +1543,12 @@ namespace lighting
 			const int room = roomOfFigure(_k, _f);
 			roomPass.setUniform("id", roomId(room));
 			roomPass.setUniform("wear", unworn);
-			sf::RenderStates r(sf::BlendNone, _decks[_k].moved, nullptr, &roomPass);
+			sf::RenderStates r(sf::BlendNone, movedFigure(_k, _f), nullptr, &roomPass);
 			roomTarget->draw(*_f.sprite, r);
 			if (_f.normals)
 			{
 				normalPass.setUniform("normals", *_f.normals);
+				normalPass.setUniform("lift", turned ? _decks[_k].lift + underneath : 0.f);
 				normalPass.setUniform("mirrored", 0.f);
 				normalPass.setUniform("wear", unworn);
 				r.shader = &normalPass;
@@ -1129,7 +1565,23 @@ namespace lighting
 			const float* m = d.moved.getMatrix();
 			key.insert(key.end(), m, m + 16);
 		}
-		if (key != drawnFor || !keptStillCovers)
+		if (_into)
+		{
+			roomTarget = &_into->rooms;
+			normalTarget = &_into->normals;
+			keptArea = seen;
+			drawnFor.clear();
+			glowDrawnFor.clear();
+			for (sf::RenderTexture* t : { roomTarget, normalTarget })
+			{
+				t->setView(view);
+				t->clear(sf::Color::Transparent);
+			}
+			eachThing(roomAndNormal, noFigure, noGround, seen, false);
+			roomTarget->display();
+			normalTarget->display();
+		}
+		else if (!turned && (key != drawnFor || !keptStillCovers))
 		{
 			drawnFor = key;
 			keptArea = newKeptArea;
@@ -1144,18 +1596,65 @@ namespace lighting
 			roomsKept.display();
 		}
 		frameTiming::mark("normals and rooms, when redrawn");
-		copyAndClear(normalsKept, normals, sf::Color(128, 238, 191, 0));
-		copyAndClear(roomsKept, rooms, sf::Color::Transparent);
-		roomTarget = &rooms;
-		normalTarget = &normals;
-		for (const patch& p : patches)
+		//a ship between two headings: which height of each picture shows where, then its colours, normals, rooms and glow there
+		auto fromPictures = [&](sf::RenderTexture& _onto, sf::RenderTexture picture::*_which, float _what, sf::Color _clear) {
+			_onto.setView(view);
+			_onto.clear(_clear);
+			turnPass.setUniform("what", _what);
+			turnPass.setUniform("first", (from->*_which).getTexture());
+			turnPass.setUniform("second", (towards->*_which).getTexture());
+			_onto.draw(turnQuad, sf::RenderStates(sf::BlendNone, sf::Transform::Identity, nullptr, &turnPass));
+			_onto.display();
+		};
+		if (turned)
 		{
-			normals.setView(p.view);
-			rooms.setView(p.view);
-			eachThing(roomAndNormal, roomAndNormalOfFigure, roomAndNormalOfGround, p.world, true);
+			const sf::Vector2f middle = turn.place(turnMiddle), corner = screenTopLeft - middle;
+			const float a = share * eighth, b = (share - 1.f) * eighth;
+			for (sf::Shader* p : { &spotPass, &turnPass })
+			{
+				p->setUniform("resolution", sf::Glsl::Vec2(float(size.x), float(size.y)));
+				p->setUniform("corner", sf::Glsl::Vec3(corner.x, corner.y, perPixel.x));
+				p->setUniform("pictureSize", sf::Glsl::Vec2(sf::Vector2f(pictureSize)));
+				p->setUniform("abouts", sf::Glsl::Vec4(from->about.x, from->about.y, towards->about.x, towards->about.y));
+				p->setUniform("turns", sf::Glsl::Vec4(std::cos(a), std::sin(a), std::cos(b), std::sin(b)));
+				p->setUniform("span", sf::Glsl::Vec3(lowest, std::ceil(highest), share));
+			}
+			const float r = picturesOf.radius + 72.f, top = middle.y - r * 0.5f - 36.f - highest, bottom = middle.y + r * 0.5f + 36.f - lowest;
+			turnQuad[0].position = sf::Vector2f(middle.x - r, top);
+			turnQuad[1].position = sf::Vector2f(middle.x + r, top);
+			turnQuad[2].position = sf::Vector2f(middle.x - r, bottom);
+			turnQuad[3].position = sf::Vector2f(middle.x + r, bottom);
+			spotPass.setUniform("first", from->normals.getTexture());
+			spotPass.setUniform("second", towards->normals.getTexture());
+			spots.setView(view);
+			spots.clear(sf::Color::Transparent);
+			spots.draw(turnQuad, sf::RenderStates(sf::BlendNone, sf::Transform::Identity, nullptr, &spotPass));
+			spots.display();
+			turnPass.setUniform("spots", spots.getTexture());
+			frameTiming::mark("turning: what shows where");
+			fromPictures(normals, &picture::normals, 1.f, sf::Color(128, 238, 191, 0));
+			fromPictures(rooms, &picture::rooms, 2.f, sf::Color::Transparent);
+			fromPictures(colours, &picture::colours, 0.f, sf::Color::Transparent);
+			fromPictures(glows, &picture::glows, 2.f, sf::Color::Transparent);
+			roomTarget = &rooms;
+			normalTarget = &normals;
+			frameTiming::mark("turning: normals, rooms, colours and glow");
 		}
-		normals.display();
-		rooms.display();
+		else if (!_into)
+		{
+			copyAndClear(normalsKept, normals, sf::Color(128, 238, 191, 0));
+			copyAndClear(roomsKept, rooms, sf::Color::Transparent);
+			roomTarget = &rooms;
+			normalTarget = &normals;
+			for (const patch& p : patches)
+			{
+				normals.setView(p.view);
+				rooms.setView(p.view);
+				eachThing(roomAndNormal, roomAndNormalOfFigure, roomAndNormalOfGround, p.world, true);
+			}
+			normals.display();
+			rooms.display();
+		}
 
 		frameTiming::mark("normals and rooms, copied");
 		//---- the colours each frame (tool highlights and the power view's shading change them); the glow kept, drawn
@@ -1165,24 +1664,29 @@ namespace lighting
 		std::vector<std::pair<size_t, const lightThing*>> onScreenLights;
 		for (size_t k = 0; k < _decks.size(); k++)
 			for (const lightThing& l : deckScans[k]->lights)
-				if (int(rows.size()) < figureRow - 1 && _decks[k].moved.transformRect(l.object->getGlobalBounds()).intersects(keptArea))
+				if (int(rows.size()) < figureRow - 1 && (whole || _decks[k].moved.transformRect(l.object->getGlobalBounds()).intersects(keptArea)))
 				{
 					rows[l.object] = int(rows.size()) + 1;
 					onScreenLights.push_back({ k, &l });
 				}
-		colours.setView(view);
-		colours.clear(sf::Color::Transparent);   //(so its colours come out times their alpha)
-		eachThing([&](size_t _k, tileObject& _o, sf::Vector2i) {
-			colours.draw(_o, damageLook::statesFor(_o, sf::RenderStates(_decks[_k].moved)));
-		}, [&](size_t _k, const figure& _f) {
-			colours.draw(*_f.sprite, sf::RenderStates(_decks[_k].moved));
-		}, [&](size_t _k, int _y, int _x0, int _x1) {
-			_decks[_k].ground->draw(colours, sf::RenderStates(_decks[_k].moved), terrainMesh::set::colours, _y, _x0, _x1);
-		}, seen, true);
-		colours.display();
+		sf::RenderTexture& colourTarget = _into ? _into->colours : colours;
+		if (!turned)
+		{
+			colourTarget.setView(view);
+			colourTarget.clear(sf::Color::Transparent);   //(so its colours come out times their alpha)
+			eachThing([&](size_t _k, tileObject& _o, sf::Vector2i) {
+				colourTarget.draw(_o, damageLook::statesFor(_o, sf::RenderStates(_decks[_k].moved)));
+			}, [&](size_t _k, const figure& _f) {
+				colourTarget.draw(*_f.sprite, sf::RenderStates(_decks[_k].moved));
+			}, [&](size_t _k, int _y, int _x0, int _x1) {
+				_decks[_k].ground->draw(colourTarget, sf::RenderStates(_decks[_k].moved), terrainMesh::set::colours, _y, _x0, _x1);
+			}, seen, true);
+			colourTarget.display();
+		}
 		frameTiming::mark("the ground and sprites (colours)");
 		//which sprites in the kept area carry a tool's highlight, and its colour (the kept glow shows them)
 		std::uint64_t highlights = 1469598103934665603ull;
+		if (!whole)
 		eachSprite([&](size_t, tileObject& _o, sf::Vector2i) {
 			if (highlighted(_o.getColor()))
 			{
@@ -1218,7 +1722,7 @@ namespace lighting
 			_decks[_k].ground->draw(*glowTarget, sf::RenderStates(sf::BlendNone, _decks[_k].moved, nullptr, &flatPass), terrainMesh::set::colours, _y, _x0, _x1);
 		};
 		auto glowOfFigure = [&](size_t _k, const figure& _f) {
-			sf::RenderStates states(sf::BlendNone, _decks[_k].moved, nullptr, nullptr);
+			sf::RenderStates states(sf::BlendNone, movedFigure(_k, _f), nullptr, nullptr);
 			if (_f.glow)
 			{
 				glowPass.setUniform("glowMap", *_f.glow);
@@ -1237,7 +1741,43 @@ namespace lighting
 		std::vector<float> glowKey = drawnFor;
 		glowKey.insert(glowKey.end(), { float(keptGeneration & 0xffffff), float(highlights & 0xffffff), float((highlights >> 24) & 0xffffff),
 			float(highlights >> 48), float(rows.size()) });
-		if (glowKey != glowDrawnFor)
+		if (_into)
+		{
+			glowTarget = &_into->glows;
+			glowTarget->setView(view);
+			glowTarget->clear(sf::Color::Transparent);
+			eachThing(glowOf, noFigure, noGround, seen, false);
+			glowTarget->display();
+			return true;
+		}
+		if (turned)
+		{
+			//who is on it, over it (what stands nearer hides them)
+			glowTarget = &glows;
+			for (size_t k = 0; k < _decks.size(); k++)
+				for (const figure* f : _decks[k].figures)
+				{
+					if (!f->sprite)
+						continue;
+					const float stands = swung.place(_decks[k].moved.transformPoint(f->sprite->getPosition()), _decks[k].lift).y + _decks[k].lift - turn.about.y;
+					sf::Shader* const passes[] = { &roomPass, &normalPass, &glowPass, &blackPass, &figurePass };
+					for (sf::Shader* p : passes)
+					{
+						p->setUniform("spots", spots.getTexture());
+						p->setUniform("behind", sf::Glsl::Vec4(1.f, stands, _decks[k].lift, 0.f));
+						p->setUniform("screen", sf::Glsl::Vec4(float(size.x), screenTopLeft.y - turn.about.y, perPixel.y, float(size.y)));
+						p->setUniform("lowestDeck", lowest);
+					}
+					colours.draw(*f->sprite, sf::RenderStates(sf::BlendAlpha, movedFigure(k, *f), nullptr, &figurePass));
+					roomAndNormalOfFigure(k, *f);
+					glowOfFigure(k, *f);
+					for (sf::Shader* p : passes)
+						p->setUniform("behind", unworn);
+				}
+			for (sf::RenderTexture* t : { &colours, &normals, &rooms, &glows })
+				t->display();
+		}
+		else if (glowKey != glowDrawnFor)
 		{
 			glowDrawnFor = glowKey;
 			glowsKept.setView(sf::View(keptArea));
@@ -1245,14 +1785,17 @@ namespace lighting
 			eachThing(glowOf, noFigure, glowOfGround, keptArea, false);
 			glowsKept.display();
 		}
-		copyAndClear(glowsKept, glows, sf::Color::Transparent);
-		glowTarget = &glows;
-		for (const patch& p : patches)
+		if (!turned)
 		{
-			glows.setView(p.view);
-			eachThing(glowOf, glowOfFigure, glowOfGround, p.world, true);
+			copyAndClear(glowsKept, glows, sf::Color::Transparent);
+			glowTarget = &glows;
+			for (const patch& p : patches)
+			{
+				glows.setView(p.view);
+				eachThing(glowOf, glowOfFigure, glowOfGround, p.world, true);
+			}
+			glows.display();
 		}
-		glows.display();
 
 		frameTiming::mark("what glows");
 		//---- this frame's lights, from the simulation ----
@@ -1345,6 +1888,10 @@ namespace lighting
 				}
 			}
 		}
+		//(on a ship between two headings, all heights are from its lowest deck's floor: a lamp is put by the point under it there)
+		auto lampAt = [&](size_t _k, sf::Vector2f _floor) {
+			return swung.place(_floor, _decks[_k].lift) + sf::Vector2f(0.f, turned ? _decks[_k].lift + underneath : 0.f);
+		};
 		for (const auto& [k, l] : onScreenLights)
 		{
 			const deck& d = _decks[k];
@@ -1403,7 +1950,7 @@ namespace lighting
 			}
 			setLevel(rows[l->object], glow);
 			if (colour.x + colour.y + colour.z > 0.003f && p.brightness > 0.0)
-				lights.push_back({ d.moved.transformPoint(l->floor), float(p.height), colour, reach, roomBase[k] + l->room });
+				lights.push_back({ lampAt(k, d.moved.transformPoint(l->floor)), float(p.height) + (turned ? d.lift + underneath : 0.f), colour, reach, roomBase[k] + l->room });
 		}
 
 		//torches: a cone of light along the floor ahead of whoever carries one, in the room of the tile it shines from
@@ -1419,7 +1966,9 @@ namespace lighting
 				sf::Vector2f way(f->torchWay.x, f->torchWay.y * 2.f);
 				const float length = std::sqrt(way.x * way.x + way.y * way.y);
 				way = length > 0.f ? way / length : sf::Vector2f(0.f, 1.f);
-				lights.push_back({ _decks[k].moved.transformPoint(f->torchFloor), f->torchHeight, f->torchColour * 1.7f, f->torchReach, room, way,
+				if (turned)
+					way = sf::Vector2f(way.x * std::cos(turn.by) - way.y * std::sin(turn.by), way.x * std::sin(turn.by) + way.y * std::cos(turn.by));
+				lights.push_back({ lampAt(k, _decks[k].moved.transformPoint(f->torchFloor)), f->torchHeight + (turned ? _decks[k].lift + underneath : 0.f), f->torchColour * 1.7f, f->torchReach, room, way,
 					std::cos(f->torchHalfAngle) });
 			}
 
@@ -1437,7 +1986,7 @@ namespace lighting
 				isometricLevel& here = *_decks[k].level;
 				if (&here != level || !here.isInLevel(at))
 					continue;
-				const sf::Vector2f where = _decks[k].moved.transformPoint(here.tileCentreWorld(sf::Vector2f(at)));
+				const sf::Vector2f where = swung.place(_decks[k].moved.transformPoint(here.tileCentreWorld(sf::Vector2f(at))), _decks[k].lift);
 				if (options.particles)
 					burst(where, level);
 				flashes.push_back({ level, where, deckScans[k]->rooms[size_t(here.coords2TileIndex(at.x, at.y))], 0.f });
@@ -1467,26 +2016,9 @@ namespace lighting
 		lightPass.setUniform("useNormals", options.normalMaps ? 1.f : 0.f);
 		lightPass.setUniform("scale", scale);
 		lightPass.setUniform("heightScale", heightScale);
-		for (const onLight& l : lights)
-		{
-			const float r = l.reach * perMetre;
-			const sf::FloatRect area(l.floor.x - r, l.floor.y - r * 0.5f - tallest, 2.f * r, r + tallest);
-			if (!area.intersects(seen))
-				continue;
-			const sf::Vector2i at = lightMap.mapCoordsToPixel(l.floor, view);
-			lightPass.setUniform("lightPos", sf::Glsl::Vec3(float(at.x), float(at.y), l.lift * heightScale * scale));
-			lightPass.setUniform("colour", sf::Glsl::Vec3(l.colour.x * 0.5f, l.colour.y * 0.5f, l.colour.z * 0.5f));
-			lightPass.setUniform("radius", r * scale);
-			lightPass.setUniform("room", sf::Glsl::Vec2(float(l.room % 256), float(l.room / 256)));
-			lightPass.setUniform("spot", sf::Glsl::Vec3(l.way.x, l.way.y, l.spotCos));
-			sf::VertexArray quad(sf::TriangleStrip, 4);
-			quad[0].position = sf::Vector2f(area.left, area.top);
-			quad[1].position = sf::Vector2f(area.left + area.width, area.top);
-			quad[2].position = sf::Vector2f(area.left, area.top + area.height);
-			quad[3].position = sf::Vector2f(area.left + area.width, area.top + area.height);
-			lightMap.draw(quad, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &lightPass));
-		}
-		//the sun: over the whole screen, a pass for each room out in the open
+		lightPass.setUniform("shadow", 0.f);
+		//the sun: over the whole screen, a pass for each room out in the open. first: what the shadows then take off again is
+		//only its light
 		if (sun && sunNow.on())
 		{
 			const sunlight* sun = &sunNow;
@@ -1506,7 +2038,7 @@ namespace lighting
 			quad[2].position = sf::Vector2f(seen.left, seen.top + seen.height);
 			quad[3].position = sf::Vector2f(seen.left + seen.width, seen.top + seen.height);
 			for (size_t k = 0; k < _decks.size(); k++)
-				for (int r = 1; r <= deckScans[k]->roomCount; r++)
+				for (int r = 1; r <= roomCounts[k]; r++)
 				{
 					if (!_decks[k].roof && (size_t(r) >= deckScans[k]->outdoor.size() || !deckScans[k]->outdoor[size_t(r)]))
 						continue;
@@ -1514,7 +2046,79 @@ namespace lighting
 					lightPass.setUniform("room", sf::Glsl::Vec2(float(room % 256), float(room / 256)));
 					lightMap.draw(quad, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &lightPass));
 				}
+			//a ship in the air: its shadow, on all but itself. under rain clouds there is hardly one, its edge lost
+			//(a sky with air lights it a little; what the ground about it throws back does even without)
+			for (const shadowCaster& c : casters)
+			{
+				const float strength = c.strength * (air.on() ? 0.72f : 0.88f) * (1.f - 0.65f * wetness);
+				const outline* o = strength > 0.01f ? outlineOf(c) : nullptr;
+				if (!o)
+					continue;
+				lightMap.setActive(true);
+				const float deckPx = float(terrainTuning::stepsPerDeck) * terrainTuning::stepPx, soft = 0.025f + 0.12f * wetness;
+				const int count = std::min(int(c.decks.size()), 4);
+				//where it can fall on the screen: from the ground at its lowest to as high as a picture's heights go
+				const sf::Vector2f away = sf::Vector2f(-toSun.x, -toSun.y * 0.5f) / std::max(toSun.z, 0.02f) * heightScale;
+				const float top = c.height + float(count) * deckPx, low = std::min(c.under, 0.f) - deckPx, high = 255.f;
+				sf::Vector2f least(1e9f, 1e9f), most(-1e9f, -1e9f);
+				for (const float z : { low, high })
+					for (const float from : { c.height, top })
+					{
+						const float up = std::max(from - z, 0.f), edge = 2.f + soft * up;
+						const sf::Vector2f at = sf::Vector2f(o->area.left, o->area.top) + c.toFloor + away * up - sf::Vector2f(0.f, z);
+						least = sf::Vector2f(std::min(least.x, at.x - edge), std::min(least.y, at.y - edge));
+						most = sf::Vector2f(std::max(most.x, at.x + o->area.width + edge), std::max(most.y, at.y + o->area.height + edge));
+					}
+				sf::FloatRect on;
+				if (!sf::FloatRect(least, most - least).intersects(seen, on))
+					continue;
+				const sf::Vector2f first = (sf::Vector2f(o->area.left, o->area.top) + c.toFloor - sf::Vector2f(seen.left, seen.top)) * scale;
+				lightPass.setUniform("shadow", strength);
+				lightPass.setUniform("outline", o->picture->getTexture());
+				lightPass.setUniform("outlineArea", sf::Glsl::Vec4(first.x, first.y, o->area.width * scale, o->area.height * scale));
+				lightPass.setUniform("decks", sf::Glsl::Vec4(c.height * scale, deckPx * scale, float(count), soft));
+				quad[0].position = sf::Vector2f(on.left, on.top);
+				quad[1].position = sf::Vector2f(on.left + on.width, on.top);
+				quad[2].position = sf::Vector2f(on.left, on.top + on.height);
+				quad[3].position = sf::Vector2f(on.left + on.width, on.top + on.height);
+				const sf::BlendMode takenOff(sf::BlendMode::One, sf::BlendMode::One, sf::BlendMode::ReverseSubtract, sf::BlendMode::Zero, sf::BlendMode::One, sf::BlendMode::Add);
+				for (size_t k = 0; k < _decks.size(); k++)
+				{
+					if (_decks[k].of == c.of)
+						continue;
+					lightPass.setUniform("ground", sf::Glsl::Vec2(_decks[k].lift * scale, c.under * scale));
+					for (int r = 1; r <= roomCounts[k]; r++)
+					{
+						if (!_decks[k].roof && (size_t(r) >= deckScans[k]->outdoor.size() || !deckScans[k]->outdoor[size_t(r)]))
+							continue;
+						const int room = roomBase[k] + r;
+						lightPass.setUniform("room", sf::Glsl::Vec2(float(room % 256), float(room / 256)));
+						lightMap.draw(quad, sf::RenderStates(takenOff, sf::Transform::Identity, nullptr, &lightPass));
+					}
+				}
+				lightPass.setUniform("shadow", 0.f);
+			}
 			lightPass.setUniform("directional", 0.f);
+			lightPass.setUniform("useRooms", options.rooms ? 1.f : 0.f);
+		}
+		for (const onLight& l : lights)
+		{
+			const float r = l.reach * perMetre;
+			const sf::FloatRect area(l.floor.x - r, l.floor.y - r * 0.5f - tallest, 2.f * r, r + tallest);
+			if (!area.intersects(seen))
+				continue;
+			const sf::Vector2i at = lightMap.mapCoordsToPixel(l.floor, view);
+			lightPass.setUniform("lightPos", sf::Glsl::Vec3(float(at.x), float(at.y), l.lift * heightScale * scale));
+			lightPass.setUniform("colour", sf::Glsl::Vec3(l.colour.x * 0.5f, l.colour.y * 0.5f, l.colour.z * 0.5f));
+			lightPass.setUniform("radius", r * scale);
+			lightPass.setUniform("room", sf::Glsl::Vec2(float(l.room % 256), float(l.room / 256)));
+			lightPass.setUniform("spot", sf::Glsl::Vec3(l.way.x, l.way.y, l.spotCos));
+			sf::VertexArray quad(sf::TriangleStrip, 4);
+			quad[0].position = sf::Vector2f(area.left, area.top);
+			quad[1].position = sf::Vector2f(area.left + area.width, area.top);
+			quad[2].position = sf::Vector2f(area.left, area.top + area.height);
+			quad[3].position = sf::Vector2f(area.left + area.width, area.top + area.height);
+			lightMap.draw(quad, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &lightPass));
 		}
 		lightMap.display();
 
@@ -1529,19 +2133,19 @@ namespace lighting
 			composite.setUniform("levels", levels);
 			composite.setUniform("solid", overBackdrop ? 0.f : 1.f);
 			composite.setUniform("ambient", sf::Glsl::Vec3(a, a, std::min(1.f, a * 1.06f)));
-			//the haze: over decks with terrain, or beside them (not while a view is read)
+			//the haze: over decks with terrain, or beside them, or flying over them (not while a view is read)
 			const deck* land = nullptr;
 			for (const deck& d : _decks)
 				if (d.ground)
 					land = &d;
-			const bool hazy = land && (air.on() || wetness > 0.f) && !_viewOn;
+			const bool hazy = (land || overGround) && (air.on() || wetness > 0.f) && !_viewOn;
 			if (hazy)
 			{
 				const sunlight& now = sunNow;
 				const float high = std::sqrt(std::max(std::sin(now.elevation * 3.14159265f / 180.f), 0.f)) * now.strength * 0.5f;
 				composite.setUniform("haze", sf::Glsl::Vec4(air.colour.x * (a + skyLight.x + now.colour.x * high), air.colour.y * (a + skyLight.y + now.colour.y * high),
 					air.colour.z * (a + skyLight.z + now.colour.z * high), air.all));
-				composite.setUniform("hazeLow", sf::Glsl::Vec3(air.low, (float(land->levelIndex * terrainTuning::stepsPerDeck) - air.level) * terrainTuning::stepPx, clock));
+				composite.setUniform("hazeLow", sf::Glsl::Vec3(air.low, ((land ? float(land->levelIndex) : floorOverGround) * float(terrainTuning::stepsPerDeck) - air.level) * terrainTuning::stepPx - underneath, clock));
 				composite.setUniform("skyLight", sf::Glsl::Vec3(skyLight));
 				composite.setUniform("rain", sf::Glsl::Vec3(wetness, clock, scale));
 				composite.setUniform("seen", sf::Glsl::Vec4(seen.left, seen.top, seen.width, seen.height));
@@ -1589,7 +2193,7 @@ namespace lighting
 					{
 						v.due += smoke ? 1.f / 7.f : 1.f / 12.f;
 						particle p;
-						p.position = _decks[k].moved.transformPoint(v.at) + sf::Vector2f(uniform(-3.f, 3.f), 0.f);
+						p.position = swung.place(_decks[k].moved.transformPoint(v.at), _decks[k].lift) + sf::Vector2f(uniform(-3.f, 3.f), 0.f);
 						p.level = _decks[k].level;
 						if (smoke)
 						{
@@ -1693,18 +2297,18 @@ namespace lighting
 		frameTiming::mark("glow blurred");
 		//---- onto the window: one window pixel per picture pixel. (not the window's default view: SFML keeps that at the
 		//size the window was made, so after a resize the lit deck would be stretched away from everything else) ----
-		_window.setView(sf::View(sf::FloatRect(0.f, 0.f, float(size.x), float(size.y))));
-		_window.draw(sf::Sprite(scene.getTexture()), sf::RenderStates(sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha)));
+		_window->setView(sf::View(sf::FloatRect(0.f, 0.f, float(size.x), float(size.y))));
+		_window->draw(sf::Sprite(scene.getTexture()), sf::RenderStates(sf::BlendMode(sf::BlendMode::One, sf::BlendMode::OneMinusSrcAlpha)));
 		if (options.glow)
 		{
 			adder.setUniform("texture", sf::Shader::CurrentTexture);
 			adder.setUniform("strength", options.glowStrength);
 			sf::Sprite glow(glowA.getTexture());
 			glow.setScale(2.f, 2.f);
-			_window.draw(glow, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &adder));
+			_window->draw(glow, sf::RenderStates(sf::BlendAdd, sf::Transform::Identity, nullptr, &adder));
 		}
 		frameTiming::mark("onto the window");
-		_window.setView(view);
+		_window->setView(view);
 		return true;
 	}
 

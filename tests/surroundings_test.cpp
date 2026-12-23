@@ -122,7 +122,7 @@ int main()
     while (!ship.onGrid && steps++ < 4000)
     {
         last = stationFrom(ship, found, apart);
-        high = std::abs(ship.height) > 0.01;
+        high = std::abs(ship.height) > dockTuning::climbRate * 0.1 + 0.001;   // (it may come down the last of it in the tick it parks)
         sim.step();
     }
     const sf::Vector2f parked = stationFrom(ship, found, apart);
@@ -130,6 +130,39 @@ int main()
     check(close(last, parked, 14.f), "nothing jumps as it stops there");
     w.leaveGrid(ship);
     check(close(stationFrom(ship, found, apart), parked, 1.5f) && found, "nor as it leaves");
+    // ---- over a world: its shadow is thrown on the ground, and goes as it lands; none in space ----
+    auto look = [&] {
+        const auto m = f.centreOnGrid();
+        const sf::View view(ship.layout.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(float(m.x), float(m.y))), sf::Vector2f(1600.f, 900.f));
+        return surroundings::around(w, ship, 0, true, true, true, view, 0.0);
+    };
+    const surroundings::scene inSpace = look();
+    bool any = !inSpace.casters.empty() || inSpace.overGround;
+    for (const surroundings::group& g : inSpace.apart)
+        any = any || !g.casters.empty();
+    check(!any, "no shadows, and no air, in space");
+    const int moon = w.addRegionOfKind(*findRegionKind("dusty_moon"), 4242, vec2(30.0, 0.0));
+    w.jumpTo(ship, moon);
+    const vessel* site = w.surfaceOf(moon);
+    f.position = site->flight.position;
+    f.velocity = vec2(0.0, 0.0);
+    const double ground = w.groundUnder(ship);
+    ship.height = ground + 4.0;
+    auto casterOnGround = [&](const surroundings::scene& _s) {
+        for (const surroundings::group& g : _s.apart)
+            for (const lighting::deck& d : g.decks)
+                if (d.ground && g.casters.size() == 1)
+                    return g.casters.front();
+        return lighting::shadowCaster();
+    };
+    const lighting::shadowCaster over = casterOnGround(look());
+    check(over.of == &ship.layout && std::abs(over.strength - 1.f) < 0.01f, "in the air it throws a shadow on the ground");
+    check(std::abs(over.height - over.under - 160.f) < 0.5f, "from four decks up: " + std::to_string(over.height - over.under) + " px");
+    ship.height = ground + 1.0;
+    const lighting::shadowCaster lower = casterOnGround(look());
+    check(close(over.toFloor, lower.toFloor, 1.5f), "the place under it is the same however high it flies");
+    ship.height = ground;
+    check(casterOnGround(look()).strength < 0.01f, "none once it is down");
     std::cout << (failures ? std::to_string(failures) + " FAILED" : std::string("all passed")) << "\n";
     return failures ? 1 : 0;
 }

@@ -244,6 +244,7 @@ void world::tickHeights(double _dt)
 		if (v->onGrid || v->region < 0 || (link && link->docked))
 		{
 			v->height = v->region < 0 ? 0.0 : heightOf(*v);
+			v->climbing = 0.0;
 			continue;
 		}
 		//in space it stays as high as it is until it has somewhere to come level with
@@ -260,7 +261,9 @@ void world::tickHeights(double _dt)
 			else if (metres < dockTuning::levelWithin)
 				wanted = there;
 		}
-		v->height += std::clamp(wanted - v->height, -dockTuning::climbRate * _dt, dockTuning::climbRate * _dt);
+		const double climb = std::clamp(wanted - v->height, -dockTuning::climbRate * _dt, dockTuning::climbRate * _dt);
+		v->height += climb;
+		v->climbing = _dt > 0.0 ? climb / _dt : 0.0;
 	}
 }
 
@@ -462,6 +465,18 @@ double world::topAt(int _region, sf::Vector2<double> _at) const
 		}
 	}
 	return top;
+}
+
+double world::groundUnder(const vessel& _body) const
+{
+	const vessel* site = _body.region >= 0 ? surfaceOf(_body.region) : nullptr;
+	if (!site || !site->ground)
+		return 0.0;
+	const sf::Vector2<double> middle = site->flight.centreOnGrid();
+	const vec2 off = _body.flight.position - site->flight.position;
+	const double x = std::clamp(middle.x + off.x / shipTuning::tileMetres, 1.0, double(site->ground->width()));
+	const double y = std::clamp(middle.y + off.y / shipTuning::tileMetres, 1.0, double(site->ground->depth()));
+	return heightOf(*site) + site->ground->surfaceAt(x, y) / terrainTuning::stepsPerDeck;
 }
 
 sf::Vector2i world::nearestGridOffset(const vessel& _body)

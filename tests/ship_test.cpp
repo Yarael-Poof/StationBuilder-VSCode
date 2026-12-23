@@ -78,7 +78,7 @@ int main()
         if (!d.isSource) drawn += d.power.real();
     check(drawn > 300.0 && drawn < 500.0, "at rest it draws only the console and the light: " + f(drawn, 0) + " W (the engine and gyroscope are idle)");
     check(st.engines == 1 && st.thrusters == 1 && st.gyroscopes == 1 && st.helms == 1, "the starter ship has an engine, thrusters, a gyroscope and a flight console");
-    check(std::abs(st.mainThrust - 120000.0) < 1.0 && std::abs(st.thrusterThrust - 4000.0) < 1.0, "120 kN of engine, 4 kN of thrusters");
+    check(std::abs(st.mainThrust - 120000.0) < 1.0 && std::abs(st.thrusterThrust - 24000.0) < 1.0, "120 kN of engine, 24 kN of thrusters");
     check(std::abs(st.fuelKg - 4400.0) < 5.0, "4000 L of propellant at 1.1 kg/L: " + f(st.fuelKg) + " kg");
     check(st.mass > 20000.0 && st.mass < 60000.0, "its mass: " + f(st.mass / 1000.0) + " t");
     const double expectedDv = 9000.0 * std::log(st.mass / (st.mass - st.fuelKg));

@@ -48,7 +48,7 @@ art = ["tiles/blackworks/thrusters_0.png", "tiles/blackworks/thrusters_1.png", "
 mount = "outside"
 kg = 200
 blocked = "thrusters go outside: on a frame or a bare tile beside the hull, the port facing a pipe"
-thrusters = { newtons = 4000, exhaust_velocity = 2500, fuel = "propellant" }
+thrusters = { newtons = 24000, exhaust_velocity = 2500, fuel = "propellant" }
 ports = [
     { tile = [0, 0], side = "UL", carries = "liquid", flow = "in" },
 ]
@@ -60,7 +60,7 @@ tab = "Ship"
 art = ["tiles/blackworks/gyroscope_0.png", "tiles/blackworks/gyroscope_1.png", "tiles/blackworks/gyroscope_2.png", "tiles/blackworks/gyroscope_3.png", "tiles/blackworks/gyroscope_4.png", "tiles/blackworks/gyroscope_5.png", "tiles/blackworks/gyroscope_6.png", "tiles/blackworks/gyroscope_7.png"]
 kg = 2500
 blocked = "cannot place a gyroscope here, it needs a floor"
-gyroscope = { newton_metres = 300000 }
+gyroscope = { newton_metres = 1200000 }
 electrical.load = { watts = 1000 }
 thermal = { mass = 2500 }
 light = { colour = "#66d9ff", brightness = 0.5, reach = 3, height = 20, glow = 0.7 }

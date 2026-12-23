@@ -389,6 +389,7 @@ void flightSystem::dockAt(vec2 _berth, double _heading, vec2 _outwards)
 	berthHeading = _heading;
 	berthOutwards = _outwards;
 	dockPhase = 0;
+	squaring = false;
 	headingHeld = false;
 }
 
@@ -422,6 +423,7 @@ void flightSystem::setManual(bool _manual)
 {
 	controls = manualControls();
 	headingHeld = false;
+	lastTurn = 0.0;
 	if (_manual)
 	{
 		manual = true;
@@ -455,6 +457,17 @@ void flightSystem::autopilot(vec2& _wanted, double& _heading, bool& _turnOnly, b
 		if (dockPhase == 1 && atStandoff && std::abs(wrapAngle(berthHeading - heading)) < shipTuning::latchAngle * 2.0 && std::abs(spin) < 0.01)
 			dockPhase = 2;
 		goal = dockPhase == 2 ? berth : standoff;
+		//(one turn, early: not to and fro as it brakes with one engine and the other)
+		if (!squaring && dockPhase == 0 && aThrusters > 0.2)
+		{
+			const double left = length(standoff - position);
+			squaring = left < shipTuning::squareWithin && dot(velocity, velocity) < 2.0 * aThrusters * shipTuning::brakeShare * std::max(left, shipTuning::arriveRadius);
+		}
+		if (squaring)
+		{
+			_mainAllowed = false;
+			forcedHeading = true;
+		}
 		if (dockPhase > 0)
 		{
 			limit = dockPhase == 2 ? shipTuning::dockSpeed : 1.0;
@@ -543,8 +556,26 @@ void flightSystem::fly(double _dt)
 		thrusterForce = (-forwardsLocal * std::clamp(controls.back, 0.0, 1.0) + right * std::clamp(controls.slide, -1.0, 1.0)) * stat.thrusterThrust;
 		if (controls.turn != 0.0)
 		{
-			gyroCommand = std::clamp(controls.turn, -1.0, 1.0) * stat.gyroTorque;
+			//(no faster than it can be steered by)
+			const double most = shipTuning::handSpin * std::clamp(controls.turn, -1.0, 1.0);
+			gyroCommand = std::clamp(inertia * (most - spin) / 0.3, -stat.gyroTorque, stat.gyroTorque);
+			if (headingHeld || lastTurn != sign(controls.turn))
+				turnFrom = heading;
 			headingHeld = false;
+			lastTurn = sign(controls.turn);
+		}
+		else if (!headingHeld && controls.eighths && lastTurn != 0.0 && stat.gyroTorque > 0.0)
+		{
+			//let go of the turn: on to the next of the eight headings it can stop at
+			const double eighth = 3.14159265358979 / 4.0, stopping = spin * std::abs(spin) / (2.0 * 0.8 * stat.gyroTorque / inertia);
+			const double ahead = (heading + stopping) * lastTurn / eighth;
+			double next = std::ceil(ahead - 0.02);
+			//(a tap, and it has hardly begun to turn: one on from where it was)
+			if (std::abs(wrapAngle(heading - turnFrom)) < eighth * 0.5)
+				next = std::max(next, std::round(turnFrom * lastTurn / eighth) + 1.0);
+			heldHeading = wrapAngle(next * eighth * lastTurn);
+			headingHeld = true;
+			gyroCommand = steerTo(heldHeading);
 		}
 		else if (!headingHeld && std::abs(spin) > 0.01)
 			gyroCommand = -spin * inertia / 0.5;   //let go of the turn: the gyroscopes stop it spinning...
@@ -670,6 +701,7 @@ void flightSystem::fly(double _dt)
 		setIdle(g, !turning);
 		available += g.torque * powerShare(g);
 	}
+	gyrosPowered = available > 0.0;
 	const double gyroTorque = turning ? std::clamp(gyroCommand, -available, available) : 0.0;
 	torque += gyroTorque;
 	stat.turning = stat.gyroTorque > 0.0 ? gyroTorque / stat.gyroTorque : 0.0;

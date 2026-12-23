@@ -15,8 +15,14 @@ namespace surroundings
 	{
 		std::vector<lighting::deck> decks;
 		std::vector<vessel*> bodies;
+		vessel* first = nullptr;       //whose grid it is, and the deck of it they are seen from
+		int deck = 0;
+		float past = 0.f;              //a ship between two headings: how far past the one it is at
+		bool whole = false, roofs = false, uncut = false;
 		sf::Vector2f shift;     //a place on that grid + shift is its place on the screen's (world px)
 		bool over = false;      //drawn after the body on screen, else before it
+		std::vector<lighting::shadowCaster> casters;   //the ships in the air over it
+		float floorOverGround = 0.f;   //as lighting::renderer has it
 	};
 	struct scene
 	{
@@ -24,11 +30,20 @@ namespace surroundings
 		//is and near enough to hide some of it
 		std::vector<besideVessel> together;
 		std::vector<group> apart;
+		std::vector<lighting::shadowCaster> casters;   //the ships in the air over what is drawn together
+		bool overGround = false;       //a world's ground is below (floorOverGround: as lighting::renderer has it)
+		float floorOverGround = 0.f;
 	};
 	//_shown: the deck on screen. _whole, _roofs, _uncut: as exteriorView has them. only what can be in _view. _lag: game
 	//seconds the screen is behind the last tick (what moves is drawn between two ticks). turns the bodies it finds as they
 	//are to be drawn, and brings their line pieces up to date
-	scene around(world& _world, vessel& _here, int _shown, bool _whole, bool _roofs, bool _uncut, const sf::View& _view, double _lag);
+	//_smooth: ships are drawn at any angle, not only the eight (_past: how far past its heading the body on screen is)
+	scene around(world& _world, vessel& _here, int _shown, bool _whole, bool _roofs, bool _uncut, const sf::View& _view, double _lag,
+		bool _smooth = false, float _past = 0.f);
+	//makes sure _renderer has the pictures to draw a ship so far past the heading it is at (lighting::renderer::turn), of its
+	//deck _shown as around has it: the two nearest, and with time over the next. the pictures are about
+	//its middle (turnMiddle, set here). false if it can't be: it is drawn at its nearest heading
+	bool keepTurning(lighting::renderer& _renderer, vessel& _body, int _shown, bool _whole, bool _roofs, bool _uncut, float _past);
 	//another body lies within so many metres (or a planet's surface is below)
 	bool anyWithin(world& _world, const vessel& _here, double _metres);
 

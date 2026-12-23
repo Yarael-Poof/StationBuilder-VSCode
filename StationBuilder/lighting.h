@@ -2,10 +2,14 @@
 #include <SFML/Graphics.hpp>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <random>
 #include <string>
 #include <utility>
 #include <vector>
+
+class station;
+class textureManager;
 
 class isometricLevel;
 class electricalNetwork;
@@ -121,10 +125,39 @@ namespace lighting
 		const electricalNetwork* power = nullptr;   //its vessel's networks: what drives its lights
 		const processingSystem* machines = nullptr;
 		std::vector<const figure*> figures;         //who is on it (the player)
+		const station* of = nullptr;                //whose it is (a roof is too)
+		float lift = 0.f;                           //its floor over the shown deck's, px
 		bool roof = false;                          //a body's roofs, or their edges (roofs.h): all of it out in the open
 		const terrainMesh* ground = nullptr;        //its body's terrain as seen from it (terrainView.h), or nullptr. on a deck
 		                                            //with terrain, floors and open ground share a room where no wall is
 		                                            //between them (a lamp out on the ground lights the ground)
+	};
+
+	//a ship turned part of the way from the heading its decks are drawn at to the next (turning.h): by so much more, in
+	//radians, clockwise, about a place on the shown deck's floor (on the screen's grid)
+	struct swing
+	{
+		float by = 0.f;
+		sf::Vector2f about;
+		bool on() const { return by != 0.f; }
+		//where a place goes, _lift px over that floor; and which place has come to be there
+		sf::Vector2f place(sf::Vector2f _at, float _lift = 0.f) const { return turned(_at, _lift, by); }
+		sf::Vector2f placeAt(sf::Vector2f _shown, float _lift = 0.f) const { return turned(_shown, _lift, -by); }
+	private:
+		sf::Vector2f turned(sf::Vector2f _at, float _lift, float _by) const;
+	};
+
+	//a ship in the air over a world: its shadow falls on what lies under it, away from the sun
+	struct shadowCaster
+	{
+		const station* of = nullptr;
+		std::vector<const isometricLevel*> decks;   //its decks, from the lowest
+		std::uint64_t revision = 0;                 //its station's (its outline is drawn again when that changes, or it turns)
+		sf::Vector2f toFloor;                       //from a place on its own grid to the place straight under it at the shown deck's floor
+		float height = 0.f;                         //its lowest deck over the shown deck's floor, px
+		float under = 0.f;                          //the ground below it over the shown deck's floor, px
+		float strength = 1.f;                       //fading out as it lands
+		swing turned;                               //on its own grid
 	};
 
 	//the files the lighting looks for beside an item's art: "tiles/heater.png" -> "tiles/heater_normal.png", "_glow.png",
@@ -148,6 +181,11 @@ namespace lighting
 		sunlight* sun = nullptr;
 		double gameSeconds = 0.0;
 		haze air;                     //the region's
+		std::vector<shadowCaster> casters;   //what flies over what is drawn
+		//what is drawn flies over a world's ground, though that isn't among its decks: it is in that air too. the shown
+		//deck's floor over the ground's lowest deck, in decks
+		bool overGround = false;
+		float floorOverGround = 0.f;
 		bool outside = false;         //the exterior view in space is shown (outsideAmbient)
 		bool overBackdrop = false;    //what is in the window already (the stars) shows where no deck is drawn; else black
 
@@ -157,6 +195,18 @@ namespace lighting
 		//seconds since the last frame; _paused: the simulation is paused (flicker and particles stop too); _viewOn: a
 		//view (power, heat...) is shown. false if the lighting is off or can't work here: draw the decks the usual way
 		bool draw(sf::RenderWindow& _window, const std::vector<deck>& _decks, float _dt, bool _paused, bool _viewOn);
+		//a ship between two headings (it alone is drawn, by draw as ever). it is drawn once at each heading, all of it, into
+		//pictures; from the two nearest it is then drawn at any angle, the heights in them keeping what is tall upright.
+		//_look: everything else that changes how it looks
+		swing turn;
+		sf::Vector2f turnMiddle;      //where the place its pictures are about is on its grid now (it may turn about another)
+		struct turnPictures { const station* of = nullptr; std::uint64_t look = 0; float radius = 0.f, up = 0.f; };
+		bool hasPicture(const turnPictures& _what, int _heading) const;
+		//false: too big for that (it is drawn at its nearest heading)
+		static bool fits(const turnPictures& _what);
+		//its decks as they are drawn at the heading they are at now, _about being the place it turns about there
+		bool keepPicture(const turnPictures& _what, const std::vector<deck>& _decks, sf::Vector2f _about);
+		int picturesMade() const { return made; }
 		//a burst of sparks on a tile of a level (shown if that level is drawn)
 		void sparks(const isometricLevel* _level, sf::Vector2i _tile);
 		//sparks from a random cable of the deck on screen (the panel's test button)
@@ -168,8 +218,31 @@ namespace lighting
 		//the settings (Shift+F9); _open closes it
 		void drawPanel(bool& _open, float _scale, ImFont* _font);
 
+		//a body that may turn on the screen: the maps of its art at the headings not seen yet, one picture a call. (making them
+		//all as it turns holds that frame up)
+		void prepareTurns(station& _body, textureManager& _textures);
+
 	private:
 		bool load();
+		struct picture
+		{
+			int heading = -1;
+			std::uint64_t used = 0;
+			sf::Vector2f about;         //the place it turns about, in it
+			sf::RenderTexture colours, normals, rooms, glows;   //(the normals' alpha: 1 + the height over the lowest deck)
+		};
+		std::vector<std::unique_ptr<picture>> pictures;
+		turnPictures picturesOf;
+		sf::Vector2u pictureSize;
+		float lowest = 0.f, highest = 0.f;    //of what is in them, px over the shown deck's floor
+		std::uint64_t pictureUses = 0;
+		int made = 0;
+		sf::Vector2f pictureFrom;             //where the one being drawn has its top left, on the ship's grid
+		sf::Shader spotPass, turnPass, figurePass;
+		sf::RenderTexture spots;              //which height of each picture shows at each pixel
+		picture* pictureAt(int _heading);
+		bool drawOn(sf::RenderWindow* _window, const std::vector<deck>& _decks, float _dt, bool _paused, bool _viewOn, picture* _into);
+		struct { const station* body = nullptr; std::uint64_t revision = 0, generation = 0; std::vector<std::pair<std::string, std::string>> looks; size_t next = 0; int from = 0; } turnsToCome;
 
 		//a sprite's maps: its normals (rgb, the way each pixel faces; alpha, its height above the floor in px) and its glow
 		struct artMaps
@@ -177,6 +250,7 @@ namespace lighting
 			sf::Texture normals;
 			sf::Texture glow;
 			bool glows = false;
+			float tallest = 0.f;
 		};
 		const artMaps& mapsFor(const tileObject& _object);
 
@@ -226,6 +300,10 @@ namespace lighting
 
 		bool loaded = false, failed = false;
 		sf::Shader roomPass, normalPass, glowPass, blackPass, lightPass, composite, glowSource, blur, adder;
+		//each caster's outline from above, a colour a deck (red, green, blue, alpha: the fourth and any over it)
+		struct outline { std::unique_ptr<sf::RenderTexture> picture; sf::FloatRect area; std::uint64_t revision = 0, generation = 0; int heading = -1; float by = 0.f; };
+		std::map<const isometricLevel*, outline> outlines;
+		const outline* outlineOf(const shadowCaster& _caster);
 		sf::Shader flatPass;   //one colour (id) wherever it draws: the terrain's rooms, and its black in the glow
 		sf::RenderTexture normals, rooms, colours, glows, lightMap, scene, glowA, glowB;
 		//the normals, rooms and glow kept as drawn without who moves about (the player): copied into the three above each

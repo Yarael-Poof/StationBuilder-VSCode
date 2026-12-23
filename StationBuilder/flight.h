@@ -22,6 +22,8 @@ namespace shipTuning
 	const double deckMetres = 2.0;          //a deck's height (40 px on screen); a cell of ground is half of it deep
 	//(an item's own mass, and its default: shipParts::kg in tileCatalogue.h)
 	const double defaultMaxSpeed = 40.0;    //m/s, the autopilot's speed limit until it's changed
+	const double handSpin = 0.9;            //rad/s: the fastest it is turned by hand
+	const double squareWithin = 40.0;       //m from its dock or landing place: it squares up there, once slow enough
 	const double arriveRadius = 3.0;        //m: close enough to a target
 	const double arriveSpeed = 0.3;         //m/s: slow enough there
 	const double velocityTime = 1.5;        //s the autopilot takes to correct its speed
@@ -57,6 +59,7 @@ struct manualControls
 	double back = 0.0;      //thrusters, backwards
 	double turn = 0.0;      //-1 anticlockwise .. 1 clockwise (as seen on the nav map)
 	double slide = 0.0;     //thrusters sideways: -1 left .. 1 right of forwards
+	bool eighths = false;   //let go of the turn, it goes on to the next of the eight headings and stops there (else: where it is)
 };
 
 //one cell of a vessel's outline, seen from above (for the nav map): where it is (from the centre of mass, unrotated)
@@ -132,6 +135,7 @@ public:
 	double berthHeading = 0.0;
 	vec2 berthOutwards;
 	int dockPhase = 0;      //0 on its way to the stand-off point, 1 lining up there, 2 closing in
+	bool squaring = false;              //docking, and near and slow enough for the thrusters alone: it squares up on the way
 	void dockAt(vec2 _berth, double _heading, vec2 _outwards);
 	//closing in and close enough to latch
 	bool readyToLatch() const;
@@ -139,6 +143,8 @@ public:
 	vec2 localOfTile(sf::Vector2i _tile) const;
 
 	const flightStatus& status() const { return stat; }
+	//a gyroscope has power (as of the last tick)
+	bool turnsUnderPower() const { return gyrosPowered; }
 	const std::vector<outlineCell>& outline() const { return cells; }
 	//its size seen from above: the furthest cell from its centre of mass (m)
 	double radius() const { return extent; }
@@ -220,4 +226,7 @@ private:
 	std::deque<vec2> trailPoints;
 	double heldHeading = 0.0;           //the heading the autopilot keeps when it has nothing to turn for
 	bool headingHeld = false;
+	bool gyrosPowered = true;
+	double lastTurn = 0.0;              //the way the controls last turned it, in manual
+	double turnFrom = 0.0;              //and its heading when they began to
 };

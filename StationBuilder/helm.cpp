@@ -72,6 +72,9 @@ bool helmControl::take(world& _world, const player& _player, std::string* _whyNo
 	}
 	ship = _player.vessel;
 	waitForE = true;
+	tapped = manualControls();
+	tappedAt = -1.0;
+	pressed = 0;
 	note.clear();
 	return true;
 }
@@ -127,7 +130,43 @@ bool helmControl::update(world& _world, const player& _player, const manualContr
 		}
 	}
 	if (f.manual)
-		f.controls = keys;
+	{
+		//(the ship moves ten times a second: a key pressed and let go of between two moves counts in the next)
+		if (_world.gameSeconds() != tappedAt)
+		{
+			tappedAt = _world.gameSeconds();
+			tapped = manualControls();
+			pressed = anyKey(keys) ? pressed + 1 : 0;
+		}
+		auto keep = [](double& _kept, double _now) { if (_now != 0.0) _kept = _now; };
+		keep(tapped.thrust, keys.thrust);
+		keep(tapped.back, keys.back);
+		keep(tapped.turn, keys.turn);
+		keep(tapped.slide, keys.slide);
+		f.controls = tapped;
+		f.controls.eighths = true;
+		//what doesn't answer, and why
+		const flightStatus& st = f.status();
+		if (pressed == 0)
+			trouble.clear();
+		else if (pressed >= 4 && st.helmPowered)
+		{
+			if (keys.turn != 0.0 && st.gyroTorque <= 0.0)
+				trouble = "it can't turn: no working gyroscope";
+			else if (keys.turn != 0.0 && !f.turnsUnderPower())
+				trouble = "it can't turn: the gyroscope has no power";
+			else if ((keys.back != 0.0 || keys.slide != 0.0) && st.thrusterThrust <= 0.0)
+				trouble = "no working manoeuvring thrusters";
+			else if ((keys.back != 0.0 || keys.slide != 0.0) && st.thrusterUse <= 0.0)
+				trouble = "the manoeuvring thrusters get no propellant or no power";
+			else if (keys.thrust != 0.0 && st.mainThrust <= 0.0)
+				trouble = "no working engine";
+			else if (keys.thrust != 0.0 && st.throttle <= 0.0)
+				trouble = "the engines get no propellant or no power";
+			else
+				trouble.clear();
+		}
+	}
 	return true;
 }
 
@@ -219,11 +258,11 @@ bool helmControl::drawPanel(world& _world, const player& _player, bool _free, fl
 		}
 		ImGui::SameLine();
 		const bool go = ImGui::Button("Let go (Esc)");
-		ImGui::TextDisabled("W thrust, S back, A and D turn, Q and E slide");
+		ImGui::TextDisabled("W thrust, S back, A and D turn (a tap: an eighth of the way round), Q and E slide");
 		if (!st.helmPowered)
 			ImGui::TextColored(uiTheme::warning, "the flight console has no power");
-		else if (!note.empty())
-			ImGui::TextColored(uiTheme::warning, "%s", note.c_str());
+		else if (!note.empty() || (v.flight.manual && !trouble.empty()))
+			ImGui::TextColored(uiTheme::warning, "%s", (note.empty() ? trouble : note).c_str());
 		if (go)
 			letGo(_world);
 	}

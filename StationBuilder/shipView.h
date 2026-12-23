@@ -26,11 +26,17 @@ namespace shipView
 		//rad: how far space is turned on the screen from how it lies, so that a ship flying straight at a heading between two
 		//has its stars go straight back past it. it eases, so while the ship turns the stars keep their way
 		double lean = 0.0;
+		//rad: how far past that heading it really is, _lag game seconds before the last tick. it is drawn turned by as much
+		//(lighting::swing); at rest within a couple of degrees of one of the eight it settles square to it
+		double past(const vessel& _body, double _lag) const;
+		double settled = 0.0;       //0..1
 		//_hold: the deck keeps as it is turned for now (a drag over its tiles is going on). _seconds went by. _first: just
 		//come on screen. _near: other bodies are about, drawn where they are, so space isn't turned: the stars go past as
 		//they do
 		void update(const vessel& _body, bool _hold, float _seconds, bool _first, bool _near = false);
 	};
+	//the same for a ship that isn't the one on screen, at a heading
+	double pastHeading(const vessel& _body, int _heading, double _lag);
 	//a body that turns on the screen: a ship under way (parked, landed and docked ones stand square on their grid)
 	bool turns(const vessel& _body);
 	//its real speed, not the way its nose points: a ship that drifts sideways sees the stars go sideways

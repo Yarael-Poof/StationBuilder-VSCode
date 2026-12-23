@@ -42,6 +42,28 @@ namespace shipView
 
 	bool turns(const vessel& _body) { return _body.ship && !_body.onGrid && !_body.flight.docked && !_body.ground; }
 
+	namespace
+	{
+		bool nearlySquare(const vessel& _body, double _past) { return std::abs(_body.flight.spin) < 0.01 && std::abs(_past) < 0.035; }
+		double truly(const vessel& _body, int _heading, double _lag)
+		{
+			const double eighth = 3.14159265358979 / 4.0;
+			return turns(_body) ? std::remainder(_body.flight.heading - _body.flight.spin * _lag - double(_heading) * eighth, 8.0 * eighth) : 0.0;
+		}
+	}
+
+	double pastHeading(const vessel& _body, int _heading, double _lag)
+	{
+		const double by = truly(_body, _heading, _lag);
+		return nearlySquare(_body, by) ? 0.0 : by;
+	}
+
+	double attitude::past(const vessel& _body, double _lag) const
+	{
+		const double by = truly(_body, heading, _lag) * (1.0 - settled * settled * (3.0 - 2.0 * settled));
+		return std::abs(by) < 0.0005 ? 0.0 : by;
+	}
+
 	void attitude::update(const vessel& _body, bool _hold, float _seconds, bool _first, bool _near)
 	{
 		const double eighth = 3.14159265358979 / 4.0;
@@ -49,6 +71,9 @@ namespace shipView
 			heading = 0;
 		else if (_first || !_hold)
 			heading = headingFor(_body.flight.heading, _first ? int(std::lround(_body.flight.heading / eighth)) : heading);
+		if (_first)
+			settled = 1.0;
+		settled = std::clamp(settled + (nearlySquare(_body, truly(_body, heading, 0.0)) ? 1.0 : -1.0) * double(_seconds) / 0.4, 0.0, 1.0);
 		if (_body.ground || _body.onGrid || _body.flight.docked)
 		{
 			lean = 0.0;

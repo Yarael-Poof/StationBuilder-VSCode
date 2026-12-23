@@ -108,6 +108,22 @@ master. Step 3 is built and on master too. Step 4 is built and on master too. St
 Also 2026-12-23, a separate change: the sun lights ships and buildings (roofs, hull, what stands outside), not only the
 ground. The ground's own lighting is unchanged.
 
+After Mike's first try at the helm (2026-12-23), built, tried and liked the same day:
+- S, A, D, Q and E were too weak to see. A tap of A or D now turns the ship to the next of the eight headings, held it keeps
+  turning. The thrusters went from 4,000 to 24,000 N and the gyroscope from 300,000 to 1,200,000 N m (ships.toml). The helm
+  says why a key does nothing.
+- Landing: the ship squares up in one turn, the ground moves smoothly between ticks, and the turned art's maps are made ahead.
+- A ship in the air throws a shadow on the ground (lighting::shadowCaster), by the sun's way and height, softer in rain, none
+  at night. It fades out as the ship lands: nothing at rest throws one yet. A flying ship is in the world's haze and rain too.
+
+Smooth turning between the eight headings (Mike, 2026-12-23, from a sample: "great for now"), built, tried and liked the same day:
+- For ships in flight only, inside and out. The tools, the views and the unlit picture keep the 45 degree steps.
+- The ship is drawn whole at each heading once, into pictures (lighting::renderer::keepPicture), and any angle is made from the
+  two nearest by a shader that uses the height maps to keep tall parts upright. Lamps, the sun, the shadow, the player and the
+  mouse follow (lighting::swing). Within two degrees of a heading, and still, it settles square and is drawn the usual way.
+- Pipes still jump a little as one picture hands over to the other: accepted for now.
+- turning_render draws the angles and times the frames.
+
 Each step gets tests, and steps 1 to 4 get a hidden render to look at.
 
 ## Questions

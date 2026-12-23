@@ -79,6 +79,7 @@ int main()
     f.spin = 0.0;
     helm.update(w, you, forwards);
     check(f.manual, "a flying key takes over");
+    helm.update(w, you, none);
     auto run = [&](const manualControls& _keys, int _ticks) { for (int i = 0; i < _ticks; i++) { helm.update(w, you, _keys); sim.step(); } };
     const vec2 nose = f.directionToArea(f.forwards());
     run(forwards, 20);
@@ -95,6 +96,42 @@ int main()
     const vec2 was = f.velocity;
     run(e, 10);
     check(size(f.velocity - was) > 0.001, "E: it slides, now that E was let up");
+
+    // ---- each key shows: a tap turns it to the next of the eight headings, held it goes on round ----
+    const double eighth = 3.14159265358979 / 4.0;
+    manualControls left;
+    left.turn = -1.0;
+    f.heading = f.spin = 0.0;
+    f.setManual(false);
+    f.setManual(true);
+    helm.update(w, you, turn);
+    helm.update(w, you, none);   // (let go before the ship's next move)
+    run(none, 50);
+    check(std::abs(std::remainder(f.heading - eighth, 8.0 * eighth)) < 0.03 && std::abs(f.spin) < 0.02, "a tap of D: an eighth clockwise, and it stays there: " + std::to_string(f.heading / eighth));
+    helm.update(w, you, left);
+    helm.update(w, you, none);
+    run(none, 50);
+    check(std::abs(std::remainder(f.heading, 8.0 * eighth)) < 0.03, "a tap of A: back again");
+    run(turn, 15);
+    check(std::remainder(f.heading, 8.0 * eighth) > eighth * 0.5, "D held a second and a half: it is seen to turn");
+    run(turn, 60);
+    check(f.spin < 1.0, "held on, it turns no faster than it can be steered");
+    run(none, 60);
+    check(std::abs(std::remainder(f.heading, eighth)) < 0.03 && std::abs(f.spin) < 0.02, "let go of, it stops at one of the eight");
+    f.velocity = vec2(0.0, 0.0);
+    run(back, 20);
+    check(size(f.velocity) > 1.0, "S for two seconds: over 1 m/s back: " + std::to_string(size(f.velocity)));
+    check(helm.notAnswering().empty(), "nothing to complain of");
+    // a broken gyroscope: it says so
+    tileObject* gyro = nullptr;
+    isometricLevel& own = *ship.layout.getIsoLevel(0.f);
+    for (const int i : own.builtTiles())
+        own.levelTiles[size_t(i)].forEachObject([&](tileObject* _o) { if (_o->type && _o->type->gyroTorque > 0.0) gyro = _o; });
+    own.setDamage(gyro, 1.0);
+    run(turn, 8);
+    check(!helm.notAnswering().empty(), "a broken gyroscope: " + helm.notAnswering());
+    own.setDamage(gyro, 0.0);
+    run(none, 30);
 
     // ---- let go: it stops ----
     helm.letGo(w);

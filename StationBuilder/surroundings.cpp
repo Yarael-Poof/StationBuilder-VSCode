@@ -33,8 +33,9 @@ namespace
 		double lag;
 		vec2 at(const vessel& _body) const { return _body.flight.position - _body.flight.velocity * lag; }
 		vec2 corner(const vessel& _body) const { return at(_body) - _body.flight.gridCentreMetres(); }
+		double high(const vessel& _body) const { return all.heightOf(_body) - (_body.onGrid || _body.flight.docked ? 0.0 : _body.climbing * lag); }
 		//how many decks lower than the shown deck's floor a body's deck is
-		double below(const vessel& _body, int _deck) const { return double(shown) + all.heightOf(here) - all.heightOf(_body) - double(_deck); }
+		double below(const vessel& _body, int _deck) const { return double(shown) + high(here) - high(_body) - double(_deck); }
 		//from a place on a body's own grid to its place on the screen's
 		sf::Vector2f shiftOf(vessel& _body, int _deck) const
 		{
@@ -79,7 +80,7 @@ namespace
 			b.other = &_body;
 			const vec2 off = (corner(_body) - corner(_of)) / shipTuning::tileMetres;
 			b.offset = sf::Vector2i(int(std::lround(off.x)), int(std::lround(off.y)));
-			const double higher = all.heightOf(_body) - all.heightOf(_of);
+			const double higher = high(_body) - high(_of);
 			b.deckOffset = int(std::lround(higher));
 			b.nudge = onScreen(vec2(off.x - b.offset.x, off.y - b.offset.y) * shipTuning::tileMetres) +
 				sf::Vector2f(0.f, float(double(b.deckOffset) - higher) * exteriorView::deckHeight);
@@ -108,7 +109,7 @@ namespace
 
 namespace surroundings
 {
-	scene around(world& _world, vessel& _here, int _shown, bool _whole, bool _roofs, bool _uncut, const sf::View& _view, double _lag)
+	scene around(world& _world, vessel& _here, int _shown, bool _whole, bool _roofs, bool _uncut, const sf::View& _view, double _lag, bool _smooth, float _past)
 	{
 		scene s;
 		s.together = _world.beside(_here);
@@ -118,9 +119,12 @@ namespace surroundings
 		const bool flying = shipView::turns(_here);
 		//(what is drawn on the grid of a ship on the move is made again as it moves, so only what may hide some of it is; and
 		//it flies over all of a planet's ground)
-		const bool joins = _here.layout.getHeading() == 0 && (!flying || shipView::inSpace(_world, _here));
+		const bool joins = _here.layout.getHeading() == 0 && _past == 0.f && (!flying || shipView::inSpace(_world, _here));
 		const sf::FloatRect mine = place.boxOf(_here), screen(_view.getCenter() - _view.getSize() * 0.5f, _view.getSize());
 		std::vector<vessel*> square;     //those at heading 0 that don't go on its grid
+		auto pastOf = [&](vessel& _v) {
+			return !_smooth ? 0.f : &_v == &_here ? _past : float(shipView::pastHeading(_v, _v.layout.getHeading(), _lag));
+		};
 		auto addGroup = [&](const std::vector<vessel*>& _bodies, bool _over) {
 			//seen from a deck level with the shown one, on a body that has it (the whole stack: from any)
 			vessel* first = nullptr;
@@ -132,6 +136,10 @@ namespace surroundings
 					continue;
 				first = b;
 				deck = std::clamp(level, 0, decks - 1);
+				//a planet's ground, all of it seen: from the deck a ship lands at, however high this one flies now (another deck
+				//has the whole of it made and lit anew: a jerk at every deck on the way down)
+				if (_whole && b->ground && b->ground->width() > 64)
+					deck = std::clamp((_here.parking ? _here.parkDeck : 0) + _shown - b->deckOffset, 0, decks - 1);
 				break;
 			}
 			if (!first)
@@ -143,6 +151,12 @@ namespace surroundings
 			group g;
 			g.bodies = _bodies;
 			g.over = _over;
+			g.first = first;
+			g.deck = deck;
+			g.past = _bodies.size() == 1 && shipView::turns(*first) ? pastOf(*first) : 0.f;
+			g.whole = _whole;
+			g.roofs = _roofs;
+			g.uncut = _uncut;
 			g.shift = rounded(place.shiftOf(*first, deck));
 			//(toDraw leaves the colours of the deck it is seen from as they are)
 			isometricLevel& level = *first->layout.getIsoLevel(float(deck));
@@ -152,6 +166,37 @@ namespace surroundings
 			for (lighting::deck& d : g.decks)
 				d.builtOnly = true;
 			s.apart.push_back(std::move(g));
+		};
+		//over a world: each ship in the air throws its shadow on what is below
+		const vessel* site = _world.surfaceOf(_here.region);
+		if (site && site->ground && site->ground->width() > 64)
+		{
+			s.overGround = true;
+			s.floorOverGround = float(place.high(_here) + _shown - place.high(*site));
+		}
+		auto castersOver = [&](vessel& _first, int _deck, sf::Vector2f _shift) {
+			std::vector<lighting::shadowCaster> casters;
+			for (int i = 0; s.overGround && i < _world.count(); i++)
+			{
+				vessel& v = _world.at(i);
+				if (v.region != _here.region || !shipView::turns(v) || v.layout.getLayerListSize() == 0)
+					continue;
+				lighting::shadowCaster c;
+				c.of = &v.layout;
+				for (int k = 0; k < v.layout.getLayerListSize(); k++)
+					c.decks.push_back(v.layout.getIsoLevel(float(k)));
+				c.revision = v.layout.getRevision();
+				const double floor = place.high(_first) + _deck, ground = _world.groundUnder(v);
+				c.height = float(place.high(v) - floor) * exteriorView::deckHeight;
+				c.under = float(ground - floor) * exteriorView::deckHeight;
+				c.toFloor = place.shiftOf(v, 0) - _shift + sf::Vector2f(0.f, c.height);
+				c.turned.by = pastOf(v);
+				c.turned.about = middleOf(v, 0);
+				//(at rest nothing throws one yet: it goes as the ship comes down)
+				c.strength = float(std::clamp((place.high(v) - ground) / 0.6, 0.0, 1.0));
+				casters.push_back(c);
+			}
+			return casters;
 		};
 		std::vector<vessel*> turned;
 		for (int i = 0; i < _world.count(); i++)
@@ -164,7 +209,7 @@ namespace surroundings
 			if ((!flying && !moves) || !place.boxOf(v).intersects(screen))
 				continue;
 			turnTo(v, moves ? shipView::headingFor(v.flight.heading, v.layout.getHeading()) : 0);
-			if (v.layout.getHeading() != 0)
+			if (v.layout.getHeading() != 0 || (moves && pastOf(v) != 0.f))
 				turned.push_back(&v);
 			else if (joins && (!flying || place.boxOf(v).intersects(mine)))
 				s.together.push_back(place.beside(_here, v));
@@ -175,7 +220,77 @@ namespace surroundings
 			addGroup(square, false);
 		for (vessel* v : turned)
 			addGroup({ v }, !flying || onScreen(place.at(*v) - place.at(_here)).y > 0.f);
+		s.casters = castersOver(_here, _shown, sf::Vector2f());
+		for (group& g : s.apart)
+		{
+			g.casters = castersOver(*g.first, g.deck, g.shift);
+			g.floorOverGround = s.overGround ? float(place.high(*g.first) + g.deck - place.high(*site)) : 0.f;
+		}
 		return s;
+	}
+
+	bool keepTurning(lighting::renderer& _renderer, vessel& _body, int _shown, bool _whole, bool _roofs, bool _uncut, float _past)
+	{
+		if (!_body.art || _body.ground)
+			return false;
+		const sf::Vector2<double> m = _body.flight.centreOnGrid();
+		const sf::Vector2f about{ float(m.x), float(m.y) };
+		//all that its look hangs on besides the heading. (the colours: what the power's shading has made of them, roughly)
+		lighting::renderer::turnPictures what;
+		what.of = &_body.layout;
+		std::uint64_t look = 1469598103934665603ull;
+		auto add = [&](std::uint64_t _v) { look = (look ^ _v) * 1099511628211ull; };
+		add(_body.layout.getRevision());
+		add(std::uint64_t(_shown) * 8 + (_whole ? 4 : 0) + (_roofs ? 2 : 0) + (_uncut ? 1 : 0));
+		add(std::uint64_t(std::lround(about.x * 4096.f)) * 65536 + std::uint64_t(std::lround(about.y * 4096.f)));
+		const isometricLevel& shown = *_body.layout.getIsoLevel(float(_shown));
+		const int wide = int(shown.getSizeW());
+		for (int k = 0; k < _body.layout.getLayerListSize(); k++)
+			for (const int i : _body.layout.getIsoLevel(float(k))->builtTiles())
+			{
+				const float x = float(i % wide + 1) - about.x, y = float(i / wide + 1) - about.y;
+				what.radius = std::max(what.radius, (std::sqrt(x * x + y * y) + 0.75f) * 45.255f);
+			}
+		what.up = float(_body.layout.getLayerListSize()) * exteriorView::deckHeight;
+		for (const int i : shown.builtTiles())
+			shown.levelTiles[size_t(i)].forEachObject([&](tileObject* _o) { add(std::uint64_t(_o->getColor().r / 32) * 64 + _o->getColor().g / 32 * 8 + _o->getColor().b / 32); });
+		what.look = look;
+		if (!lighting::renderer::fits(what))
+			return false;
+		const int now = _body.layout.getHeading();
+		const int first = now + int(std::floor(_past / 0.785398163f));
+		bool all = true, turned = false;
+		auto make = [&](int _heading) {
+			if (_renderer.hasPicture(what, _heading))
+				return false;
+			if (_body.layout.turnTo(_heading))
+			{
+				turned = true;
+				lineArt::update(_body.layout, *_body.art);
+			}
+			//(its own colours are put aside: those of the decks over and under it toDraw sees to)
+			std::vector<lighting::deck> decks = exteriorView::toDraw(_body, _shown, exteriorView::stackOf(_body, _shown, {}, _whole, _roofs), _whole, _uncut);
+			for (lighting::deck& d : decks)
+				d.builtOnly = true;
+			all = _renderer.keepPicture(what, decks, _body.layout.getIsoLevel(float(_shown))->tileCentreWorld(about)) && all;
+			return true;
+		};
+		const bool one = make(first), two = make(first + 1);
+		//(the next ones while there is time, the way it turns first)
+		if (!one && !two)
+		{
+			const int way = _body.flight.spin < 0.0 ? -1 : 1;
+			make(way < 0 ? first - 1 : first + 2);
+		}
+		if (turned)
+		{
+			_body.layout.turnTo(now);
+			lineArt::update(_body.layout, *_body.art);
+			if (_roofs)
+				_body.roofs.update(_body.layout, *_body.art, false);
+		}
+		_renderer.turnMiddle = _body.layout.getIsoLevel(float(_shown))->tileCentreWorld(about);
+		return all && _renderer.hasPicture(what, first) && _renderer.hasPicture(what, first + 1);
 	}
 
 	bool anyWithin(world& _world, const vessel& _here, double _metres)
@@ -220,6 +335,17 @@ namespace surroundings
 				own.gameSeconds = _like.gameSeconds;
 				own.outside = _like.outside;
 				own.overBackdrop = true;
+				own.turn = lighting::swing();
+				if (g.past != 0.f)
+				{
+					const sf::Vector2<double> m = g.first->flight.centreOnGrid();
+					const sf::Vector2f about{ float(m.x), float(m.y) };
+					if (keepTurning(own, *g.first, g.deck, g.whole, g.roofs, g.uncut, g.past))
+						own.turn = { g.past, g.first->layout.getIsoLevel(float(g.deck))->tileCentreWorld(about) };
+				}
+				own.casters = g.casters;
+				own.overGround = _scene.overGround;
+				own.floorOverGround = g.floorOverGround;
 				lit = own.draw(_window, g.decks, _dt, _paused, false);
 			}
 			if (!lit)

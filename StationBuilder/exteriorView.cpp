@@ -94,6 +94,8 @@ namespace exteriorView
 			d.levelIndex = isDeck ? s.deck : -1;   //(a roof: nothing of its deck's is on it)
 			d.offset = s.offset;
 			d.roof = !isDeck;
+			d.of = &s.body->layout;
+			d.lift = -float(s.below) * deckHeight;
 			if (!own)
 			{
 				//(to the nearest pixel: on a turned deck tiles aren't whole pixels apart)

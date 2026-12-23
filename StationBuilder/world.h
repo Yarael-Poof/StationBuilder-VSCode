@@ -174,6 +174,7 @@ struct vessel
 	//under way: how high it flies, in decks over the grid's deck 0 (heightOf has it for any body). only for drawing, and to
 	//come in level: it goes up or down to its dock's or parking place's deck as it nears it, and flies high over a planet
 	double height = 0.0;
+	double climbing = 0.0;   //decks a second, over the last tick (what is drawn between two ticks)
 	//flying to a place on the grid to park there (the dock autopilot, with a berth on the grid)
 	bool parking = false;
 	sf::Vector2i parkOffset;
@@ -239,6 +240,8 @@ public:
 	//the top of whatever is on a region's grid at a place, in half steps over its deck 0: terrain, or something built (a
 	//deck high). far below everything where there is nothing
 	double topAt(int _region, sf::Vector2<double> _at) const;
+	//how high what lies under a body in flight is, in decks over the grid's deck 0 (heightOf)
+	double groundUnder(const vessel& _body) const;
 
 	//---- the region grid ----
 	//where a body sits on its region's grid, if it does: at rest there, or docked to something that is. false if not

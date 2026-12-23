@@ -35,12 +35,16 @@ public:
 	void dockAtNearest(world& _world);       //the autopilot docks it at the nearest dock it fits
 	void parkHere(world& _world);           //the autopilot parks it, or lands it
 	const std::string& lastNote() const { return note; }
+	const std::string& notAnswering() const { return trouble; }
 	//bottom middle: "E: take the helm" by a console, or the keys and buttons while it is held. _free: nothing else uses the
 	//keys (no tool is out). true if "take the helm" was clicked
 	bool drawPanel(world& _world, const player& _player, bool _free, float _scale, ImFont* _font);
 
 private:
 	int ship = -1;
+	manualControls tapped;   //keys pressed since the ship last moved: a quick tap still counts
+	double tappedAt = -1.0;  //(game time)
+	int pressed = 0;         //ticks a key has been down, to say so if nothing comes of it
 	bool waitForE = false;   //the E that took it is still down: not a slide yet
-	std::string note;
+	std::string note, trouble;   //why a button couldn't; what doesn't answer the keys
 };

@@ -300,6 +300,36 @@ int main()
     check(nav.takeSent() == -1, "the station can't be sent");
     ImGui::DestroyContext();
 
+    // ---- between two headings: how far past one it is drawn ----
+    {
+        vessel& s = w.at(shipNumber);
+        s.flight.heading = 60.0 * degree;
+        s.flight.spin = 0.2;
+        shipView::attitude a;
+        a.update(s, false, 0.f, true, true);
+        for (int i = 0; i < 60; i++) a.update(s, false, 1.f / 60.f, false, true);
+        check(a.heading == 1 && std::abs(a.past(s, 0.0) - 15.0 * degree) < 1e-6, "60 degrees: 15 past the first heading");
+        check(std::abs(a.past(s, 0.1) - (15.0 * degree - 0.02)) < 1e-6, "and a tenth of a second before, less by what it has turned");
+        check(std::abs(shipView::pastHeading(s, 1, 0.0) - 15.0 * degree) < 1e-6, "the same for a ship that isn't on screen");
+        s.flight.heading = 46.0 * degree;
+        s.flight.spin = 0.0;
+        for (int i = 0; i < 60; i++) a.update(s, false, 1.f / 60.f, false, true);
+        check(a.past(s, 0.0) == 0.0 && shipView::pastHeading(s, 1, 0.0) == 0.0, "still, and a degree off: it settles square");
+        lighting::swing turn;
+        const sf::Vector2f at(130.f, 90.f);
+        check(!turn.on() && near2(turn.place(at, 12.f), at, 0.001f), "no swing, nothing moves");
+        turn.by = float(45.0 * degree);
+        turn.about = sf::Vector2f(100.f, 100.f);
+        check(near2(turn.placeAt(turn.place(at, 12.f), 12.f), at, 0.01f), "there and back again");
+        // the same as the deck itself turned to the next heading, about the same place
+        isometricLevel& level = *s.layout.getIsoLevel(0.f);
+        s.layout.turnTo(1);
+        turn.about = level.tileCentreWorld({ 5.f, 5.f });
+        const sf::Vector2f swung = turn.place(level.tileCentreWorld({ 9.f, 6.f })) - turn.about;
+        s.layout.turnTo(2);
+        check(near2(swung, level.tileCentreWorld({ 9.f, 6.f }) - level.tileCentreWorld({ 5.f, 5.f }), 0.05f), "an eighth's swing is the next heading");
+    }
+
     std::cout << (failures ? std::to_string(failures) + " FAILED" : std::string("all passed")) << "\n";
     return failures ? 1 : 0;
 }

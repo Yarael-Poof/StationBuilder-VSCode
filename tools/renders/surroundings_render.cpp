@@ -57,6 +57,9 @@ int main(int argc, char** argv)
             for (auto& d : shown) d.builtOnly = true;
             lit.outside = outside && !(lit.sun && lit.sun->moves());
             round.draw(window, about, false, lit, 0.016f, false);
+            lit.casters = about.casters;
+            lit.overGround = about.overGround;
+            lit.floorOverGround = about.floorOverGround;
             lit.overBackdrop = true;
             lit.draw(window, shown, 0.016f, false, false);
             round.draw(window, about, true, lit, 0.016f, false);
@@ -116,6 +119,34 @@ int main(int argc, char** argv)
     shoot(ship, "moon_landed_inside", false, 1.5f, 2, vec2(0.0, 0.0));
     lit.gameSeconds += w.regionAt(moon).sun.dayMinutes * 30.0;
     shoot(ship, "moon_night", true, 1.5f, 2, vec2(0.0, 0.0));
+    // in the air over a temperate world: its shadow through the day, in rain, turned, lower, and with the ground level with it
+    if (const regionKindInfo* green = findRegionKind("temperate_world"))
+    {
+        const int region = w.addRegionOfKind(*green, 4242, vec2(30.0, 60.0));
+        w.jumpTo(ship, region);
+        if (const vessel* land = w.surfaceOf(region))
+        {
+            lit.sun = &w.regionAt(region).sun;
+            lit.air = w.airOf(region);
+            ship.flight.position = land->flight.position + vec2(12.0, 15.0);
+            ship.flight.velocity = vec2(0.0, 0.0);
+            ship.height = dockTuning::overGround;
+            auto at = [&](const char* name, double heading, double day, float rain, double height) {
+                ship.flight.heading = heading * eighth;
+                ship.height = height;
+                w.regionAt(region).sun.setTimeOfDay(day, lit.gameSeconds);
+                lit.air.rain = rain;
+                shoot(ship, std::string("shadow_") + name, true, 1.2f, 8, vec2(0.0, 0.0));
+            };
+            at("noon", 0.0, 0.5, 0.f, 6.0);
+            at("turned", 3.0, 0.5, 0.f, 6.0);
+            at("morning", 1.0, 0.33, 0.f, 6.0);
+            at("evening", 1.0, 0.70, 0.f, 6.0);
+            at("low", 0.0, 0.5, 0.f, 1.5);
+            at("rain", 0.0, 0.5, 0.8f, 6.0);
+            at("night", 0.0, 0.0, 0.f, 6.0);
+        }
+    }
     // landed in haze and rain: they lie over its roof too
     if (const regionKindInfo* wet = findRegionKind("temperate_wetland"))
     {

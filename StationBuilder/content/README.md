@@ -89,7 +89,7 @@ The key is the item's name in save files. It must start with a letter, then lett
 | `kg` | Its own mass, for a ship's mass | floor 400, frame 100, wall 150, cable, pipe or tube 20, other fixtures 300 |
 | `engine` | A ship's main engine: `{ newtons, exhaust_velocity, fuel, pushes }` (see Ships) | not an engine |
 | `thrusters` | Manoeuvring thrusters: `{ newtons, exhaust_velocity, fuel }` (see Ships) | none |
-| `gyroscope` | Turns a ship: `{ newton_metres = 300000 }` | none |
+| `gyroscope` | Turns a ship: `{ newton_metres = 1200000 }` | none |
 | `mining` | A mining laser: `{ kg_per_s, reach }` (see Ships) | none |
 | `limpet` | A limpet's bay: `{ carry_kg, speed, reach, battery_s }` (see Ships) | none |
 | `helm` | `true`: a flight console, which a ship needs (powered) to take orders | `false` |
