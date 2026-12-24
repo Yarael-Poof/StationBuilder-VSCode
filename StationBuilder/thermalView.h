@@ -1,4 +1,5 @@
 #pragma once
+#include "uiTheme.h"
 #include <SFML/Graphics/Color.hpp>
 #include <SFML/Graphics/RenderWindow.hpp>
 
@@ -17,7 +18,7 @@ namespace thermalView
 	//is open to space (no wall) picked out, since that is where heat pours out
 	void drawOverlay(const thermalNetwork& _heat, int _level, isometricLevel* _isoLevel, const sf::RenderWindow& _window);
 	//the colour key and the station's temperatures, pinned to the right edge with its top at _top. returns its bottom
-	float drawLegend(const thermalNetwork& _heat, float _top, float _scale, ImFont* _font);
+	float drawLegend(const thermalNetwork& _heat, const uiTheme::pin& _at, float _scale, ImFont* _font);
 	//a floored tile's temperature, what it holds, the heat coming in from devices and across each side
 	void drawInspector(const thermalNetwork& _heat, int _level, sf::Vector2i _tile, ImFont* _font, int _heading = 0);
 }

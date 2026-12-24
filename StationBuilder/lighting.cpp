@@ -2344,23 +2344,22 @@ namespace lighting
 		if (ImGui::Begin("Lighting", &_open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse))
 		{
 			const float wide = 220.f * _scale;
-			ImGui::Checkbox("Lighting (F9)", &options.enabled);
+			ImGui::Checkbox("Lighting", &options.enabled);
 			if (!available())
 				ImGui::TextColored(uiTheme::warning, "shaders don't work here: the decks are drawn unlit");
 			ImGui::SetNextItemWidth(wide);
 			ImGui::SliderFloat("ambient", &options.ambient, 0.f, 1.f, "%.2f");
 			ImGui::SetNextItemWidth(wide);
 			ImGui::SliderFloat("ambient in the views", &options.viewAmbient, 0.f, 1.f, "%.2f");
-			ImGui::SliderFloat("ambient outside (O)", &options.outsideAmbient, 0.f, 1.f, "%.2f");
-			ImGui::TextDisabled("  the light everywhere; the views (power, heat...) keep at least the second");
-			ImGui::Checkbox("normal maps (the sides lit by where the light is)", &options.normalMaps);
+			ImGui::SliderFloat("ambient outside", &options.outsideAmbient, 0.f, 1.f, "%.2f");
+			ImGui::Checkbox("normal maps", &options.normalMaps);
 			ImGui::Checkbox("walls keep light in its room", &options.rooms);
 			ImGui::Checkbox("glow", &options.glow);
 			ImGui::SameLine();
 			ImGui::SetNextItemWidth(150.f * _scale);
 			ImGui::SliderFloat("##glowStrength", &options.glowStrength, 0.f, 2.f, "strength %.2f");
 			ImGui::Checkbox("steam, smoke and sparks", &options.particles);
-			ImGui::Checkbox("emergency lights (lamps pulse red when their power fails)", &options.emergency);
+			ImGui::Checkbox("emergency lights", &options.emergency);
 			if (sun)
 			{
 				ImGui::Separator();
@@ -2376,7 +2375,6 @@ namespace lighting
 						sun->setTimeOfDay(t, gameSeconds);
 				}
 				ImGui::ColorEdit3("colour", &sun->colour.x, ImGuiColorEditFlags_NoInputs);
-				ImGui::TextDisabled("lights what is out in the open: terrain, roofs, hulls, and floors with no walls round them");
 			}
 			if (ImGui::Button("Sparks (a test)"))
 				sparksSomewhere();
@@ -2384,7 +2382,6 @@ namespace lighting
 			if (ImGui::Button("Read the maps again"))
 				forgetMaps();
 			ImGui::TextDisabled("%d lights, %d particles", lightCount, particleCount());
-			ImGui::TextDisabled("items' lights: the content files (light = {...}), or the editor (F7)");
 		}
 		ImGui::End();
 		ImGui::PopStyleVar(2);

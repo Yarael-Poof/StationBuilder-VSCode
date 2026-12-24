@@ -17,6 +17,8 @@
 #include <SFML/Graphics.hpp>
 #include <imgui.h>
 #include <imgui-SFML.h>
+#include <algorithm>
+#include <cfloat>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -26,6 +28,10 @@
 #include "content.h"
 #include "decks.h"
 #include "exteriorView.h"
+#include "inventoryView.h"
+#include "localMap.h"
+#include "objectList.h"
+#include "world.h"
 #include "roofs.h"
 #include "simulation.h"
 #include "electricalNetwork.h"
@@ -103,6 +109,7 @@ namespace
 		const ImVec2 display = ImGui::GetIO().DisplaySize;
 		ImGui::PushFont(_font);
 		ImGui::SetNextWindowPos(ImVec2(display.x - 8.f, 8.f), ImGuiCond_Always, ImVec2(1.f, 0.f));
+		ImGui::SetNextWindowSizeConstraints(ImVec2(objectList::width, 0.f), ImVec2(objectList::width, FLT_MAX));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 8));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4, 6));
@@ -118,7 +125,9 @@ namespace
 			if (speed == 1)
 				ImGui::PopStyleColor();
 		}
-		ImGui::Text("%s   tick %llu", clockText(_sim.getSimTime()).c_str(), (unsigned long long)_sim.getTickCount());
+		ImGui::SameLine(0.f, 12.f);
+		ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (28.f - ImGui::GetTextLineHeight()) * 0.5f);
+		ImGui::TextUnformatted(clockText(_sim.getSimTime()).c_str());
 		const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
 		ImGui::End();
 		ImGui::PopStyleVar(2);
@@ -302,7 +311,7 @@ namespace
 		return shots;
 	}
 
-	const sf::Vector2f industryTab(994.f, 880.f);   //where the build menu's Industry tab is at 1080p (clicked to open it)
+	const sf::Vector2f industryTab(1008.f, 882.f);   //where the build menu's Industry tab is at 1080p (clicked to open it)
 	const int powerOnFrames = 110;                  //the screen's power-on, before the first picture
 	const int settleFrames = 45;                    //each picture's frames: new text has typed itself in by the last
 }
@@ -367,6 +376,16 @@ int main(int argc, char** argv)
 	processingSystem machines(st, &power, &liquid, &heat);
 	heat.addHeatSource(&machines);
 	simulationManager sim;
+	//what the object list and the small map show: a region of its own, only for them
+	simulationManager aroundSim;
+	world around(textures, aroundSim);
+	decks::startingStation(around.add("Haxel_Port", false).layout);
+	for (std::uint32_t seed : { 3u, 11u, 29u })
+		around.addAsteroid(0, seed);
+	around.newShip();
+	objectList objects;
+	localMap smallMap;
+	const float column = 8.f + inventoryView::hotbarHeight;   //the top of the button column, as main.cpp has it
 	sim.addSystem(&power);
 	sim.addSystem(&liquid);
 	sim.addSystem(&heat);
@@ -432,35 +451,42 @@ int main(int argc, char** argv)
 				io.AddMouseButtonEvent(0, false);
 			ImGui::SFML::Update(window, sf::milliseconds(16));
 
-			iconToggle("upLayer", upIcon, ImVec2(4, 20), false);
-			iconToggle("downLayer", downIcon, ImVec2(4, 90), false);
-			iconToggle("build", buildIcon, ImVec2(4, 160), s.building);
-			iconToggle("delete", bulldozerIcon, ImVec2(56, 160), false);
-			iconToggle("powerView", powerIcon, ImVec2(4, 300), s.shown == view::power);
-			iconToggle("heatView", heatIcon, ImVec2(56, 300), s.shown == view::heat);
-			iconToggle("liquidView", liquidIcon, ImVec2(108, 300), s.shown == view::liquid);
-			iconToggle("itemsView", itemsIcon, ImVec2(4, 352), s.shown == view::items);
-			iconToggle("copyTool", copyIcon, ImVec2(4, 416), false);
-			iconToggle("blueprints", blueprintIcon, ImVec2(56, 416), s.blueprints);
-			iconToggle("decks", decksIcon, ImVec2(108, 416), false);
-			iconToggle("exterior", exteriorIcon, ImVec2(56, 352), s.shown == view::exterior);
-			iconToggle("bug", bugIcon, ImVec2(4, 230), false);
-			iconToggle("save", saveIcon, ImVec2(4, 480), false);
-			iconToggle("load", loadStationIcon, ImVec2(56, 480), false);
+			inventoryView::drawHotbar(around.character, 1.f, panel);
+			iconToggle("upLayer", upIcon, ImVec2(4, column + 20), false);
+			iconToggle("downLayer", downIcon, ImVec2(4, column + 90), false);
+			iconToggle("build", buildIcon, ImVec2(4, column + 160), s.building);
+			iconToggle("delete", bulldozerIcon, ImVec2(56, column + 160), false);
+			iconToggle("powerView", powerIcon, ImVec2(4, column + 300), s.shown == view::power);
+			iconToggle("heatView", heatIcon, ImVec2(56, column + 300), s.shown == view::heat);
+			iconToggle("liquidView", liquidIcon, ImVec2(108, column + 300), s.shown == view::liquid);
+			iconToggle("itemsView", itemsIcon, ImVec2(4, column + 352), s.shown == view::items);
+			iconToggle("copyTool", copyIcon, ImVec2(4, column + 416), false);
+			iconToggle("blueprints", blueprintIcon, ImVec2(56, column + 416), s.blueprints);
+			iconToggle("decks", decksIcon, ImVec2(108, column + 416), false);
+			iconToggle("exterior", exteriorIcon, ImVec2(56, column + 352), s.shown == view::exterior);
+			iconToggle("bug", bugIcon, ImVec2(4, column + 230), false);
+			iconToggle("save", saveIcon, ImVec2(4, column + 480), false);
+			iconToggle("load", loadStationIcon, ImVec2(56, column + 480), false);
 
-			//the right-hand column: time controls, the view's key, the selected tile's panel
-			float bottom = timeControls(sim, panel);
+			//the right: time controls and the object list; from the bottom up the selected tile's details and the view's key
+			const float listTop = timeControls(sim, panel) + 8.f;
+			float free = ImGui::GetIO().DisplaySize.y - 8.f;
+			const float edge = selection.draw(st, power, &heat, &liquid, uiTheme::pin(free, true, 560.f), 1.f, panel, &items, &machines);
+			if (edge >= 0.f)
+				free = edge - 8.f;
+			const uiTheme::pin keyAt(free, true, FLT_MAX);
 			if (s.shown == view::exterior)
-				bottom = exteriorView::drawLegend(st, nullptr, bottom + 8.f, 1.f, panel);
+				free = exteriorView::drawLegend(st, nullptr, keyAt, 1.f, panel) - 8.f;
 			else if (s.shown == view::power)
-				bottom = powerView::drawLegend(power, bottom + 8.f, 1.f, panel);
+				free = powerView::drawLegend(power, keyAt, 1.f, panel) - 8.f;
 			else if (s.shown == view::heat)
-				bottom = thermalView::drawLegend(heat, bottom + 8.f, 1.f, panel);
+				free = thermalView::drawLegend(heat, keyAt, 1.f, panel) - 8.f;
 			else if (s.shown == view::liquid)
-				bottom = fluidView::drawLegend(liquid, bottom + 8.f, 1.f, panel);
+				free = fluidView::drawLegend(liquid, keyAt, 1.f, panel) - 8.f;
 			else if (s.shown == view::items)
-				bottom = logisticsView::drawLegend(items, bottom + 8.f, 1.f, panel, &machines);
-			selection.draw(st, power, &heat, &liquid, bottom + 8.f, 1.f, panel, &items, &machines);
+				free = logisticsView::drawLegend(items, keyAt, 1.f, panel, &machines) - 8.f;
+			objects.draw(around, listTop, std::min(free, listTop + 330.f), 1.f, panel, -1, -1);
+			smallMap.draw(around, column + 536.f, 1.f, panel);
 			blueprintMaker.drawPanels(st, textures, 1.f, panel);
 
 			window.clear(sf::Color::Black);
@@ -472,8 +498,8 @@ int main(int argc, char** argv)
 			if (s.building)
 			{
 				buildBar.draw(&textures);
-				label(ImVec2(108, 164), ImVec2(67.2f, 18), std::to_string(mouse.x) + "," + std::to_string(mouse.y));
-				label(ImVec2(108, 184), ImVec2(67.2f, 18), std::to_string(s.hovered.x) + "," + std::to_string(s.hovered.y));
+				label(ImVec2(108, column + 164), ImVec2(67.2f, 18), std::to_string(mouse.x) + "," + std::to_string(mouse.y));
+				label(ImVec2(108, column + 184), ImVec2(67.2f, 18), std::to_string(s.hovered.x) + "," + std::to_string(s.hovered.y));
 				st.highlightTile(sf::Vector2f(s.hovered), sf::Color::Red);
 			}
 			contentWindow.draw(&textures, 1.f, panel);
@@ -504,7 +530,7 @@ int main(int argc, char** argv)
 				else if (s.shown == view::items)
 					logisticsView::drawInspector(items, s.level, s.hovered, panel);
 			}
-			label(ImVec2(13, 70), ImVec2(30, 18), std::to_string(s.level), true);
+			label(ImVec2(13, column + 70), ImVec2(30, 18), std::to_string(s.level), true);
 
 			if (s.shown == view::exterior)
 			{

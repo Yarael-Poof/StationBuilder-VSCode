@@ -502,8 +502,8 @@ bool deckPanel::draw(station& _station, float _scale, ImFont* _font)
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f * s, 5.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 3.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.f);
-	ImGui::SetNextWindowPos(ImVec2(170.f, 60.f * s), ImGuiCond_Appearing);
-	if (ImGui::Begin("Decks (D closes)", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
+	ImGui::SetNextWindowPos(ImVec2(236.f, 116.f * s), ImGuiCond_Appearing);
+	if (ImGui::Begin("Decks", &open, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
 	{
 		const int count = _station.getLayerListSize();
 		const int current = _station.getCurrentLevel();
@@ -526,7 +526,6 @@ bool deckPanel::draw(station& _station, float _scale, ImFont* _font)
 		//the shown deck's area
 		isometricLevel& level = *_station.getCurrentIsoLevel();
 		ImGui::Text("Deck %d's area", current);
-		ImGui::TextDisabled("where it can be built; its floors are the hull you see outside (O)");
 		const bool growing = state == tool::grow, shrinking = state == tool::shrink;
 		if (growing)
 			ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.45f, 0.25f, 1.f));
@@ -541,8 +540,6 @@ bool deckPanel::draw(station& _station, float _scale, ImFont* _font)
 			state = shrinking ? tool::none : tool::shrink;
 		if (shrinking)
 			ImGui::PopStyleColor();
-		ImGui::SameLine();
-		ImGui::TextDisabled(state == tool::none ? "then drag over tiles" : "drag over tiles (Esc stops)");
 
 		//a shape: for this deck's area, or a new deck's
 		std::vector<const char*> names;

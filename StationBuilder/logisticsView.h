@@ -1,4 +1,5 @@
 #pragma once
+#include "uiTheme.h"
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Vector2.hpp>
 
@@ -18,7 +19,7 @@ namespace logisticsView
 	void drawOverlay(const logisticsNetwork& _items, int _level, isometricLevel* _isoLevel, const sf::RenderWindow& _window,
 		double _animationSeconds, ImFont* _font, const processingSystem* _machines = nullptr);
 	//the view's key and the station's totals, pinned to the right edge with its top at _top. returns its bottom
-	float drawLegend(const logisticsNetwork& _items, float _top, float _scale, ImFont* _font, const processingSystem* _machines = nullptr);
+	float drawLegend(const logisticsNetwork& _items, const uiTheme::pin& _at, float _scale, ImFont* _font, const processingSystem* _machines = nullptr);
 	//a tile's items network: its rate, what it is moving, and the containers on the tile. shown by the mouse
 	void drawInspector(const logisticsNetwork& _items, int _level, sf::Vector2i _tile, ImFont* _font);
 }

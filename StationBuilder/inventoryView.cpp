@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include <imgui.h>
 #include "inventoryView.h"
+#include "controllerGlyphs.h"
 #include "player.h"
 #include "tileCatalogue.h"
 #include "uiTheme.h"
@@ -13,7 +14,7 @@ namespace
 	const char* const payloadType = "INVENTORY_SLOT";
 	const float slotSize = 64.f;     //px at scale 1
 	const float slotGap = 4.f;
-	const float rightColumn = 362.f;  //px at scale 1: the hotbar and the tile panel's column, and a gap
+	const float buttonColumn = 236.f; //px: the buttons on the left, and a gap (they don't scale)
 
 	//the longest start of _text that fits in _width
 	std::string fitted(const std::string& _text, float _width)
@@ -101,7 +102,6 @@ namespace
 		{
 			ImGui::BeginTooltip();
 			ImGui::Text("%s: %.2f of %.0f kg", nameOf(s.material).c_str(), s.kg, inventory::slotKg);
-			ImGui::TextDisabled("drag to move or swap; right click to split");
 			ImGui::EndTooltip();
 		}
 		ImGui::PopID();
@@ -123,14 +123,13 @@ namespace
 
 namespace inventoryView
 {
-	float drawHotbar(player& _player, float _scale, ImFont* _font)
+	ImVec2 drawHotbar(player& _player, float _scale, ImFont* _font)
 	{
 		const float s = _scale;
-		const ImVec2 display = ImGui::GetIO().DisplaySize;
 		if (_font)
 			ImGui::PushFont(_font);
 		beginPanelStyle(s);
-		ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, display.y - 8.f * s), ImGuiCond_Always, ImVec2(1.f, 1.f));
+		ImGui::SetNextWindowPos(ImVec2(8.f, 8.f));
 		ImGui::Begin("hotbar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
 			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 		//what is in hand, and the torch
@@ -138,7 +137,7 @@ namespace inventoryView
 		const std::string inHand = hand.empty() ? "nothing in hand" : nameOf(hand.material) + ", " + kgText(hand.kg);
 		ImGui::TextDisabled("%s", inHand.c_str());
 		const float rowWidth = 5.f * slotSize * s + 4.f * slotGap * s;
-		const char* torch = _player.torch ? "TORCH ON (H)" : "torch off (H)";
+		const char* torch = _player.torch ? "TORCH ON" : "torch off";
 		ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 8.f * s, ImGui::GetStyle().WindowPadding.x + rowWidth - ImGui::CalcTextSize(torch).x));
 		if (_player.torch)
 			ImGui::TextColored(uiTheme::warning, "%s", torch);
@@ -148,16 +147,22 @@ namespace inventoryView
 		{
 			if (h > 0)
 				ImGui::SameLine();
-			const char key[2] = { char('1' + h), 0 };
+			const bool pad = padGlyphs::shown();
+			const char key[2] = { char(pad ? 0 : '1' + h), 0 };
+			const ImVec2 at = ImGui::GetCursorScreenPos();
 			if (slotBox(_player.carried, inventory::hotbarIndex(h), s, key, h == _player.inHand))
 				_player.inHand = h;
+			//(the bumpers go along them)
+			if (pad && (h == 0 || h == inventory::hotbarSlots - 1))
+				padGlyphs::draw(*ImGui::GetWindowDrawList(), h == 0 ? padGlyphs::glyph::lb : padGlyphs::glyph::rb, padGlyphs::shownKind(),
+					ImVec2(at.x + 3.f * s, at.y + 2.f * s), ImGui::GetFontSize(), uiTheme::u32(uiTheme::mid()));
 		}
-		const float top = ImGui::GetWindowPos().y;
+		const ImVec2 corner(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y);
 		ImGui::End();
 		endPanelStyle();
 		if (_font)
 			ImGui::PopFont();
-		return top;
+		return corner;
 	}
 
 	void drawInventory(player& _player, bool& _open, float _scale, ImFont* _font)
@@ -165,20 +170,19 @@ namespace inventoryView
 		if (!_open)
 			return;
 		const float s = _scale;
-		const ImVec2 display = ImGui::GetIO().DisplaySize;
 		if (_font)
 			ImGui::PushFont(_font);
 		beginPanelStyle(s);
-		//it opens beside the hotbar, clear of the column of panels on the right (a container's, to take and put by hand)
-		//and of the player in the middle of the screen; it can be dragged elsewhere
-		ImGui::SetNextWindowPos(ImVec2(display.x - rightColumn * s, display.y - 8.f * s), ImGuiCond_Appearing, ImVec2(1.f, 1.f));
+		//it opens under the hotbar, beside the buttons, clear of the details on the right (a container's, to take and put by
+		//hand); it can be dragged elsewhere
+		ImGui::SetNextWindowPos(ImVec2(buttonColumn, hotbarHeight * s + 16.f), ImGuiCond_Appearing);
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 3.f * s));
-		if (ImGui::Begin("Inventory (Tab)", &_open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse))
+		if (ImGui::Begin("Inventory", &_open, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse))
 		{
 			inventory& carried = _player.carried;
 			ImGui::Text("Carrying %.1f kg", carried.totalKg());
 			ImGui::SameLine();
-			ImGui::TextDisabled("in %d of %d slots, %.0f kg a slot", carried.usedSlots(), inventory::slotCount, inventory::slotKg);
+			ImGui::TextDisabled("in %d of %d slots", carried.usedSlots(), inventory::slotCount);
 			ImGui::Separator();
 			for (int row = 0; row < inventory::packRows; row++)
 				for (int column = 0; column < inventory::packColumns; column++)
@@ -188,7 +192,7 @@ namespace inventoryView
 					slotBox(carried, row * inventory::packColumns + column, s, nullptr, false);
 				}
 			ImGui::Spacing();
-			ImGui::TextDisabled("Hotbar (1-5)");
+			ImGui::TextDisabled("In hand");
 			for (int h = 0; h < inventory::hotbarSlots; h++)
 			{
 				if (h > 0)
@@ -197,8 +201,6 @@ namespace inventoryView
 				if (slotBox(carried, inventory::hotbarIndex(h), s, key, h == _player.inHand))
 					_player.inHand = h;
 			}
-			ImGui::TextDisabled("Drag a stack to move it, onto another to swap; right click splits it.");
-			ImGui::TextDisabled("Take and put solids at a container's panel, standing next to it.");
 		}
 		ImGui::End();
 		ImGui::PopStyleVar();

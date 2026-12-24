@@ -3,7 +3,7 @@
 The player character (a non-humanoid cylinder) - inventory, hotbar, torch, controls; user decisions of 2026-11-25
 
 Asked for on 2026-11-25: a player, non-humanoid (a cylinder for now), with an inventory of 4 x 8 = 32 slots of 10 kg
-each, a hotbar of 5 quick slots in the bottom right, and a torch toggle that lights a small area the way it last moved.
+each, a hotbar of 5 quick slots (top left since 2026-12-23), and a torch toggle that lights a small area the way it last moved.
 
 User decisions:
 - **Controls:** WASD moves it (screen directions), 1-5 pick the hotbar slot. To free those keys the Decks panel moved

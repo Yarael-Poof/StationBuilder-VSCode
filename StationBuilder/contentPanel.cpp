@@ -131,7 +131,7 @@ void contentPanel::draw(textureManager* _textures, float _scale, ImFont* _font)
 		ImGui::SetNextWindowPos(ImVec2(140.f, 60.f * s), ImGuiCond_Appearing);
 		ImGui::SetNextWindowSize(ImVec2(820.f * s, 600.f * s), ImGuiCond_Appearing);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
-		if (ImGui::Begin("Content (F5 reloads the files, F6 closes)", &visible, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse))
+		if (ImGui::Begin("Content", &visible, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse))
 		{
 			ImGui::Text("%s: %s, %s, %s", content::count(int(report.files.size()), "file").c_str(), content::count(report.items, "item").c_str(),
 				content::count(report.materials, "material").c_str(), content::count(report.families, "family", "families").c_str());

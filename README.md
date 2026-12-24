@@ -116,13 +116,14 @@ bases, plus a fleet of spacecraft, and build all of them in the same tile editor
 | U | Subfloor view: cables, pipes and tubes under the floor, built and bulldozed there |
 | P, T, L, I | Power, heat, liquid and logistics views |
 | O, Shift+D | Exterior view; Decks panel |
-| N | Nav map: the region from above (the station, ships, asteroids). Right click sends the picked ship there and shows it on its way; Park here puts it on the region grid |
+| N | Nav map: the region from above (the station, ships, asteroids). Right click sends the picked ship there; closing the map shows it on its way; Park here puts it on the region grid |
 | M | Sector map: the regions (asteroid fields, ice fields, old relays: made from `content/regions.toml` when a ship first arrives); send a ship to another one (Travel here), or jump it there for testing |
 | W, S, A, D, Q, E | On the nav map, fly a ship in manual: thrust, back, turn, slide |
 | C, Ctrl+C, Ctrl+V, B | Copy tool, copy, paste, Blueprints menu |
 | Esc | Step back out of the current tool |
+| F4 | The guide: controls, and how things work |
 | F5, F6, F7 | Reload content, content panel, content editor |
-| F8, Shift+F8 | Screen effects on or off; amber or orange |
+| F8, Shift+F8 | Screen effects on or off; orange or amber |
 | F9, Shift+F9 | Lighting on or off; its settings |
 | Ctrl +, Ctrl - | GUI size |
 

@@ -4,7 +4,7 @@
 
 namespace
 {
-	uiTheme::hue current = uiTheme::hue::amber;
+	uiTheme::hue current = uiTheme::hue::orange;
 
 	//the hue at full strength: amber like a P3 phosphor, or an orange like Elite Dangerous's
 	ImVec4 base()
@@ -48,6 +48,17 @@ namespace uiTheme
 	float fontSize(float _scale)
 	{
 		return std::round(baseFontSize * std::max(_scale, 0.5f));
+	}
+
+	void pinRight(const pin& _at, float _scale, float _minWidth)
+	{
+		ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 8.f * _scale, _at.y), ImGuiCond_Always, ImVec2(1.f, _at.fromBottom ? 1.f : 0.f));
+		ImGui::SetNextWindowSizeConstraints(ImVec2(_minWidth, 0.f), ImVec2(FLT_MAX, _at.most));
+	}
+
+	float freeEdge(const pin& _at)
+	{
+		return ImGui::GetWindowPos().y + (_at.fromBottom ? 0.f : ImGui::GetWindowSize().y);
 	}
 
 	void apply()

@@ -1,4 +1,5 @@
 #pragma once
+#include "uiTheme.h"
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <functional>
@@ -32,10 +33,11 @@ public:
 	int level() const { return selectedLevel; }
 	sf::Vector2i tile() const { return selectedTile; }
 
-	//draws the panel pinned to the right edge of the screen with its top at _top. clears the selection if its
+	//draws the panel pinned to the right edge of the screen at _at, and returns its free edge
+	//(-1 if nothing is selected). clears the selection if its
 	//tile has gone (a level deleted, another station loaded). _heat and _fluid may be nullptr (no temperatures or
 	//liquid readings shown). call between ImGui::SFML::Update and Render
-	void draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, float _top,
+	float draw(station& _station, electricalNetwork& _power, const thermalNetwork* _heat, const fluidNetwork* _fluid, const uiTheme::pin& _at,
 		float _scale, ImFont* _font, const logisticsNetwork* _items = nullptr, const processingSystem* _machines = nullptr,
 		repairSystem* _repairs = nullptr, player* _player = nullptr, int _vessel = 0, const miningSystem* _mining = nullptr,
 		const limpetSystem* _limpets = nullptr);

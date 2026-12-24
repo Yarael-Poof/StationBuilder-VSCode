@@ -1,5 +1,6 @@
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <imgui.h>
 #include <string>
 #include <vector>
 
@@ -90,5 +91,6 @@ namespace shipView
 	//its orders off (travel, docking, parking too), and its speed taken off
 	void stop(world& _world, vessel& _ship);
 	//the strip, top middle. true if the nav map was asked for
-	bool drawStrip(world& _world, vessel& _ship, float _scale, ImFont* _font);
+	//(on a narrow screen it goes under what ends at _clearOf, the name in the top left)
+	bool drawStrip(world& _world, vessel& _ship, float _scale, ImFont* _font, ImVec2 _clearOf = ImVec2(0.f, 0.f));
 }

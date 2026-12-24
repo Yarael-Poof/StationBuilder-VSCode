@@ -142,13 +142,13 @@ namespace logisticsView
 		}
 	}
 
-	float drawLegend(const logisticsNetwork& _items, float _top, float _scale, ImFont* _font, const processingSystem* _machines)
+	float drawLegend(const logisticsNetwork& _items, const uiTheme::pin& _at, float _scale, ImFont* _font, const processingSystem* _machines)
 	{
 		const float s = _scale;
 		const ImVec2 display = ImGui::GetIO().DisplaySize;
 		if (_font)
 			ImGui::PushFont(_font);
-		ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
+		uiTheme::pinRight(_at, s);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f * s, 4.f * s));
@@ -157,11 +157,6 @@ namespace logisticsView
 			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 
 		ImGui::TextUnformatted("LOGISTICS VIEW");
-		ImGui::SameLine();
-		ImGui::TextDisabled("(I to close)");
-		ImGui::TextDisabled("tubes lit while their network moves something; item ports marked");
-		ImGui::TextDisabled("labels: kg/s into (+) or out of (-) each container or machine port");
-		ImGui::TextDisabled("machines: what each is doing, and a bar for its cycle");
 		ImGui::Separator();
 
 		int networks = int(_items.network().islands().size()), moving = 0, blocked = 0;
@@ -214,13 +209,13 @@ namespace logisticsView
 			}
 		}
 
-		const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+		const float edge = uiTheme::freeEdge(_at);
 		ImGui::End();
 		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor();
 		if (_font)
 			ImGui::PopFont();
-		return bottom;
+		return edge;
 	}
 
 	void drawInspector(const logisticsNetwork& _items, int _level, sf::Vector2i _tile, ImFont* _font)

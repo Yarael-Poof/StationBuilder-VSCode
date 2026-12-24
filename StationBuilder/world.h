@@ -340,6 +340,10 @@ public:
 	//site (charted first if there is none of it yet) and set straight down on the flat ground in its middle. the
 	//ship's number, or -1 and why
 	int debugLand(const regionKindInfo& _kind, std::string* _whyNot = nullptr);
+	//(debug) puts the player straight on a body, wherever it is: on the walkable tile nearest _near on _deck, else where a
+	//new player would start on that deck, or on the first other deck with somewhere to stand; on terrain, on its surface.
+	//false (the player left where it was) and why, if it can't stand anywhere there
+	bool debugTeleport(int _body, int _deck, const sf::Vector2i* _near = nullptr, std::string* _whyNot = nullptr);
 	//takes away every body but the station, and every region but home (before loading)
 	void clearShips();
 

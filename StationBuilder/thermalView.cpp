@@ -121,13 +121,13 @@ namespace thermalView
 		}
 	}
 
-	float drawLegend(const thermalNetwork& _heat, float _top, float _scale, ImFont* _font)
+	float drawLegend(const thermalNetwork& _heat, const uiTheme::pin& _at, float _scale, ImFont* _font)
 	{
 		const float s = _scale;
 		const ImVec2 display = ImGui::GetIO().DisplaySize;
 		if (_font)
 			ImGui::PushFont(_font);
-		ImGui::SetNextWindowPos(ImVec2(display.x - 8.f * s, _top), ImGuiCond_Always, ImVec2(1.f, 0.f));
+		uiTheme::pinRight(_at, s);
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 8.f * s));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.f * s, 4.f * s));
@@ -136,8 +136,6 @@ namespace thermalView
 			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
 
 		ImGui::TextUnformatted("HEAT VIEW");
-		ImGui::SameLine();
-		ImGui::TextDisabled("(T to close)");
 		char label[32];
 		for (double t : { -150.0, -40.0, 0.0, 20.0, 30.0, 45.0, 70.0 })
 		{
@@ -151,7 +149,7 @@ namespace thermalView
 			ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y + size * 0.5f), ImVec2(p.x + size * 1.5f, p.y + size * 0.5f), openToSpaceColour, 4.f);
 			ImGui::Dummy(ImVec2(size * 1.5f, size));
 			ImGui::SameLine();
-			ImGui::TextUnformatted("edge open to space (build a wall to stop the leak)");
+			ImGui::TextUnformatted("edge open to space");
 		}
 		ImGui::Separator();
 		if (_heat.network().nodes().empty())
@@ -165,13 +163,13 @@ namespace thermalView
 				powerView::formatPower(_heat.totalLossToSpace()).c_str());
 		}
 
-		const float bottom = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
+		const float edge = uiTheme::freeEdge(_at);
 		ImGui::End();
 		ImGui::PopStyleVar(2);
 		ImGui::PopStyleColor();
 		if (_font)
 			ImGui::PopFont();
-		return bottom;
+		return edge;
 	}
 
 	void drawInspector(const thermalNetwork& _heat, int _level, sf::Vector2i _tile, ImFont* _font, int _heading)

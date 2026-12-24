@@ -7,6 +7,7 @@
 #include "tileCatalogue.h"
 #include "turning.h"
 #include <imgui.h>
+#include "padMenu.h"
 #include "uiTheme.h"
 #include <imgui-SFML.h>
 #include <algorithm>
@@ -344,12 +345,10 @@ void blueprintTool::drawPanels(station& _station, textureManager& _textures, flo
 	{
 		if (!libraryRead)
 			reloadLibrary();
-		ImGui::SetNextWindowPos(ImVec2(170.f, 60.f * s), ImGuiCond_Appearing);
-		ImGui::SetNextWindowSize(ImVec2(560.f * s, std::min(720.f * s, display.y - 80.f * s)), ImGuiCond_Appearing);
-		if (ImGui::Begin("Blueprints (B closes)", &panelOpen, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse))
+		ImGui::SetNextWindowPos(ImVec2(236.f, 116.f * s), ImGuiCond_Appearing);
+		ImGui::SetNextWindowSize(ImVec2(560.f * s, std::min(720.f * s, display.y - 136.f * s)), ImGuiCond_Appearing);
+		if (ImGui::Begin("Blueprints", &panelOpen, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse))
 		{
-			ImGui::TextDisabled("C: copy tool (drag over tiles). Ctrl+C copies, Ctrl+V places the copy again.");
-			ImGui::TextDisabled("While placing: click to place, R turns it, Esc stops.");
 			const float picture = 110.f * s;
 			//one row: its picture, name, size and description, and buttons
 			auto row = [&](const blueprint& _b, int _id, bool _deletable) {
@@ -451,14 +450,12 @@ void blueprintTool::drawPanels(station& _station, textureManager& _textures, flo
 					row(b, 1000 + id++, true);
 				}
 				if (!any)
-					ImGui::TextDisabled("none yet: copy some tiles (C), then save the copy here");
+					ImGui::TextDisabled("none yet");
 			}
 			for (const std::string& problem : libraryProblems)
 				ImGui::TextColored(amber, "%s", problem.c_str());
 			if (ImGui::Button("Read the folder again"))
 				libraryRead = false;
-			ImGui::SameLine();
-			ImGui::TextDisabled("%s/ (a .toml file each; copy them to share)", folder.c_str());
 		}
 		menuRight = ImGui::GetWindowPos().x + ImGui::GetWindowSize().x;
 		ImGui::End();
@@ -473,17 +470,17 @@ void blueprintTool::drawPanels(station& _station, textureManager& _textures, flo
 		else
 			ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, 60.f * s), ImGuiCond_Always, ImVec2(0.5f, 0.f));
 		ImGui::Begin("blueprintNote", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+			ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 		if (state == mode::selecting)
 		{
 			if (!selected)
-				ImGui::TextUnformatted(dragging ? "Copy: let go to select these tiles" : "Copy: drag over the tiles to copy (Esc stops)");
+				ImGui::TextUnformatted(dragging ? "Copying: selecting" : "Copying");
 			else
 			{
 				const sf::Vector2i size(std::abs(dragTo.x - dragFrom.x) + 1, std::abs(dragTo.y - dragFrom.y) + 1);
 				ImGui::Text("Selected %d x %d tiles", size.x, size.y);
 				ImGui::SameLine();
-				if (ImGui::Button("Copy (Ctrl+C)"))
+				if (ImGui::Button("Copy"))
 					copySelection(_station);
 				ImGui::SameLine();
 				if (ImGui::Button("Copy and save as a blueprint..."))
@@ -498,14 +495,13 @@ void blueprintTool::drawPanels(station& _station, textureManager& _textures, flo
 				ImGui::SameLine();
 				if (ImGui::Button("Clear"))
 					selected = false;
-				ImGui::TextDisabled("drag again to select other tiles; Esc clears it");
 			}
 		}
 		else if (state == mode::placing)
 		{
 			ImGui::Text("Placing %s (%d x %d)", placing.name.c_str(), placing.size.x, placing.size.y);
 			ImGui::SameLine();
-			ImGui::TextDisabled("click to place, R turns it (turned %d), Esc stops", turns);
+			ImGui::TextDisabled("turned %d", turns);
 		}
 		if (recent)
 			ImGui::TextColored(messageProblem ? amber : green, "%s", message.c_str());

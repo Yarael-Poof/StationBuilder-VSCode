@@ -467,7 +467,7 @@ namespace walking
 		return under;
 	}
 
-	sf::Vector2i startTile(const isometricLevel& _level)
+	sf::Vector2i startTile(const isometricLevel& _level, const sf::Vector2i* _near)
 	{
 		const int w = int(_level.getSizeW()), h = int(_level.getSizeH());
 		//what to be near: the containers, else the middle of the floors
@@ -488,7 +488,9 @@ namespace walking
 						near.push_back(sf::Vector2f(float(x), float(y)));
 				});
 			}
-		if (near.empty() && floors > 0)
+		if (_near)
+			near.assign(1, sf::Vector2f(*_near));
+		else if (near.empty() && floors > 0)
 			near.push_back(floorSum / float(floors));
 		sf::Vector2i best;
 		float bestDistance = std::numeric_limits<float>::max();
@@ -527,9 +529,9 @@ namespace walking
 
 //---------------------------------------------------------------- the player ----------------------------------------------------------------
 
-bool player::placeAtStart(int _vessel, int _deck, const isometricLevel& _level)
+bool player::placeAtStart(int _vessel, int _deck, const isometricLevel& _level, const sf::Vector2i* _near)
 {
-	const sf::Vector2i start = walking::startTile(_level);
+	const sf::Vector2i start = walking::startTile(_level, _near);
 	if (start == sf::Vector2i())
 		return false;
 	vessel = _vessel;
