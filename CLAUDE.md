@@ -12,7 +12,7 @@ normal maps. Ships dock and travel between regions. Terrain (asteroids, planet s
 - `StationBuilder/content/*.toml`: every item, material, ground and kind of region. The field reference is
   `StationBuilder/content/README.md`. Keep it up to date when you add or change a field.
 - `cmake/optimised/`: the Eigen matrix solver, built optimised even in Debug.
-- `tools/`: ReadmeShots (draws the README's screenshots), SceneExport.
+- `tools/`: ReadmeShots (draws a test station's views; the README's pictures are taken in the running game), SceneExport.
 - `prototypes/`: the 2D lighting and raylib 3D prototypes, kept for reference.
 - `docs/`: screenshots for the README.
 

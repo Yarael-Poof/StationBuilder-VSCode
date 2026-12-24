@@ -2,147 +2,215 @@
 
 An isometric space-station builder in C++, using SFML and Dear ImGui. You lay out decks, rooms and machines tile by
 tile, and the station runs: power flows through the cables, rooms warm and cool, coolant carries heat out to
-radiators, and machines turn ore into metal.
+radiators, and machines turn ore into metal. Then you take a ship out: to asteroids to mine, to derelicts, and down to
+the surface of planets.
 
 The end goal is a space trading and empire game. The player will run several space stations, outposts and planetary
 bases, plus a fleet of spacecraft, and build all of them in the same tile editor.
 
-![The starting station in build mode, with the four example production chains placed round the main room](docs/screenshots/station.png)
+![The starter ship, a bulk hauler, landed on a dusty moon](docs/screenshots/landed-moon.jpg)
 
-> Early development. The world's art is placeholder
->
+> Early development. Everything shown here is in the game now, and all of it may change.
 
-## Highlights
+**Contents:** [Your first station](#your-first-station) · [Building](#building) ·
+[Simulations](#simulations) · [Ships](#ships) · [Mining](#mining) · [Planets](#planets) ·
+[Making your own content](#making-your-own-content) · [Controls](#controls) ·
+[Compiling the game](#compiling-the-game) · [Roadmap](#roadmap)
 
-### Build a station
+## Your first station
 
-- Floors, walls, cables, pipes, item tubes and machines, placed tile by tile. Cables and pipes join their neighbours
-  on their own, or can be given a fixed shape.
-- Cables, pipes and item tubes can also run under the floor (the subfloor view, U), out of the way and under
-  machines. They join the runs on the deck above them.
-- Machines can cover several tiles and turn with R. Their ports (power, liquid, items; in, out or any) show on the
-  placement preview.
-- Click a tile to open its panel: live readings, settings (switches, voltages, thermostats, recipes) and controls.
-- A player walks the decks: a cylinder for now, with an inventory of 32 slots and a hotbar of 5 (10 kg a slot), and a
-  torch that lights a little of the way ahead. Walls and machines stop it; doors and breaches let it through. It takes
-  solids from crates, and puts them back, by hand.
-- A new game starts on a derelict station: rust, holes, breaches and a broken generator. Damaged things work worse and
-  broken ones stop; the repair tool mends them over time with materials from storage. No item needs damage art: a
-  shader draws the wear over its own sprite.
+![A new game: a dark, damaged room lit by red emergency lights](docs/screenshots/derelict.jpg)
 
-### Electrical simulation
+A new game starts on a derelict: rust, holes in the floor, breached walls, a broken generator and red emergency lights.
+You are the small cylinder with the torch.
 
-![The power view: tiles coloured by voltage, cables by current, a generator's panel and a tile's readings](docs/screenshots/power.png)
+- **Repair it.** Damaged things work worse and broken ones stop. Mark them with the repair tool (F) and they mend over
+  time, using materials from storage.
+- **Carry things.** You have 32 slots and 5 hand slots, 10 kg each. Stand next to a crate to take things out or put them in.
+- **Light and power go together.** Lamps light their rooms while they have power. When it fails, they turn red.
 
-- Each tick solves the AC network as phasors with a sparse solver (Eigen), so cable resistance, voltage drop,
-  reactive power and power factor all count.
-- An overloaded generator sags, then trips after a few seconds and needs a reset. Generators at different frequencies
-  on one network fault it.
-- The power view (P) colours tiles by voltage and cables by current against their rating. Hover a tile for its
-  voltage, currents and network totals.
+With the power back on and some machines in, it can look like this:
 
-### Heat
-
-![The heat view: the walled rooms stay warm while the open production lines lose heat to space](docs/screenshots/thermal.png)
-
-- Every floored tile holds air that warms and cools. Walls insulate; an open edge loses heat to space.
-- Heaters have thermostats, generators give off waste heat and derate when hot, and loaded cables warm up.
-- The heat view (T) shows each tile's temperature, the heat crossing each of its sides, and every edge open to space.
-
-### Liquids and cooling
-
-![The liquid view: a pump drives coolant through two heat exchangers and out to a radiator panel on the hull](docs/screenshots/liquid.png)
-
-- Pipes, pumps, tanks and heat exchangers, with pressures and flows solved each tick and the liquid's temperature
-  carried along with the flow.
-- Radiators on the hull shed heat to space as εσA(T⁴ − Tₛ⁴).
-- The liquid view (L) shows the flow, tank levels, pumps and what each heat exchanger is doing.
-
-### Industry and logistics
-
-![The logistics view: an iron smelting line, with the smelter's panel showing its recipe and progress](docs/screenshots/industry.png)
-
-- Materials have a mass and density. Machines (mining intake, smelter, recycler) run recipes and need power.
-- Item tubes carry materials between machine ports and crates, and a crate can be set to take only one material.
-- The logistics view (I) shows what each tube moves, what each machine is doing, and where an output is blocked.
-
-### Blueprints, copy and paste
-
-![The Blueprints menu with the four example chains, and the Ice to water chain being placed](docs/screenshots/blueprints.png)
-
-- C selects tiles, Ctrl+C copies them and Ctrl+V pastes. Copies keep their settings, and R turns them.
-- Save a copy as a blueprint from the Blueprints menu (B). Each one is a TOML file you can share.
-- Four starting production chains come with the game: Ice to water, Iron smelting line, Powered room and Waste
-  recycling.
-
-### Decks and the outside
-
-![The exterior view: three decks of different shapes, with solar arrays, radiators and a docking jetty](docs/screenshots/exterior.png)
-
-- Stack decks of any shape: the floors you build are the hull. Risers carry cables, pipes, air and item tubes between
-  decks.
-- The exterior view (O) shows the whole station from outside, with the solar arrays, radiators and docking jetties
-  mounted on its hull.
-
-### Content editor
-
-![The content editor: the smelter's definition, a live preview of its art and ports, and the TOML it writes](docs/screenshots/editor.png)
-
-- Every item, material and recipe is defined in TOML files in [StationBuilder/content/](StationBuilder/content/).
-  You can add your own without touching the code, and F5 reloads them while the game runs.
-- F6 lists what loaded and any problems. F7 opens an in-game editor that writes the files for you, with a live
-  preview of the art and ports.
-
-### A terminal-style GUI
-
-- Dear ImGui themed like an old terminal Elite Dangerous style.
-
-## Controls
-
-| Input | What it does |
-| --- | --- |
-| Right mouse drag, mouse wheel | Move and zoom the view |
-| Left click | Place, bulldoze, or select a tile, depending on the mode |
-| Buttons on the left | Build mode, bulldoze, views, copy, blueprints, decks, exterior, save and load |
-| W, A, S, D | Walk the player (up, left, down, right on the screen); the camera follows |
-| E | Take the helm next to a ship's flight console: W and S thrust forwards and back, A and D turn (a tap turns it an eighth of the way round), Q and E slide; Esc lets go |
-| H, Tab, 1-5 | The player's torch; its inventory; the hotbar slot in hand |
-| Space, F1, F2, F3 | Pause, and run at 1x, 2x or 4x speed |
-| Page Up, Page Down | The deck above or below |
-| Insert | Terrain uncut (or its button by the deck buttons): all of the ground drawn, with nothing cut away above the deck; again to cut it at the deck's top |
-| R, Shift+R | Turn what you are placing; change a cable's or pipe's shape |
-| Delete | Bulldoze mode |
-| F | Repair tool: click or drag to mark damaged things for repair; Shift+drag calls repairs off |
-| U | Subfloor view: cables, pipes and tubes under the floor, built and bulldozed there |
-| P, T, L, I | Power, heat, liquid and logistics views |
-| O, Shift+D | Exterior view; Decks panel |
-| N | Nav map: the region from above (the station, ships, asteroids). Right click sends the picked ship there; closing the map shows it on its way; Park here puts it on the region grid |
-| M | Sector map: the regions (asteroid fields, ice fields, old relays: made from `content/regions.toml` when a ship first arrives); send a ship to another one (Travel here), or jump it there for testing |
-| W, S, A, D, Q, E | On the nav map, fly a ship in manual: thrust, back, turn, slide |
-| C, Ctrl+C, Ctrl+V, B | Copy tool, copy, paste, Blueprints menu |
-| Esc | Step back out of the current tool |
-| F4 | The guide: controls, and how things work |
-| F5, F6, F7 | Reload content, content panel, content editor |
-| F8, Shift+F8 | Screen effects on or off; orange or amber |
-| F9, Shift+F9 | Lighting on or off; its settings |
-| Ctrl +, Ctrl - | GUI size |
+![A working station: lit rooms, a glowing smelter, heaters, and steam from the heat exchangers](docs/screenshots/station.jpg)
 
 ## Building
 
-Windows with MSVC (Visual Studio 2022 or its Build Tools), CMake 3.21 or newer, and Ninja.
+![Build mode: the Industry tab open, and a crusher about to be placed with its ports marked](docs/screenshots/building.jpg)
+
+- Place floors, walls, cables, pipes, item tubes and machines tile by tile. Cables, pipes and tubes join their neighbours
+  on their own, or can be given a fixed shape.
+- Machines can cover several tiles and turn with R. The preview marks their ports: power, liquid or items, in or out.
+- Run cables, pipes and tubes under the floor (U) to keep them out of the way.
+- Stack decks of any shape. Risers carry cables, pipes, air and item tubes between them.
+- Copy and paste any part of a station, or save it as a blueprint: a small TOML file you can share.
+
+| Blueprints (B) | From outside (O) |
+| --- | --- |
+| ![The Blueprints menu with its four examples](docs/screenshots/blueprints.jpg) | ![The same station from outside, with its roofs on, solar arrays and a docking jetty](docs/screenshots/exterior.jpg) |
+
+## Simulations
+
+Everything runs on one clock, ten ticks a second, and each simulation has its own view. These are all the same station.
+
+### Power (P)
+
+![The power view: tiles coloured by voltage, and one tile's voltage and currents](docs/screenshots/power.jpg)
+
+- An AC network solved every tick, with voltage drop, reactive power and power factor.
+- An overloaded generator sags, then trips. Generators at different frequencies on one network fault it. Overloaded
+  cables heat up.
+
+### Heat (T)
+
+![The heat view: the smelter warms its hall, while floors open to space go cold](docs/screenshots/heat.jpg)
+
+- Every floored tile holds air that warms and cools. Walls insulate, and an open edge loses heat to space.
+- Heaters have thermostats. Generators give off waste heat, and give less power when they are hot.
+
+### Liquids (L)
+
+![The liquid view: a pump drives coolant round two heat exchangers and out to a radiator](docs/screenshots/liquid.jpg)
+
+- Pipes, pumps and tanks with real pressures and flows. The liquid carries its heat along with it.
+- Heat exchangers take heat out of a room, and radiators on the hull shed it to space.
+
+### Items and machines (I)
+
+![The logistics view: what each machine is doing, and the smelter's recipe and progress](docs/screenshots/industry.jpg)
+
+- Item tubes carry materials between machines and containers. A crate can be set to take only one material.
+- The view shows what each machine is doing and where an output is blocked. Above, the crusher and separator are waiting
+  because the smelter is the slowest step.
+
+**Example: rock to metal.** This is the line at the top of the picture, with the recipes in the game now:
+
+| Step | Machine | In | Out | Time |
+| --- | --- | --- | --- | --- |
+| 1 | Crusher | 4 kg stony-iron chunks | 4 kg crushed stony-iron | 6 s |
+| 2 | Magnetic separator | 4 kg crushed stony-iron | 10 kg FeNi powder, 1 kg olivine powder | 10 s |
+| 3 | Smelter | 10 kg FeNi powder | 1 kg FeNi ingot | 20 s |
+
+The smelter needs 10 kW, more than one ordinary cable can carry. Here a large generator is joined straight to it.
+
+## Ships
+
+![The hauler flying past the station and an asteroid](docs/screenshots/flight.jpg)
+
+Ships are built from the same tiles as stations, with hull plating, engines, thrusters, gyroscopes and a flight console,
+and they run the same simulations. The starter ship is a bulk hauler, 30 tiles long.
+
+- **Fly by hand:** stand by the flight console and press E. Flight is Newtonian, with real mass, thrust and fuel.
+- **Or give orders:** on the nav map (N), right click where the ship should go and the autopilot flies it there.
+- **Park** facing any of eight headings, or **dock** at a station's jetty to move cargo and liquids across.
+- **Travel** to other regions from the sector map (M): asteroid fields, ice fields, old relays and planets. It takes
+  time and fuel.
+
+| Nav map (N) | Sector map (M) |
+| --- | --- |
+| ![The nav map: a ship's course past the station](docs/screenshots/nav-map.jpg) | ![The sector map: the regions round home, and what a trip takes](docs/screenshots/sector-map.jpg) |
+
+## Mining
+
+![A small ship cutting an asteroid with its laser](docs/screenshots/mining.jpg)
+
+Park beside an asteroid with a sub-surface laser and a container. The laser cuts pieces of rock loose, and a limpet, a
+small drone with its own bay, flies out to fetch them. The hole it leaves is real: asteroids and planets are made of
+layers of ground, with seams of ore, cliffs and caves.
+
+## Planets
+
+![The hauler in orbit over a coastal world](docs/screenshots/orbit.jpg)
+
+A ship arrives in orbit. Order it to land and it goes down through the clouds and sets itself down on flat ground.
+
+![Three moments between orbit and the ground: over the planet, in the clouds, and low over the woods](docs/screenshots/descent.jpg)
+
+- Six kinds of world: dusty moons, ice moons, and temperate worlds with woods, coasts, islands or wetlands.
+- Each landing site is 256 x 256 tiles (about 512 m across) with hills, caves, day and night. Temperate worlds have
+  water and haze, and the wetlands have rain.
+- Walk out of the ship and explore. Level the ground (G) to build on it; the rock you cut goes into storage.
+
+![The hauler landed among the trees on an island](docs/screenshots/landed-isles.jpg)
+
+## Making your own content
+
+![The content editor: the smelter's definition, its art and ports, and the TOML it writes](docs/screenshots/editor.jpg)
+
+Every item, material, recipe, ground and kind of region is a few lines of TOML in
+[StationBuilder/content/](StationBuilder/content/). The smelter's recipe, for example:
+
+```toml
+[[item.smelter.recipe]]
+name = "Smelt FeNi"
+time = 20                          # seconds a cycle
+in = { ironnickel_powder = 10 }    # kg
+out = { ironnickel_ingot = 1 }
+heat = 400                         # watts given off while it works
+```
+
+- Change a file and press F5: the running game reads it again. F6 lists what loaded and any problems.
+- F7 opens an editor in the game that writes the files for you.
+- The [content README](StationBuilder/content/README.md) describes every field.
+- The [tech tree designer](tools/techtree/README.md) is a page you open in a browser. The game doesn't read its
+  files yet.
+
+## Controls
+
+F4 shows these in the game. A controller works too: the game finds an Xbox One pad or a Steam Deck by itself and shows
+its buttons in place of the keys.
+
+| Keys | What they do |
+| --- | --- |
+| **Moving about** | |
+| W A S D | Walk; the camera follows |
+| Right drag, mouse wheel | Move and zoom the view |
+| Page Up, Page Down | A deck up or down |
+| Left click | Select a tile, or use the current tool |
+| 1 to 5, Tab, H | Hand slot, inventory, torch |
+| Esc | Step back out of a tool, panel or map |
+| **Building** | |
+| R, Shift+R | Turn what you are placing; change a cable's, pipe's or tube's shape |
+| Delete | Bulldozer |
+| F, G | Repair tool; levelling tool, on a planet (hold Shift to call either off) |
+| C, Ctrl+C, Ctrl+V, B | Select tiles, copy, paste, blueprints |
+| Shift+D | Decks panel |
+| **Views** | |
+| P, T, L, I | Power, heat, liquids, items |
+| O, U, Insert | Outside; under the floor; the ground whole or cut away |
+| N, M | Nav map, sector map |
+| **Flying** (E by a flight console, Esc to let go) | |
+| W S, A D, Q E | Thrust and back, turn, slide |
+| **The game** | |
+| Space, F1, F2, F3 | Pause; 1x, 2x, 4x speed |
+| F4 | The guide |
+| F5, F6, F7 | Reload the content files, list them, edit them |
+| F8, Shift+F8 | Screen effects; orange or amber |
+| F9, Shift+F9 | Lighting; its settings |
+| Ctrl +, Ctrl - | Panel size |
+
+Build mode, save and load are buttons on the left of the screen.
+
+## Compiling the game
+
+**Windows** (MSVC from Visual Studio 2022 or its Build Tools, CMake 3.21 or newer, and Ninja):
 
 1. Install SFML 2.6 to `%USERPROFILE%\source\SFML`. Build Boost 1.87 (serialization and filesystem) staged at
    `%USERPROFILE%\source\boost_1_87_0\stage`. To use other locations, change `CMAKE_PREFIX_PATH` in
    [CMakePresets.json](CMakePresets.json).
-2. Build with `cmake --preset debug` then `cmake --build build/debug`. CMake downloads Dear ImGui, ImGui-SFML, Eigen
-   and toml++ itself.
+2. From a Visual Studio x64 command prompt, run `cmake --preset debug`, then `cmake --build build/debug`. CMake
+   downloads Dear ImGui, ImGui-SFML, Eigen and toml++ itself. The `release` preset makes a faster build.
 3. Run the game from the `StationBuilder/` folder, which holds its art, content and fonts. The VS Code launch
    configuration does this.
 
-The screenshots above come from [tools/readmeShots.cpp](tools/readmeShots.cpp). It builds a station from the example
-blueprints, runs it for five minutes of game time, and draws each view in a hidden window. To redraw them after a
-change, build it with `cmake --build build/debug --target ReadmeShots` and run `..\build\debug\ReadmeShots.exe` from
-the `StationBuilder/` folder. In VS Code, use the "README screenshots" launch configuration.
+**Linux** (Ubuntu or Debian): used for development and tests.
+
+```sh
+bash scripts/cloud-setup.sh      # installs the compiler, SFML and Boost
+cmake --preset linux-debug && cmake --build --preset linux-debug
+cd StationBuilder && ../build/linux-debug/StationBuilder
+```
+
+The screenshots here were taken in the running game, on test stations and ships made to show each part.
 
 ## Roadmap
 
