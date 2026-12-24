@@ -6,7 +6,11 @@ reads every `.toml` file here and in any subfolder, in path order, when it start
 - **F5** reads the files again while the game runs. Placed items take on the new numbers, art and settings at once.
 - **F6** opens the Content panel. It lists problems found in the files (errors in red, warnings in amber), every
   item and material, and a preview of the item you pick.
-- **F7** opens the content editor, a form for any item or material (see below). It writes these same files.
+- **The designer**, a page outside the game, has a form for everything here (see below). It writes these same files.
+
+The tech tree is beside this folder, in `progression/techtree.toml`, and read with these files. It is made with the
+designer, `tools/techtree/techtree.html` (its README has the fields). Items, recipes, materials and regions that a tech unlocks are locked until
+it is learnt. F6 always shows materials' real names.
 
 A file can hold any mix of the sections below. Splitting them into files (`power.toml`, `liquids.toml`, ...) is
 only for tidiness, so put new things wherever suits you, for example in a subfolder of your own.
@@ -22,36 +26,33 @@ TOML basics: `key = value`, text in `"quotes"`, `#` starts a comment, `[item.cab
 `{ a = 1, b = 2 }` is a small table on one line. `electrical.load = { watts = 60 }` is the same as
 `electrical = { load = { watts = 60 } }`.
 
-## The in-game editor (F7)
+## The designer
 
-The editor changes the files for you. Open it with F7, with **Edit it** in the Content panel (F6), or with the **edit**
-button by an object's name in a tile's panel.
+`tools/techtree/techtree.html` changes these files for you. Open it in Edge or Chrome, press **Open game folder** and pick
+the `StationBuilder` folder, then press **Content**. Save there, then press F5 in the game.
 
-- **The list** on the left has every item (by build menu tab) and every material. Pick one to change it, or make a new
-  one with **New item** / **New material**, or **Duplicate** the one you have open.
-- **The form** in the middle has every field below, in sections; **open all** shows them all.
-- **The preview** on the right shows the art fitted to the footprint, as the game places it, with its ports. `<` and
+- **The list** on the left has every item (by build menu tab), material, ground and place (`[region]`). Pick one to change
+  it, or make a new one with **+ New** or **Duplicate**.
+- **The form** in the middle has the fields below, in sections. A green star marks a section with something in it.
+- **The picture** on the right shows the art fitted to the footprint, as the game places it, with its ports. `<` and
   `>` turn it. **Click a face** of the footprint to add a port there (it carries what "new ports carry" says). Click a
   port again to change which way it goes. Right-click a port to remove it.
-- Below the preview are the **problems** the loader would find as you type, and **the TOML it writes**. Save is
-  only allowed with no errors.
-- **Save** writes the item's table into its file, then reloads everything as F5 does. A new item goes in the file
-  picked at the bottom: any content file, or a new one (`content/custom.toml` unless you choose).
-- **Revert** goes back to what the file has. **Delete...** takes the table out of its file.
+- Below it are the **problems** the game would find, what uses the thing, the tech that unlocks it, and **the text it
+  writes**. Nothing is saved while something changed has an error.
+- **Undo** and **Redo** go back over every change. **Revert** goes back to what the file has. **Take out** takes the thing
+  out of its file.
 
 What saving does to a file:
 
-- Only that item's table (and its recipe tables) is replaced. Everything else in the file stays exactly as it was.
-- Comments above the table stay. Comments inside it are lost, because the table is written out again from the form.
-- Fields left at their defaults are not written.
-- The first time a file is changed while the game runs, its old text is kept beside it as `<file>.bak`. The game
-  doesn't read `.bak` files.
-- An item's key can't be changed once it exists, because saves refer to it by its key. Duplicate it to make one with
-  a new key.
-- Changing an item's layer, wall edge or footprint, or whether it is a machine, is saved. The game still needs a
-  restart to use it, as with F5.
+- Only the values that changed are replaced. The rest of the file, and the comments, stay as they were.
+- A new thing goes in the file you pick, `content/custom.toml` unless you choose.
+- The first time a file is saved, its old text is kept beside it as `<file>.bak`. The game doesn't read `.bak` files.
+- If a thing was also changed in the file since the page read it, the page asks before replacing it.
+- A key can't be changed once it is saved, because saves refer to things by it. Duplicate it to make one with a new key.
+- Changing an item's layer, wall edge or footprint, or whether it is a machine, needs a restart of the game. F5 isn't
+  enough.
 
-The editor doesn't change families (`[turns]`, `[kinds]`), the menu's tab order or aliases: edit those in the files.
+It doesn't change families (`[turns]`, `[kinds]`), the menu's tab order or aliases: edit those in the files.
 
 ---
 
@@ -397,7 +398,7 @@ mass is every item's `kg` plus what its tanks and containers hold, at the items'
   240) on its own cells, which fill again on its bay. Give the bay an `on` setting to call it back and keep it in.
 - **`helm = true`:** a flight console. A ship takes orders, autopilot or manual, only while one has power.
 - **Delta-v:** the panel shows `exhaust_velocity x ln(mass / dry mass)` for the fuel aboard.
-- **The editor (F7):** all of these are in its "Ship" section, with the fuel picked from the liquids (or electricity),
+- **The designer:** all of these are in its "Ship parts and mass" section, with the fuel picked from the liquids (or electricity),
   the item's own mass, and its docking point.
 
 ## Docking
@@ -629,7 +630,7 @@ emits = { kind = "smoke", at = [64, 18], follows = "working" }
 | `follows` | `"always"` | What drives it, as for `light` (for example, smoke only while a machine works). |
 | `rate` | `1` | 1 is 12 puffs of steam a second, or 7 of smoke. |
 
-The F7 editor has all of these under **Light: its light, its glow, steam or smoke**.
+The designer has all of these under **Light, glow, steam and smoke**.
 
 ### The art's maps: making the textures for the lighting
 
@@ -687,7 +688,7 @@ Heights come from the art's outline either way, so the map only needs the colour
 
 #### Making one
 
-1. Open the item in the editor (F7). Under **Light**, press **write the made normal map**. This saves the game's own
+1. Open the item in the designer. Under **Light, glow, steam and smoke**, press **Write a normal map**. This saves the game's own
    map beside the art (`tiles/<art>_normal.png`) as a start.
 2. Open it in any paint program with layers: Aseprite, Krita, GIMP, Photoshop. It is easiest with the art on a layer
    under it, at half opacity. Paint over the made map using the colours above, with flat colour and no soft edges.
@@ -764,7 +765,7 @@ warning (the item still loads). As shipped, these list iron:
 | Generators | 60 kg each |
 | Heater | 10 kg |
 
-The F7 editor has this under **Repair: what mending it takes**.
+The designer has this under **Repair**.
 
 ### How damage looks
 
@@ -889,6 +890,7 @@ tabs = ["Floors", "Walls", "Cables"]   # tabs in this order; any others follow i
 | `name` | Shown in panels | the key |
 | `phase` | `"solid"`, `"liquid"` or `"gas"` | required |
 | `colour` | `"#rrggbb"`, used in the views | white |
+| `icon` | A picture for it in the panels, e.g. `"tiles/parts/chips.png"`. Any size, on a clear background; the empty edges are cut off | a square of its `colour` |
 | `density` | kg/m3 (solids: as they pack, gaps included) | required |
 | `heat_capacity` | J/(kg K) | required |
 
@@ -897,6 +899,20 @@ J/K, the coolant 3531 J/K) sets how much heat each litre carries away from an ex
 the pipes in the liquid view. A liquid can be added with no code: give it a `[material]` table, and a tank with
 `liquid = "<its key>"` to start it off. Solids are what containers hold (`storage`). Their `density`, as they pack
 with the gaps, sets how many litres each kg takes up.
+
+Parts that are made to be used by other machines, such as electronic components, are solid materials too. They are kept in
+containers, moved by tubes, carried by hand and named in recipes, repairs and the tech tree like any other, in kg, and
+can't be placed. Give them an `icon`:
+
+```toml
+[material.electronics]
+name = "Electronic components"
+phase = "solid"
+colour = "#3f9a5f"
+icon = "tiles/parts/electronics.png"
+density = 900
+heat_capacity = 800
+```
 
 ---
 

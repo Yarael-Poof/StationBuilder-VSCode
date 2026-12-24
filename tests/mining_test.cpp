@@ -67,7 +67,7 @@ int main()
     const tileTypeInfo* type = findTileType("miningLaser");
     check(type && type->mining.isLaser() && type->mining.reach > 0.0, "the sub-surface laser is read from the content files");
     if (!type) return 1;
-    check(contentWriter::itemText(*type).find("mining = {") != std::string::npos, "the editor writes its mining field");
+    check(contentWriter::itemText(*type).find("mining = {") != std::string::npos, "written back: its mining field");
 
     // ---- cutting asteroids up, piece by piece, to nothing ----
     const std::vector<std::pair<std::string, double>> mix = { { "rock", 70 }, { "ironRock", 22 }, { "iceRock", 8 } };

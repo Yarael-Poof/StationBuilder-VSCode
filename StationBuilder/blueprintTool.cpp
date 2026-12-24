@@ -4,6 +4,7 @@
 #include "machineView.h"
 #include "station.h"
 #include "textureManager.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include "turning.h"
 #include <imgui.h>
@@ -223,6 +224,14 @@ void blueprintTool::update(station& _station, sf::Vector2i _hovered, bool _inLev
 	}
 	else if (state == mode::placing && _leftPressed && !_guiWantsMouse && _inLevel)
 	{
+		//parts the player can't build yet: none of it is placed
+		for (const blueprintObject& object : placing.objects)
+			if (!progression::canBuild(object.key))
+			{
+				const tileTypeInfo* type = findTileType(object.key);
+				say("can't be built yet: " + (type ? type->name : object.key) + " needs " + progression::techFor(object.key), true);
+				return;
+			}
 		const blueprints::pasteResult result = blueprints::paste(*_station.getCurrentIsoLevel(), placing, placing.originFor(_hovered));
 		std::string text = "placed " + std::to_string(result.placed);
 		if (result.already > 0)

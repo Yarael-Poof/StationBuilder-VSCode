@@ -54,7 +54,7 @@ namespace guide
 					{ "Ctrl +, Ctrl -", "bigger or smaller panels" },
 					{ "F8, Shift+F8", "screen glow, screen colour" },
 					{ "F9, Shift+F9", "lighting, its settings" },
-					{ "F5  F6  F7", "read the content files again, list them, edit them" },
+					{ "F5  F6", "read the content files and the tech tree again, list them" },
 				} },
 			} },
 			{ "Building", {
@@ -134,7 +134,7 @@ namespace guide
 				} },
 				{ "Lighting settings", {
 					{ "", "Ambient is the light everywhere; the views keep at least their own. The sun lights what is out in the open: terrain, roofs, hulls, and floors with no walls round them." },
-					{ "", "Items' lights are set in the content files, or in the editor (F7)." },
+					{ "", "Items' lights are set in the content files." },
 				} },
 				{ "Risers", {
 					{ "", "Switching what a riser carries switches the whole shaft." },

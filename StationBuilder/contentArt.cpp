@@ -3,6 +3,7 @@
 #include "textureManager.h"
 #include "lineArt.h"
 #include "station.h"
+#include <algorithm>
 #include <map>
 
 namespace
@@ -78,6 +79,33 @@ namespace content
 			sf::Image flat;
 			if (footprint::slanted(type) && flat.loadFromFile(type.art))
 				_textures.addTexture(type.key + "@0d", slantedArt(flat, type.layer == tileLayer::background));
+		}
+		//the materials' icons, without the empty edges round them
+		for (materialInfo& material : catalogueStore::materials())
+		{
+			material.iconTexture = nullptr;
+			if (material.removed || material.icon.empty())
+				continue;
+			sf::Image icon;
+			const std::string key = "material:" + material.key;
+			if (!icon.loadFromFile(material.icon) || !_textures.addTexture(key, icon))
+			{
+				addMessage({ false, material.origin, "icon: can't load \"" + material.icon + "\" (its colour is shown)" });
+				continue;
+			}
+			const sf::Vector2i size(icon.getSize());
+			sf::Vector2i first = size, last(-1, -1);
+			for (int y = 0; y < size.y; y++)
+				for (int x = 0; x < size.x; x++)
+					if (icon.getPixel(x, y).a > 0)
+					{
+						first = sf::Vector2i(std::min(first.x, x), std::min(first.y, y));
+						last = sf::Vector2i(std::max(last.x, x), std::max(last.y, y));
+					}
+			if (last.x < 0)
+				continue;   //(an empty picture)
+			material.iconArea = sf::IntRect(first, last - first + sf::Vector2i(1, 1));
+			material.iconTexture = _textures.getTexture(key);
 		}
 		//the versions with only some arms: cut from four-way art, or the item drawn over another item's arms
 		for (const tileTypeInfo& type : tileCatalogue())

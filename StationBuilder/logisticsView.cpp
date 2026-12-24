@@ -1,4 +1,6 @@
 #include "logisticsView.h"
+#include "progression.h"
+#include "materialIcon.h"
 #include "logistics.h"
 #include "processing.h"
 #include "tileObject.h"
@@ -40,15 +42,6 @@ namespace
 		char text[32];
 		snprintf(text, sizeof(text), "%+.2f kg/s", _kgPerSecond);
 		return text;
-	}
-	void swatch(sf::Color _colour, const char* _text)
-	{
-		const float size = ImGui::GetTextLineHeight();
-		const ImVec2 p = ImGui::GetCursorScreenPos();
-		ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + size, p.y + size), IM_COL32(_colour.r, _colour.g, _colour.b, 255));
-		ImGui::Dummy(ImVec2(size, size));
-		ImGui::SameLine();
-		ImGui::TextUnformatted(_text);
 	}
 }
 
@@ -183,9 +176,9 @@ namespace logisticsView
 		for (const auto& [material, rate] : materials)
 		{
 			char text[96];
-			snprintf(text, sizeof(text), "%s: %.2f kg/s", material->name.c_str(), rate);
+			snprintf(text, sizeof(text), "%s: %.2f kg/s", progression::nameOf(*material).c_str(), rate);
 			ImGui::SameLine();
-			swatch(material->colour, text);
+			materialIcon::line(*material, text);
 		}
 		if (blocked > 0)
 			ImGui::TextColored(red, "%d %s blocked: nothing on the network takes %s (no room, or filters)", blocked, blocked == 1 ? "output" : "outputs",
@@ -234,8 +227,8 @@ namespace logisticsView
 		for (const auto& [material, rate] : island.materials)
 		{
 			char text[96];
-			snprintf(text, sizeof(text), "%s: %.2f kg/s", material->name.c_str(), rate);
-			swatch(material->colour, text);
+			snprintf(text, sizeof(text), "%s: %.2f kg/s", progression::nameOf(*material).c_str(), rate);
+			materialIcon::line(*material, text);
 		}
 		for (const logisticsEndpoint& endpoint : _items.endpoints())
 		{

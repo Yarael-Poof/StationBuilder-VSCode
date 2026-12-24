@@ -1,5 +1,7 @@
 #include "contentPanel.h"
+#include "materialIcon.h"
 #include "content.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include "textureManager.h"
 #include <imgui.h>
@@ -108,6 +110,7 @@ void contentPanel::notice(const std::string& _text, bool _problem)
 
 void contentPanel::draw(textureManager* _textures, float _scale, ImFont* _font)
 {
+	const progression::realNames plain;   //what the files say, learnt or not
 	const float s = _scale;
 	const ImVec2 display = ImGui::GetIO().DisplaySize;
 	if (_font)
@@ -181,22 +184,10 @@ void contentPanel::draw(textureManager* _textures, float _scale, ImFont* _font)
 					ImGui::BeginChild("itemDetails", ImVec2(0.f, 0.f), true);
 					if (const tileTypeInfo* type = findTileType(selectedItem))
 					{
-						if (onEditItem && ImGui::Button("Edit it (F7 editor)"))
-							onEditItem(type->key);
-						if (onNewItem)
-						{
-							ImGui::SameLine();
-							if (ImGui::Button("New item"))
-								onNewItem();
-						}
 						itemDetails(*type, _textures, s);
 					}
 					else
-					{
 						ImGui::TextDisabled("pick an item on the left");
-						if (onNewItem && ImGui::Button("New item"))
-							onNewItem();
-					}
 					ImGui::EndChild();
 					ImGui::EndTabItem();
 				}
@@ -206,22 +197,12 @@ void contentPanel::draw(textureManager* _textures, float _scale, ImFont* _font)
 						ImGui::TextDisabled("no materials: add [material.<key>] tables");
 					for (const materialInfo& material : materialCatalogue())
 					{
-						const float size = ImGui::GetTextLineHeight();
-						const ImVec2 p = ImGui::GetCursorScreenPos();
-						ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + size, p.y + size),
-							IM_COL32(material.colour.r, material.colour.g, material.colour.b, 255));
-						ImGui::Dummy(ImVec2(size, size));
-						ImGui::SameLine();
+						materialIcon::line(material, "");
+						ImGui::SameLine(0.f, 0.f);
 						ImGui::Text("%s (%s): %s, %g kg/m3, %g J/(kg K)%s", material.name.c_str(), material.key.c_str(), phaseName(material.state),
 							material.density, material.heatCapacity, material.removed ? "  [no longer in the files]" : "");
 						ImGui::SameLine();
 						ImGui::TextDisabled("%s", material.origin.c_str());
-						if (onEditMaterial)
-						{
-							ImGui::SameLine();
-							if (ImGui::SmallButton(("edit##" + material.key).c_str()))
-								onEditMaterial(material.key);
-						}
 					}
 					ImGui::EndTabItem();
 				}

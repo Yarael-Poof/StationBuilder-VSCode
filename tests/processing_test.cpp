@@ -293,6 +293,30 @@ int main()
         check(!findTileType("noPort") && !findTileType("boxMaker"), "items with errors are left out");
     }
 
+    // ---- crafted parts: one machine makes them, a crate keeps them, another machine uses them ----
+    {
+        const std::string ports = "ports = [ { tile = [0, 0], side = \"UL\", carries = \"items\", flow = \"in\" }, { tile = [0, 0], side = \"LR\", carries = \"items\", flow = \"out\" } ]\n";
+        content::load(folder("parts", { { "parts.toml",
+            "[material.chips]\nname = \"Electronic components\"\nphase = \"solid\"\nicon = \"tiles/crate.png\"\ndensity = 900\nheat_capacity = 800\n\n"
+            "[item.press]\nart = \"tiles/crate.png\"\n" + ports + "[[item.press.recipe]]\ntime = 2\nin = { iron = 4 }\nout = { chips = 1 }\n\n"
+            "[item.bench]\nart = \"tiles/crate.png\"\n" + ports + "[[item.bench.recipe]]\ntime = 2\nin = { chips = 2 }\nout = { slag = 2 }\n" } }));
+        check(content::lastReport().errors() == 0, "a part and the machines that make and use it load");
+        for (const char* key : { "press", "bench" }) tm.addTexture(key, "no_such_file.png");
+        station st(&tm); st.appendNewIsoLevel(12, 5, 64, "floor");
+        put(st, 1, 2, "crate"); put(st, 2, 2, "tube"); put(st, 3, 2, "press"); put(st, 4, 2, "tube"); put(st, 5, 2, "bench"); put(st, 6, 2, "tube"); put(st, 7, 2, "crate");
+        tileObject* from = find(st, 1, 2, "crate");
+        tileObject* to = find(st, 7, 2, "crate");
+        storage::put(*from, *findMaterial("iron"), 40);
+        logisticsNetwork items(st);
+        processingSystem machines(st, nullptr, nullptr, nullptr);
+        items.update(); machines.update();
+        for (int i = 0; i < 1500; i++) { items.tick(dt); machines.tick(dt); }
+        //(a machine on one tile joins the tubes either side of it, so what it makes goes to both crates)
+        const double made = storage::amountOf(*to, "slag") + storage::amountOf(*from, "slag");
+        check(near(made, 10, 1e-3) && storage::amountOf(*from, "iron") == 0.0, "40 kg of iron, through 10 kg of components, to 10 kg of what they are used for: " + f(made));
+        check(near(storage::put(*to, *findMaterial("chips"), 5), 5) && near(storage::amountOf(*to, "chips"), 5), "a crate keeps components");
+    }
+
     std::cout << (failures == 0 ? "all passed" : std::to_string(failures) + " failed") << "\n";
     return failures == 0 ? 0 : 1;
 }

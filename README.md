@@ -134,7 +134,7 @@ A ship arrives in orbit. Order it to land and it goes down through the clouds an
 
 ## Making your own content
 
-![The content editor: the smelter's definition, its art and ports, and the TOML it writes](docs/screenshots/editor.jpg)
+![The designer: the smelter's definition, its art and ports, and the TOML it writes](docs/screenshots/editor.jpg)
 
 Every item, material, recipe, ground and kind of region is a few lines of TOML in
 [StationBuilder/content/](StationBuilder/content/). The smelter's recipe, for example:
@@ -149,10 +149,9 @@ heat = 400                         # watts given off while it works
 ```
 
 - Change a file and press F5: the running game reads it again. F6 lists what loaded and any problems.
-- F7 opens an editor in the game that writes the files for you.
+- The [designer](tools/techtree/README.md) is a page you open in a browser. It writes the files for you, and the tech tree
+  too. Save there, then press F5.
 - The [content README](StationBuilder/content/README.md) describes every field.
-- The [tech tree designer](tools/techtree/README.md) is a page you open in a browser. The game doesn't read its
-  files yet.
 
 ## Controls
 
@@ -183,7 +182,7 @@ its buttons in place of the keys.
 | **The game** | |
 | Space, F1, F2, F3 | Pause; 1x, 2x, 4x speed |
 | F4 | The guide |
-| F5, F6, F7 | Reload the content files, list them, edit them |
+| F5, F6 | Reload the content files and the tech tree, list them |
 | F8, Shift+F8 | Screen effects; orange or amber |
 | F9, Shift+F9 | Lighting; its settings |
 | Ctrl +, Ctrl - | Panel size |

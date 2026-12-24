@@ -448,7 +448,8 @@ namespace contentWriter
 		return "[material." + _m.key + "]\n"
 			"name = " + quoted(_m.name) + "\n"
 			"phase = " + quoted(phaseName(_m.state)) + "\n"
-			"colour = " + quoted(colour) + "\n"
+			"colour = " + quoted(colour) + "\n" +
+			(_m.icon.empty() ? "" : "icon = " + quoted(_m.icon) + "\n") +
 			"density = " + number(_m.density) + "\n"
 			"heat_capacity = " + number(_m.heatCapacity);
 	}

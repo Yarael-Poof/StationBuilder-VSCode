@@ -31,7 +31,7 @@
 #include "lineArt.h"
 #include "content.h"
 #include "contentPanel.h"
-#include "contentEditor.h"
+#include "progression.h"
 #include "world.h"
 #include "navView.h"
 #include "shipView.h"
@@ -432,19 +432,15 @@ int main()
     //for any sprite of any level.
     textureManager textureMaster;
     // every item, material and family comes from the content files (content/*.toml, see content/README.md), and
-    // each item's art is registered under its key from there. F5 reads them again while the game runs, F6 shows them
+    // each item's art is registered under its key from there. F5 reads them again while the game runs, and the tech tree
+    // with them (both made with tools/techtree/techtree.html), F6 shows them
     const std::string contentFolder = "content";
     contentPanel contentWindow;
-    // F7: the content editor, a form for an item's or material's definition that writes it into its file and reloads.
-    // the content panel (F6) and the tile panel's "edit" buttons open it on an item
-    contentEditor editor(contentFolder);
-    contentWindow.onEditItem = [&](const std::string& _key) { editor.editItem(_key); };
-    contentWindow.onEditMaterial = [&](const std::string& _key) { editor.editMaterial(_key); };
-    contentWindow.onNewItem = [&]() { editor.newItem(); };
-    selection.onEditDefinition = [&](const std::string& _key) { editor.editItem(_key); };
     content::load(contentFolder);
     content::loadArt(textureMaster);
     miningView::loadArt(textureMaster);
+    // a new game knows only the techs known from the start (progression.h); loading a save puts back what it knew
+    progression::newGame();
     if (content::lastReport().errors() > 0)
         contentWindow.open();
     if (!findTileType("empty") || !textureMaster.hasTexture("empty"))
@@ -500,8 +496,6 @@ int main()
         _to.layout.setCurrentLevel(std::clamp(_theirDeck >= 0 ? _theirDeck : level, 0, _to.layout.getLayerListSize() - 1));
         universe.requestView(universe.numberOf(_to));
     };
-    // a content change saved from the editor reaches the station and every ship
-    editor.allStations = [&]() { return universe.stations(); };
 
     //isometricLevel layerOne(&textureMaster,40,40,64);
     //layerOne.fillFloors();
@@ -896,7 +890,7 @@ int main()
                     showGuide = !showGuide;
                 else if (event.key.code == sf::Keyboard::F5)
                 {
-                    // the content files again: every item's numbers, art and settings, live
+                    // the content files and the tech tree again: every item's numbers, art and settings, live
                     const content::report& report = content::reload(contentFolder, universe.stations(), textureMaster);
                     contentWindow.notice(content::summaryLine(report), report.errors() > 0);
                     if (report.errors() > 0)
@@ -905,10 +899,6 @@ int main()
                 else if (event.key.code == sf::Keyboard::F6)
                 {
                     contentWindow.toggle();
-                }
-                else if (event.key.code == sf::Keyboard::F7)
-                {
-                    editor.toggle();
                 }
                 else if (event.key.code == sf::Keyboard::F8)
                 {
@@ -1588,6 +1578,8 @@ int main()
                     const std::string key = buildBar.placementKey();
                     if (!key.empty() && here.kind == bodyKind::asteroid)
                         buildBar.warnAt(tileCoords, "nothing is built on an asteroid");   // (solid rock, and no EVA yet)
+                    else if (!key.empty() && !progression::canBuild(key))
+                        buildBar.warnAt(tileCoords, "you haven't learnt to build this: it needs " + progression::techFor(key));
                     else if (!key.empty() && !buildBar.placesHere())
                         buildBar.warnAt(tileCoords, "only cables, pipes and item tubes go under the floor");
                     else if (!key.empty() && HaxelPort.getCurrentIsoLevel()->waterUnder(hoveredTile))
@@ -1740,7 +1732,7 @@ int main()
                             const materialInfo* mat = findMaterial(m.material);
                             char text[160];
                             snprintf(text, sizeof(text), "%s %.1f t of %s (%.1f t in store)", m.cut ? "cuts" : "fills with", m.kg / 1000.0,
-                                mat ? mat->name.c_str() : m.material.c_str(), here.levelling.inStore(m.material) / 1000.0);
+                                mat ? progression::nameOf(*mat).c_str() : m.material.c_str(), here.levelling.inStore(m.material) / 1000.0);
                             lines.push_back(text);
                         }
                     }
@@ -1756,7 +1748,6 @@ int main()
         buildBar.drawWarning(window, HaxelPort.getCurrentIsoLevel());
         // F6: the content files' items, materials and problems; and the notice after an F5 reload
         contentWindow.draw(&textureMaster, panelScale, fonts.panel);
-        editor.draw(HaxelPort, textureMaster, contentWindow, panelScale, fonts.panel);
         // the sun of the region on screen (the panel can change it)
         lighting.sun = universe.viewed().region >= 0 ? &universe.regionAt(universe.viewed().region).sun : here.region < 0 && planet.on ? &nearingSun : nullptr;
         lighting.gameSeconds = simulation.getSimTime();
@@ -1882,6 +1873,41 @@ int main()
                         }
                     }
                 }
+                // the tech tree: everything unlocked, or each tech learnt or forgotten at once, whatever it needs
+                ImGui::Separator();
+                ImGui::TextUnformatted("DEBUG: TECH TREE");
+                if (progression::techs().empty())
+                    ImGui::TextUnformatted("no progression/techtree.toml: nothing is locked");
+                else
+                {
+                    bool all = progression::everything();
+                    if (ImGui::Checkbox("Everything unlocked", &all))
+                        progression::setEverything(all);
+                    ImGui::BeginDisabled(all);
+                    ImGui::BeginChild("##debugTechs", ImVec2(300.f * panelScale, std::min(8.f, float(progression::techs().size())) * ImGui::GetFrameHeightWithSpacing()));
+                    for (const progression::techInfo& tech : progression::techs())
+                    {
+                        bool known = progression::knows(tech.key);
+                        ImGui::BeginDisabled(tech.start);
+                        if (ImGui::Checkbox((tech.name + "##tech_" + tech.key).c_str(), &known))
+                        {
+                            if (!known)
+                                progression::forget(tech.key);
+                            else
+                            {
+                                progression::learn(tech.key);
+                                std::string news = "learnt " + tech.name;
+                                for (const std::string& kind : tech.regions)
+                                    if (const int place = universe.chart(kind, std::uint32_t(std::random_device{}())); place >= 0)
+                                        news += ", " + universe.regionAt(place).name + " is on the sector map";
+                                contentWindow.notice(news, false);
+                            }
+                        }
+                        ImGui::EndDisabled();
+                    }
+                    ImGui::EndChild();
+                    ImGui::EndDisabled();
+                }
                 ImGui::End();
                 ImGui::PopFont();
             }
@@ -1936,7 +1962,7 @@ int main()
                 if (waiting && zoom > 0.6f)
                 {
                     const materialInfo* m = findMaterial(job.waitingFor);
-                    const std::string text = "needs " + (m ? m->name : job.waitingFor);
+                    const std::string text = "needs " + (m ? progression::nameOf(*m) : job.waitingFor);
                     draw->AddText(ImVec2(lo.x, hi.y + 2.f), IM_COL32(255, 190, 50, 255), text.c_str());
                 }
             }
@@ -1964,7 +1990,7 @@ int main()
                 if (waiting && zoom > 0.6f)
                 {
                     const materialInfo* m = findMaterial(job.waitingFor);
-                    const std::string name = m ? m->name : job.waitingFor;
+                    const std::string name = m ? progression::nameOf(*m) : job.waitingFor;
                     const std::string text = job.waitingForRoom ? "no room for " + name : "needs " + name;
                     draw->AddText(ImVec2(lo.x, hi.y + 2.f), IM_COL32(255, 190, 50, 255), text.c_str());
                 }

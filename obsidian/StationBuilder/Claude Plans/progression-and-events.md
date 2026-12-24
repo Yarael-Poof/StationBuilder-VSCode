@@ -10,6 +10,7 @@ ships get a scanner that shows what an asteroid is made of. The details are prop
 - `StationBuilder/progression/techtree.toml` and `events.toml`, written by the designer (`tools/techtree/`, format in its README).
 - Read at the start and by F5. Problems are listed in the content panel (F6), as for the content files.
 - With no `techtree.toml`, everything is unlocked, as now.
+- New games' regions leave out kinds a tech unlocks.
 
 ## What a locked thing does
 
@@ -79,7 +80,8 @@ events that have happened or are waiting, and open objectives. A save from befor
 
 ## Steps, stopping after each for testing
 
-1. Load the tree, lock what it unlocks, save progress, and the debug switches.
+1. Load the tree, lock what it unlocks, save progress, and the debug switches. Built 24 Dec 2026, waiting for Mike's test
+   in the game: `progression.h/.cpp`, `progression_test`.
 2. The asteroid scanner, and keeping track of what has been found.
 3. The tech tree panel.
 4. The research console, with its costs and time, broken on the starting station.

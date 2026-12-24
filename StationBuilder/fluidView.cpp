@@ -6,6 +6,8 @@
 #include "thermalView.h"
 #include "powerView.h"
 #include "isometricLevel.h"
+#include "progression.h"
+#include "materialIcon.h"
 #include "tileCatalogue.h"
 #include <imgui.h>
 #include "uiTheme.h"
@@ -46,19 +48,10 @@ namespace
 	{
 		std::string names;
 		for (const materialInfo* liquid : _fluid.islandLiquidTypes(_island))
-			names += (names.empty() ? "" : " + ") + liquid->name;
+			names += (names.empty() ? "" : " + ") + progression::nameOf(*liquid);
 		return names.empty() ? "no liquid" : names;
 	}
 	//a coloured square followed by text, in a panel
-	void swatch(sf::Color _colour, const char* _text)
-	{
-		const float size = ImGui::GetTextLineHeight();
-		const ImVec2 p = ImGui::GetCursorScreenPos();
-		ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + size, p.y + size), toImGui(_colour));
-		ImGui::Dummy(ImVec2(size, size));
-		ImGui::SameLine();
-		ImGui::TextUnformatted(_text);
-	}
 }
 
 namespace fluidView
@@ -285,9 +278,9 @@ namespace fluidView
 		for (const auto& [liquid, litres] : held)
 		{
 			char text[96];
-			snprintf(text, sizeof(text), "%s: %.0f L", liquid->name.c_str(), litres);
+			snprintf(text, sizeof(text), "%s: %.0f L", progression::nameOf(*liquid).c_str(), litres);
 			ImGui::SameLine();
-			swatch(liquid->colour, text);
+			materialIcon::line(*liquid, text);
 		}
 		ImGui::Text("pumps: %d running of %d", running, int(_fluid.pumps().size()));
 		ImGui::Text("heat exchangers: taking %s from the air, giving %s", powerView::formatPower(fromAir).c_str(), powerView::formatPower(toAir).c_str());
@@ -346,7 +339,7 @@ namespace fluidView
 		for (const fluidTank& tank : _fluid.tanks())
 		{
 			if (tank.node == node)
-				ImGui::Text("Tank: %s %.0f of %.0f L%s", tank.liquid ? tank.liquid->name.c_str() : "empty,", tank.contents, tank.capacity,
+				ImGui::Text("Tank: %s %.0f of %.0f L%s", tank.liquid ? progression::nameOf(*tank.liquid).c_str() : "empty,", tank.contents, tank.capacity,
 					std::abs(tank.outflow) > 1e-4 ? (tank.outflow > 0 ? ", emptying" : ", filling") : "");
 		}
 		for (const fluidPump& pump : _fluid.pumps())

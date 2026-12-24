@@ -1,3 +1,4 @@
+#include "progression.h"
 #include "tileCatalogue.h"
 #include "turning.h"
 #include <algorithm>
@@ -486,7 +487,7 @@ namespace recipes
 		std::string nameOf(const std::string& _material)
 		{
 			const materialInfo* material = findMaterial(_material);
-			return material ? material->name : _material;
+			return material ? progression::nameOf(*material) : _material;
 		}
 	}
 
@@ -1133,7 +1134,7 @@ namespace shipParts
 		};
 		auto fuelName = [](const std::string& _key) {
 			const materialInfo* m = findMaterial(_key);
-			return m ? m->name : _key;
+			return m ? progression::nameOf(*m) : _key;
 		};
 		const engineProperties& e = _type.engine;
 		if (e.isEngine())

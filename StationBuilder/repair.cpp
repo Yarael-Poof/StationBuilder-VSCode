@@ -1,5 +1,6 @@
 #include "repair.h"
 #include "station.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include <algorithm>
 #include <cmath>
@@ -190,7 +191,7 @@ std::string repairSystem::costText(const tileObject& _object, bool _fromWhereItI
 	for (const auto& [material, kg] : _object.type->repairCost)
 	{
 		const materialInfo* m = findMaterial(material);
-		text += (text.empty() ? "" : ", ") + kgText(_fromWhereItIs ? kg * _object.damage() : kg) + " of " + (m ? m->name : material);
+		text += (text.empty() ? "" : ", ") + kgText(_fromWhereItIs ? kg * _object.damage() : kg) + " of " + (m ? progression::nameOf(*m) : material);
 	}
 	return (_fromWhereItIs ? "repair takes " : "a full repair takes ") + text;
 }

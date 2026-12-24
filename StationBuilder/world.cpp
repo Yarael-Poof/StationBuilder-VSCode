@@ -1,4 +1,5 @@
 #include "world.h"
+#include "progression.h"
 #include "simulation.h"
 #include "gameManager.h"
 #include "decks.h"
@@ -1019,7 +1020,7 @@ namespace
 	{
 		const std::vector<regionKindInfo>& kinds = regionKindCatalogue();
 		auto counts = [&](const regionKindInfo& _k) {
-			return _k.weight > 0.0 && (!_withAsteroids || _k.asteroidsMax > 0);
+			return _k.weight > 0.0 && progression::knowsPlace(_k.key) && (!_withAsteroids || _k.asteroidsMax > 0);
 		};
 		double total = 0.0;
 		for (const regionKindInfo& k : kinds)
@@ -1070,6 +1071,15 @@ void world::startingRegions(std::uint32_t _seed)
 		placed.push_back(at);
 		addRegionOfKind(*kind, mixed(seed, 19), at);
 	}
+}
+
+int world::chart(const std::string& _kind, std::uint32_t _seed)
+{
+	const regionKindInfo* kind = findRegionKind(_kind);
+	if (!kind || std::any_of(regions.begin(), regions.end(), [&](const region& _r) { return _r.kind == _kind; }))
+		return -1;
+	const double angle = 6.2831853 * unit(_seed, 7), distance = regionTuning::nearestMm + (regionTuning::farthestMm - regionTuning::nearestMm) * unit(_seed, 11);
+	return addRegionOfKind(*kind, mixed(_seed, 23), vec2(std::cos(angle), std::sin(angle)) * distance);
 }
 
 int world::addTestRegion(std::uint32_t _seed)
@@ -2149,6 +2159,7 @@ namespace worldFiles
 			}
 			out << (first ? "]\n" : "\n]\n");
 		}
+		out << progression::toText();   //the techs learnt
 		std::cout << "[INFO] saved " << _world.regionCount() << " region(s) and " << (_world.count() - 1) << " other bodies in " << stationName << ".world" << std::endl;
 	}
 
@@ -2162,6 +2173,7 @@ namespace worldFiles
 		if (!_files.loadStationFromDisc(&home.layout, stationName, &_textures))
 			return false;
 		_world.clearShips();
+		progression::restore(true, {});   //(unless the save says what is known, below)
 		//the station back at the middle (an older save's positions are from it there; a newer one says where its grid is)
 		home.flight.position = vec2(0.0, 0.0);
 		home.flight.velocity = vec2(0.0, 0.0);
@@ -2180,6 +2192,15 @@ namespace worldFiles
 		{
 			std::cout << "[ERROR] " << file << " can't be read: " << _error.description() << " (the ships are left out)" << std::endl;
 			return true;
+		}
+		if (const toml::table* p = table["progress"].as_table())
+		{
+			std::vector<std::string> techs;
+			if (const toml::array* list = (*p)["techs"].as_array())
+				for (const toml::node& tech : *list)
+					if (const auto key = tech.value<std::string>())
+						techs.push_back(*key);
+			progression::restore((*p)["everything"].value<bool>().value_or(false), techs);
 		}
 		//docked ships go back on their docks once every ship is in
 		struct dockedShip { vessel* ship; std::string host; int hostDock[3]; int shipDock[3]; int cargo; int liquid; };

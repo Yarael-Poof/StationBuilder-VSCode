@@ -2,7 +2,6 @@
 #include "uiTheme.h"
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/System/Vector2.hpp>
-#include <functional>
 #include <string>
 
 class station;
@@ -43,8 +42,6 @@ public:
 		const limpetSystem* _limpets = nullptr);
 	//an outline around the selected tile, when it is on the level being shown
 	void drawOutline(station& _station, int _currentLevel, const sf::RenderWindow& _window) const;
-	//set by the game: opens the content editor on an item's definition (the "edit" button by each object's name)
-	std::function<void(const std::string&)> onEditDefinition;
 
 private:
 	bool selected = false;

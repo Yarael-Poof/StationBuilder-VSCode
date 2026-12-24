@@ -80,7 +80,12 @@ int main()
         materialInfo read;
         const std::vector<content::message> problems = content::readMaterialText(text, m.key, "test", read);
         sameMaterials += errorsIn(problems) == 0 && contentWriter::materialText(read) == text && read.colour == m.colour && read.state == m.state &&
-            read.density == m.density && read.heatCapacity == m.heatCapacity;
+            read.density == m.density && read.heatCapacity == m.heatCapacity && read.icon == m.icon;
+    }
+    {
+        materialInfo part = *findMaterial("iron"), read;
+        part.icon = "tiles/parts/chips.png";
+        check(errorsIn(content::readMaterialText(contentWriter::materialText(part), part.key, "test", read)) == 0 && read.icon == part.icon, "a material's icon is written and read back");
     }
     check(materials >= 7 && sameMaterials == materials, std::to_string(sameMaterials) + " of " + std::to_string(materials) + " materials read back the same");
     {

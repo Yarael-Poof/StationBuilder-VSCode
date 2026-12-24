@@ -5,7 +5,7 @@
 struct tileTypeInfo;
 struct materialInfo;
 
-//writes items and materials back out as content-file TOML (the in-game editor's side of content.h): the text the loader
+//writes items and materials back out as content-file TOML (the other side of content.h; the designer, tools/techtree/techtree.html, writes them its own way): the text the loader
 //reads back to the same definition, and the edits to a file that put it there without disturbing the rest of the file
 namespace contentWriter
 {

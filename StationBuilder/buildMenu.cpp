@@ -1,4 +1,5 @@
 #include "buildMenu.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include "lineArt.h"
 #include "turning.h"
@@ -103,6 +104,15 @@ std::string buildMenu::placementSettings() const
 		text = rotation > 0 ? std::string(footprint::rotationKey) + "=" + std::to_string(rotation) : "";
 	else if (selectedIsLine() && placementMask() != connections::all)
 		text = std::string(connections::settingKey) + "=" + std::to_string(placementMask());
+	//a machine starts on the first of its recipes the player has learnt
+	if (const tileTypeInfo* machine = selectedIsMachine() ? findTileType(baseKey()) : nullptr)
+		for (size_t r = 0; r < machine->recipes.size(); r++)
+			if (progression::knowsRecipe(machine->key, machine->recipes[r].name))
+			{
+				if (r > 0)
+					text += std::string(text.empty() ? "" : ";") + recipes::settingKey + "=" + std::to_string(r);
+				break;
+			}
 	//in the subfloor view, a run goes under the floor
 	const tileTypeInfo* type = findTileType(placementKey());
 	if (subfloor::shown && type && subfloor::can(*type))
@@ -199,12 +209,15 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 		ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollbar |
 		ImGuiWindowFlags_NoScrollWithMouse);
 
+	if (!selected.empty() && !progression::canBuild(selected))
+		selected.clear();   //(another save loaded, or a new tree read)
+
 	//the tabs: every category that has at least one item with a registered texture, in the order the content files'
 	//[menu] tabs list gives, then any others in catalogue order
 	std::vector<std::string> categories;
 	for (const tileTypeInfo& type : tileCatalogue())
 	{
-		if (type.category.empty() || type.removed || !_textures->hasTexture(type.key))
+		if (type.category.empty() || type.removed || !_textures->hasTexture(type.key) || !progression::canBuild(type.key))
 			continue;
 		if (std::find(categories.begin(), categories.end(), type.category) == categories.end())
 			categories.push_back(type.category);
@@ -242,7 +255,7 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 	int shown = 0;
 	for (const tileTypeInfo& type : tileCatalogue())
 	{
-		if (openTab.empty() || type.category != openTab || type.removed || !_textures->hasTexture(type.key))
+		if (openTab.empty() || type.category != openTab || type.removed || !_textures->hasTexture(type.key) || !progression::canBuild(type.key))
 			continue;
 		if (shown % iconsPerRow != 0)
 			ImGui::SameLine();

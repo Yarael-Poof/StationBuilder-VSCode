@@ -3,6 +3,7 @@
 #include "fluidNetwork.h"
 #include "station.h"
 #include "thermalNetwork.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include <algorithm>
 #include <cmath>
@@ -234,14 +235,15 @@ void processingSystem::run(processorState& _state, double _dt)
 	}
 
 	const bool switchedOff = findSetting(type, "on") && machine.getSetting("on") == 0.0;
+	const bool learnt = recipe && progression::knowsRecipe(type.key, recipe->name);
 	std::string missing = recipe ? recipes::missingInput(machine, *recipe) : "";
 	std::string full = recipe ? recipes::fullOutput(machine, *recipe) : "";
 	if (machine.broken())
 		_state.status = machineStatus::broken;
 	else if (switchedOff)
 		_state.status = machineStatus::off;
-	else if (!recipe)
-		_state.status = machineStatus::noRecipe;
+	else if (!learnt)
+		_state.status = machineStatus::noRecipe;   //nothing picked, or a recipe the player hasn't learnt
 	else if (_state.hot)
 		_state.status = machineStatus::tooHot;
 	else if (!missing.empty())
@@ -309,7 +311,7 @@ std::string processingSystem::describe(const processorState& _state)
 {
 	auto nameOf = [](const std::string& _key) {
 		const materialInfo* material = findMaterial(_key);
-		return material ? material->name : _key;
+		return material ? progression::nameOf(*material) : _key;
 	};
 	char text[160];
 	switch (_state.status)
@@ -330,7 +332,8 @@ std::string processingSystem::describe(const processorState& _state)
 		return text;
 	case machineStatus::broken: return "Broken: it needs repairing (the repair tool, F)";
 	case machineStatus::off: return "Switched off";
-	case machineStatus::noRecipe: return "Nothing to make";
+	case machineStatus::noRecipe:
+		return _state.machine && recipes::current(*_state.machine) ? "Its recipe hasn't been learnt yet" : "Nothing to make";
 	case machineStatus::starting: return "Starting";
 	case machineStatus::noPower: return "No power";
 	case machineStatus::working: return "Working";

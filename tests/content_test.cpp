@@ -228,6 +228,23 @@ int main()
         content::reload(s3, st, tm);
         check(said("[item.lamp]", "art: can't load \"tiles/no_such_picture.png\"") && placed->getTexture() == tm.getTexture("lamp"),
             "art that won't load: an error, and the lamp keeps the picture it had");
+
+        // a material's icon: its picture without the empty edges, taken in and out with a reload
+        sf::Image chip;
+        chip.create(16, 16, sf::Color::Transparent);
+        for (unsigned y = 4; y < 10; y++) for (unsigned x = 3; x < 11; x++) chip.setPixel(x, y, sf::Color(40, 160, 90));
+        const std::string file = fs::path(cases + "/chip.png").generic_string();
+        chip.saveToFile(file);
+        const std::string part = "\nphase = \"solid\"\ndensity = 900\nheat_capacity = 800\n";
+        const std::string s4 = folder("s4", { { "parts.toml", "[material.chips]" + part + "icon = \"" + file + "\"\n[material.bare]" + part +
+            "[material.lost]" + part + "icon = \"tiles/no_such_icon.png\"\n" } });
+        content::reload(s4, st, tm);
+        const materialInfo* chips = findMaterial("chips");
+        check(content::lastReport().errors() == 0 && chips && chips->iconTexture && chips->iconArea == sf::IntRect(3, 4, 8, 6), "a material's icon, without the empty edges round it");
+        check(!findMaterial("bare")->iconTexture && !findMaterial("lost")->iconTexture && said("[material.lost]", "icon: can't load", false),
+            "no icon, or one that won't load (a warning): the colour is shown");
+        content::reload(folder("s5", { { "parts.toml", "[material.chips]" + part } }), st, tm);
+        check(!findMaterial("chips")->iconTexture, "the icon taken out of the file: the colour again");
     }
 
     // ---- the game's own files again (and the folder missing altogether) ----

@@ -48,7 +48,6 @@
 #include "blueprint.h"
 #include "blueprintTool.h"
 #include "contentPanel.h"
-#include "contentEditor.h"
 #include "lineArt.h"
 #include "uiTheme.h"
 #include "screenEffects.h"
@@ -286,7 +285,6 @@ namespace
 		sf::Vector2i hovered{ -1, -1 };    //the tile under the mouse
 		bool building = false;         //build mode, the smelter picked from the Industry tab
 		bool blueprints = false;       //the Blueprints menu open, a chain being placed
-		bool editing = false;          //the content editor open on the smelter
 	};
 
 	std::vector<shot> shotList()
@@ -307,7 +305,6 @@ namespace
 		s.blueprints = true; s.hovered = { 26, 28 }; shots.push_back(s);   //the copy covers 23-30, 27-29
 		s = shot(); s.name = "exterior"; s.centre = { 24.f, 24.f }; s.zoom = 0.95f; s.screenOffset = { -60.f, -40.f };
 		s.shown = view::exterior; shots.push_back(s);
-		s = shot(); s.name = "editor"; s.centre = { 24.f, 24.f }; s.zoom = 0.9f; s.editing = true; shots.push_back(s);
 		return shots;
 	}
 
@@ -403,7 +400,6 @@ int main(int argc, char** argv)
 	buildBar.setScale(1.f, panel);
 	blueprintTool blueprintMaker;
 	contentPanel contentWindow;
-	contentEditor editor("content");
 
 	int extraFrames = powerOnFrames;
 	for (const shot& s : shotList())
@@ -429,8 +425,6 @@ int main(int argc, char** argv)
 			if (const blueprint* b = findBlueprint(library, "Ice to water"))
 				blueprintMaker.startPlacing(*b);
 		}
-		if (s.editing)
-			editor.editItem("smelter");
 
 		const int frames = extraFrames + settleFrames;
 		extraFrames = 0;
@@ -503,7 +497,6 @@ int main(int argc, char** argv)
 				st.highlightTile(sf::Vector2f(s.hovered), sf::Color::Red);
 			}
 			contentWindow.draw(&textures, 1.f, panel);
-			editor.draw(st, textures, contentWindow, 1.f, panel);
 			const double animationSeconds = 600.0 + frame * 0.016;
 			if (s.shown == view::power)
 				powerView::drawOverlay(power, s.level, level, window, animationSeconds);

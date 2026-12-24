@@ -1,6 +1,7 @@
 //docking (world.h): ships latching onto docks on the station, held there while docked, and cargo and liquids moved
 //through the dock
 #include "world.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include "tileNetwork.h"
 #include <algorithm>
@@ -436,7 +437,7 @@ void world::moveCargo(dockLink& _link, const dockPoint& _shipDock, const dockPoi
 				budget -= put;
 				moved += put;
 				if (put > 0.0 && what.empty())
-					what = material->name;
+					what = progression::nameOf(*material);
 			}
 		}
 	}
@@ -483,7 +484,7 @@ void world::moveLiquid(dockLink& _link, const dockPoint& _shipDock, const dockPo
 	const materialInfo* theirs = takerVessel.liquid.islandLiquidType(takerVessel.liquid.network().nodes()[size_t(takerNode)].island);
 	if (theirs && theirs != liquid)
 	{
-		_link.liquidNote = giverVessel.name + " has " + liquid->name + ", " + takerVessel.name + " " + theirs->name + ": they don't mix";
+		_link.liquidNote = giverVessel.name + " has " + progression::nameOf(*liquid) + ", " + takerVessel.name + " " + progression::nameOf(*theirs) + ": they don't mix";
 		return;
 	}
 	const double got = giverVessel.liquid.takeLiquid(giverNode, *liquid, dockTuning::liquidRate * _dt);
@@ -495,7 +496,7 @@ void world::moveLiquid(dockLink& _link, const dockPoint& _shipDock, const dockPo
 	if (moved <= 0.0)
 		_link.liquidNote = got < 1e-6 ? giverVessel.name + "'s tanks there are empty" : takerVessel.name + "'s tanks there are full";
 	else
-		_link.liquidNote = liquid->name;
+		_link.liquidNote = progression::nameOf(*liquid);
 }
 
 void world::tickDocking(double _dt)

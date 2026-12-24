@@ -390,6 +390,8 @@ public:
 	//a new game's regions beyond home: a few of the content files' kinds of region, picked by their weights, 18-80 Mm away
 	//(the nearest one has asteroids). without any kinds, Rock field: a hand-made one with a few test asteroids
 	void startingRegions(std::uint32_t _seed);
+	//a tech learnt: a place of this kind on the sector map, somewhere round home. its number; -1 if there is one already
+	int chart(const std::string& _kind, std::uint32_t _seed);
 	//a test region: a kind picked by weight (empty, kind "test", if there are none), somewhere 20-60 Mm from home. its number
 	int addTestRegion(std::uint32_t _seed);
 

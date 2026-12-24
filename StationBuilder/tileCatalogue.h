@@ -374,6 +374,9 @@ struct materialInfo
 	std::string name;
 	phase state = phase::solid;
 	sf::Color colour = sf::Color::White;
+	std::string icon;                //its picture in the panels, a file ("": a square of its colour)
+	const sf::Texture* iconTexture = nullptr;   //the icon once content::loadArt has it, and the part of it that isn't empty
+	sf::IntRect iconArea;
 	double density = 1000.0;         //kg/m3 (solids: as it packs, with the gaps)
 	double heatCapacity = 1000.0;    //J/(kg K)
 	std::string origin;

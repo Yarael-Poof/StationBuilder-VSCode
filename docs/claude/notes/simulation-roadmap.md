@@ -45,6 +45,8 @@ Docking and transfers come next, after the test build.
 The ships test build was done 2026-11-19:
 - Code: world.h (vessels, starter ship, .world save), flight.h (mass, engines, autopilot), navView.h (the N map).
 - Content: frames in structure.toml, ship parts in ships.toml.
+- 2026-12-24: the F7 editor was taken out at the user's request; the browser designer (`tools/techtree/techtree.html`) edits
+  the content files and the tech tree, and F5 reads both again.
 - 2026-11-20: the F7 editor has a "Ship" section (mass, engine, thrusters, gyroscope, console; fuel picked from the
   liquids or "electricity alone"). An engine or thruster with no fuel is electric: it runs on its electrical.load
   alone, and delta-v is unlimited when every main engine is electric. The example is the Electric drive.

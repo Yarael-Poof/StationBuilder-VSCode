@@ -2,7 +2,9 @@
 #include <imgui.h>
 #include "inventoryView.h"
 #include "controllerGlyphs.h"
+#include "materialIcon.h"
 #include "player.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include "uiTheme.h"
 #include <algorithm>
@@ -35,10 +37,10 @@ namespace
 	std::string nameOf(const std::string& _material)
 	{
 		const materialInfo* m = findMaterial(_material);
-		return m ? m->name : _material;
+		return m ? progression::nameOf(*m) : _material;
 	}
 
-	//one slot at the cursor: a block of its solid's colour, its name and kg, and a bar for how full it is; _corner (the
+	//one slot at the cursor: its solid's icon, or a block of its colour, its name and kg, and a bar for how full it is; _corner (the
 	//hotbar's key) in its corner, lit if it is in hand. dragged from, dropped on, right click splits. true if clicked
 	bool slotBox(inventory& _carried, int _index, float _scale, const char* _corner, bool _lit)
 	{
@@ -58,12 +60,16 @@ namespace
 		if (!s.empty())
 		{
 			const materialInfo* m = findMaterial(s.material);
-			const sf::Color c = m ? m->colour : sf::Color::White;
-			//its colour, a block in the middle at the top
-			const float block = 18.f * _scale;
-			const ImVec2 b(p.x + (size - block) * 0.5f, p.y + 5.f * _scale);
-			draw->AddRectFilled(b, b + ImVec2(block, block), IM_COL32(c.r, c.g, c.b, 255));
-			draw->AddRect(b, b + ImVec2(block, block), IM_COL32(0, 0, 0, 160));
+			//in the middle at the top
+			const bool pictured = m && materialIcon::pictured(*m);
+			const float block = (pictured ? 24.f : 18.f) * _scale;
+			const ImVec2 b(p.x + (size - block) * 0.5f, p.y + (pictured ? 2.f : 5.f) * _scale);
+			if (m)
+				materialIcon::draw(draw, *m, b, block);
+			else
+				draw->AddRectFilled(b, b + ImVec2(block, block), IM_COL32_WHITE);
+			if (!pictured)
+				draw->AddRect(b, b + ImVec2(block, block), IM_COL32(0, 0, 0, 160));
 			const float width = size - 6.f * _scale;
 			const std::string name = fitted(nameOf(s.material), width);
 			const std::string kg = kgText(s.kg);

@@ -1,5 +1,4 @@
 #pragma once
-#include <functional>
 #include <string>
 
 class textureManager;
@@ -20,10 +19,6 @@ public:
 	void notice(const std::string& _text, bool _problem);
 	//call every frame between ImGui::SFML::Update and Render. _scale: 1 = the 1080p layout, 2 = 4K
 	void draw(textureManager* _textures, float _scale, ImFont* _font);
-	//set by the game: open the content editor (F7) on an item or material, or on a new item
-	std::function<void(const std::string&)> onEditItem;
-	std::function<void(const std::string&)> onEditMaterial;
-	std::function<void()> onNewItem;
 
 private:
 	bool visible = false;

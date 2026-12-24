@@ -1,6 +1,8 @@
 #include "tilePanel.h"
 #include "player.h"
 #include "station.h"
+#include "progression.h"
+#include "materialIcon.h"
 #include "tileCatalogue.h"
 #include "turning.h"
 #include "electricalNetwork.h"
@@ -29,17 +31,6 @@ namespace
 	const ImVec4 green = uiTheme::good;
 
 	ImVec4 toImGuiVec(sf::Color _c) { return ImVec4(_c.r / 255.f, _c.g / 255.f, _c.b / 255.f, 1.f); }
-
-	//a small square of a material's colour, then its text
-	void swatchText(sf::Color _colour, const std::string& _text)
-	{
-		const float size = ImGui::GetTextLineHeight();
-		const ImVec2 p = ImGui::GetCursorScreenPos();
-		ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + size, p.y + size), IM_COL32(_colour.r, _colour.g, _colour.b, 255));
-		ImGui::Dummy(ImVec2(size, size));
-		ImGui::SameLine();
-		ImGui::TextUnformatted(_text.c_str());
-	}
 
 	//how many decimals a number setting shows, from its step: 1 -> "230", 0.5 -> "230.5"
 	const char* numberFormat(const itemSetting& _setting)
@@ -191,7 +182,7 @@ namespace
 		{
 			std::string names;
 			for (const materialInfo* liquid : _fluid.islandLiquidTypes(island))
-				names += (names.empty() ? "" : " and ") + liquid->name;
+				names += (names.empty() ? "" : " and ") + progression::nameOf(*liquid);
 			ImGui::TextColored(red, "mixed liquids: %s", names.c_str());
 			ImGui::TextColored(red, "nothing flows until they are separated, or a tank is drained");
 		}
@@ -205,7 +196,7 @@ namespace
 				if (tank.node != node || seen++ != _tankIndex)
 					continue;
 				if (tank.liquid)
-					swatchText(tank.liquid->colour, tank.liquid->name + ": " + std::to_string(int(std::round(tank.contents))) + " of " +
+					materialIcon::line(*tank.liquid, progression::nameOf(*tank.liquid) + ": " + std::to_string(int(std::round(tank.contents))) + " of " +
 						std::to_string(int(std::round(tank.capacity))) + " L" +
 						(std::abs(tank.outflow) > 1e-4 ? (tank.outflow > 0 ? ", emptying" : ", filling") : ""));
 				else
@@ -213,7 +204,7 @@ namespace
 			}
 		}
 		else if (const materialInfo* liquid = _fluid.islandLiquidType(island))
-			swatchText(liquid->colour, liquid->name);
+			materialIcon::line(*liquid, progression::nameOf(*liquid));
 		if (_type.fluid.radiatingArea > 0.0)
 		{
 			for (const fluidRadiator& radiator : _fluid.radiators())
@@ -374,12 +365,6 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 			ImGui::SameLine();
 			ImGui::TextDisabled("(under the floor)");
 		}
-		if (onEditDefinition)
-		{
-			ImGui::SameLine();
-			if (ImGui::SmallButton("edit"))
-				onEditDefinition(type.key);
-		}
 
 		//a machine bigger than one tile, whichever of its tiles is selected: the machine itself, its readings taken where
 		//it joins each network (its power port's tile, its first liquid port's tile), where it is the only thing
@@ -410,7 +395,7 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 				else if (!job->waitingFor.empty())
 				{
 					const materialInfo* m = findMaterial(job->waitingFor);
-					ImGui::TextColored(uiTheme::warning, "  repairing: waiting for %s (in storage: %.1f kg)", m ? m->name.c_str() : job->waitingFor.c_str(),
+					ImGui::TextColored(uiTheme::warning, "  repairing: waiting for %s (in storage: %.1f kg)", m ? progression::nameOf(*m).c_str() : job->waitingFor.c_str(),
 						_repairs->inStore(job->waitingFor));
 				}
 				else
@@ -475,7 +460,7 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 				for (const auto& [key, kg] : laser->cut.yields)
 				{
 					const materialInfo* m = findMaterial(key);
-					ImGui::TextDisabled("  gives %.1f t of %s", kg / 1000.0, m ? m->name.c_str() : key.c_str());
+					ImGui::TextDisabled("  gives %.1f t of %s", kg / 1000.0, m ? progression::nameOf(*m).c_str() : key.c_str());
 				}
 			}
 			else if (wrong)
@@ -491,7 +476,7 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 			if (drone->kg > 0.0)
 			{
 				const materialInfo* m = findMaterial(drone->material);
-				ImGui::Text("  carrying %.1f t of %s", drone->kg / 1000.0, m ? m->name.c_str() : drone->material.c_str());
+				ImGui::Text("  carrying %.1f t of %s", drone->kg / 1000.0, m ? progression::nameOf(*m).c_str() : drone->material.c_str());
 			}
 			char text[64];
 			const double left = std::max(drone->battery, 0.0);
@@ -512,8 +497,8 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 				for (const auto& [material, rate] : island.materials)
 				{
 					char line[96];
-					snprintf(line, sizeof(line), "%s: %.2f kg/s", material->name.c_str(), rate);
-					swatchText(material->colour, line);
+					snprintf(line, sizeof(line), "%s: %.2f kg/s", progression::nameOf(*material).c_str(), rate);
+					materialIcon::line(*material, line);
 				}
 				if (island.blocked > 0)
 					ImGui::TextColored(red, "%d %s blocked: nothing on it takes %s", island.blocked, island.blocked == 1 ? "output" : "outputs", island.blockedWhat.c_str());
@@ -654,7 +639,7 @@ void tilePanel::tankControls(tileObject* _tank, isometricLevel* _level, float _s
 	{
 		for (const materialInfo* liquid : liquids)
 		{
-			if (ImGui::Selectable(liquid->name.c_str(), liquid == chosen))
+			if (ImGui::Selectable(progression::nameOf(*liquid).c_str(), liquid == chosen))
 			{
 				fillLiquid = liquid->key;
 				chosen = liquid;
@@ -669,7 +654,7 @@ void tilePanel::tankControls(tileObject* _tank, isometricLevel* _level, float _s
 		if (!held.empty() && held.front().material != chosen->key)
 		{
 			const materialInfo* inside = findMaterial(held.front().material);
-			tankMessage = "drain it first: it holds " + (inside ? inside->name : held.front().material);
+			tankMessage = "drain it first: it holds " + (inside ? progression::nameOf(*inside) : held.front().material);
 		}
 		else
 		{
@@ -715,8 +700,8 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 		if (!material)
 			continue;
 		char line[128];
-		snprintf(line, sizeof(line), "%s: %.0f kg (%.0f L)", material->name.c_str(), held.amount, held.amount / material->kilogramsPerLitre());
-		swatchText(material->colour, line);
+		snprintf(line, sizeof(line), "%s: %.0f kg (%.0f L)", progression::nameOf(*material).c_str(), held.amount, held.amount / material->kilogramsPerLitre());
+		materialIcon::line(*material, line);
 		if (byHand)
 		{
 			ImGui::PushID(held.material.c_str());
@@ -745,8 +730,8 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 			if (!material)
 				continue;
 			char line[128];
-			snprintf(line, sizeof(line), "you carry %s: %.1f kg", material->name.c_str(), _player->carried.amountOf(key));
-			swatchText(material->colour, line);
+			snprintf(line, sizeof(line), "you carry %s: %.1f kg", progression::nameOf(*material).c_str(), _player->carried.amountOf(key));
+			materialIcon::line(*material, line);
 			ImGui::PushID(key.c_str());
 			ImGui::SameLine();
 			if (ImGui::SmallButton("Put 10"))
@@ -769,13 +754,16 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 	}
 	const materialInfo* filter = findMaterial(_store->accepts());
 	ImGui::SetNextItemWidth(170.f * _scale);
-	if (ImGui::BeginCombo("##accepts", filter ? filter->name.c_str() : "anything"))
+	if (ImGui::BeginCombo("##accepts", filter ? progression::nameOf(*filter).c_str() : "anything"))
 	{
 		if (ImGui::Selectable("anything", !filter))
 			_store->setAccepts("");
 		for (const materialInfo& material : materialCatalogue())
 		{
-			if (material.state == materialInfo::phase::solid && !material.removed && ImGui::Selectable(material.name.c_str(), filter == &material))
+			//(ones not learnt yet aren't offered: they would all be called the same)
+			if (material.state != materialInfo::phase::solid || material.removed || (!progression::knowsMaterial(material.key) && filter != &material))
+				continue;
+			if (ImGui::Selectable(progression::nameOf(material).c_str(), filter == &material))
 				_store->setAccepts(material.key);
 		}
 		ImGui::EndCombo();
@@ -850,6 +838,8 @@ void tilePanel::processorControls(tileObject* _machine, isometricLevel* _level, 
 	{
 		for (int r = 0; r < int(type.recipes.size()); r++)
 		{
+			if (r != chosen && !progression::knowsRecipe(type.key, type.recipes[r].name))
+				continue;   //not learnt yet
 			if (ImGui::Selectable(type.recipes[r].name.c_str(), r == chosen) && r != chosen)
 			{
 				recipes::choose(*_machine, r);
@@ -898,12 +888,15 @@ void tilePanel::processorControls(tileObject* _machine, isometricLevel* _level, 
 		const bool liquid = material && material->state == materialInfo::phase::liquid;
 		char line[160];
 		if (_perCycle > 0.0)
-			snprintf(line, sizeof(line), "%s: %.1f of %.0f %s", material ? material->name.c_str() : _key.c_str(), _have,
+			snprintf(line, sizeof(line), "%s: %.1f of %.0f %s", material ? progression::nameOf(*material).c_str() : _key.c_str(), _have,
 				_perCycle * recipes::bufferCycles, liquid ? "L" : "kg");
 		else
-			snprintf(line, sizeof(line), "%s: %.1f %s (not used now: it goes back out)", material ? material->name.c_str() : _key.c_str(), _have,
+			snprintf(line, sizeof(line), "%s: %.1f %s (not used now: it goes back out)", material ? progression::nameOf(*material).c_str() : _key.c_str(), _have,
 				liquid ? "L" : "kg");
-		swatchText(material ? material->colour : sf::Color::White, line);
+		if (material)
+			materialIcon::line(*material, line);
+		else
+			ImGui::TextUnformatted(line);
 	};
 	auto amountIn = [](const std::vector<tileObject::heldMaterial>& _list, const std::string& _key) {
 		for (const tileObject::heldMaterial& held : _list)

@@ -10,7 +10,11 @@ normal maps. Ships dock and travel between regions. Terrain (asteroids, planet s
   folder, because it loads `tiles/`, `gui/`, `content/`, `blueprints/`, `derelicts/` and saves relative to the
   working directory.
 - `StationBuilder/content/*.toml`: every item, material, ground and kind of region. The field reference is
-  `StationBuilder/content/README.md`. Keep it up to date when you add or change a field.
+  `StationBuilder/content/README.md`. Keep it up to date when you add or change a field, and add the field to the
+  designer, `tools/techtree/techtree.html` (a browser page that edits these files; it replaced the in-game F7 editor).
+- `StationBuilder/progression/techtree.toml`: the tech tree (`progression.h`), made by the owner with
+  `tools/techtree/techtree.html`; its README is the field reference. Show materials with `progression::nameOf`, never
+  `name`, so ones not learnt stay unknown. The plan is `progression-and-events.md`.
 - `cmake/optimised/`: the Eigen matrix solver, built optimised even in Debug.
 - `tools/`: ReadmeShots (draws a test station's views; the README's pictures are taken in the running game), SceneExport.
 - `prototypes/`: the 2D lighting and raylib 3D prototypes, kept for reference.

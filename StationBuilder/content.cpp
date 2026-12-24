@@ -1,4 +1,5 @@
 #include "content.h"
+#include "progression.h"
 #include "tileCatalogue.h"
 #include <toml++/toml.hpp>
 #include <algorithm>
@@ -1090,6 +1091,7 @@ namespace
 			_material.colour = sf::Color(sf::Uint8(rgb >> 16), sf::Uint8(rgb >> 8), sf::Uint8(rgb));
 		else
 			r.fieldError("colour", "must be \"#rrggbb\", e.g. \"#3a8cff\"");
+		_material.icon = r.text("icon", "");
 		_material.density = r.number("density", 1000.0, true, 0.0, unlimited, true);
 		_material.heatCapacity = r.number("heat_capacity", 1000.0, true, 0.0, unlimited, true);
 		r.finish();
@@ -1194,6 +1196,8 @@ namespace content
 	std::string summaryLine(const report& _report)
 	{
 		std::string line = "Content reloaded: " + count(_report.items, "item") + ", " + count(_report.materials, "material") + ", ";
+		if (const int techs = int(progression::techs().size()))
+			line += count(techs, "tech") + ", ";
 		if (_report.errors() > 0)
 			line += count(_report.errors(), "error") + " (F6 for details)";
 		else if (_report.warnings() > 0)
@@ -1778,6 +1782,13 @@ namespace content
 		}
 		catalogueStore::regionKinds() = newRegions;
 		result.regions = int(newRegions.size());
+
+		//the tech tree, which names all of these (progression/, beside this folder)
+		bool treeRead = false;
+		for (const message& m : progression::load((folder.parent_path() / "progression").string(), treeRead))
+			result.messages.push_back(m);
+		if (treeRead)
+			result.files.push_back("progression/techtree.toml");
 
 		catalogueStore::generation()++;
 		current = result;

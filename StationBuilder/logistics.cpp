@@ -1,4 +1,5 @@
 #include "logistics.h"
+#include "progression.h"
 #include "station.h"
 #include <algorithm>
 #include <cmath>
@@ -229,7 +230,7 @@ void logisticsNetwork::tick(double _dt)
 				if (state.blockedWhat.empty())
 				{
 					const materialInfo* first = findMaterial(held.front().first);
-					state.blockedWhat = first ? first->name : held.front().first;
+					state.blockedWhat = first ? progression::nameOf(*first) : held.front().first;
 				}
 			}
 		}

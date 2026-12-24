@@ -88,14 +88,15 @@ add_library(stationCode OBJECT
     ${SRC_DIR}/fluidView.cpp
     ${SRC_DIR}/lineArt.cpp
     ${SRC_DIR}/content.cpp
+    ${SRC_DIR}/progression.cpp
     ${SRC_DIR}/contentArt.cpp
     ${SRC_DIR}/contentPanel.cpp
     ${SRC_DIR}/machineView.cpp
     ${SRC_DIR}/logistics.cpp
     ${SRC_DIR}/logisticsView.cpp
+    ${SRC_DIR}/materialIcon.cpp
     ${SRC_DIR}/processing.cpp
     ${SRC_DIR}/contentWriter.cpp
-    ${SRC_DIR}/contentEditor.cpp
     ${SRC_DIR}/blueprint.cpp
     ${SRC_DIR}/blueprintTool.cpp
     ${SRC_DIR}/decks.cpp

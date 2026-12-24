@@ -1,10 +1,18 @@
-# Tech tree designer
+# Gameplay designer
 
 Open `techtree.html` in Edge or Chrome (double-click it). Press **Open game folder**, pick the `StationBuilder` folder,
-and **Save** writes `StationBuilder/progression/techtree.toml`, plus `events.toml` beside it when there are events. The
-page's Help has the controls. The items, materials, recipes and regions it offers are read from `content/*.toml`.
+and **Save** writes what you changed. Then press F5 in the game. The page's Help has the controls. It has two sides:
 
-The game doesn't read these two files yet. They are kept out of `content/`, where it would warn about sections it doesn't know.
+- **Tech tree** writes `StationBuilder/progression/techtree.toml`, plus `events.toml` beside it when there are events. The
+  items, materials, recipes and regions it offers are read from `content/*.toml`.
+- **Content** changes the items, materials, grounds and places in `content/*.toml`. `StationBuilder/content/README.md` has
+  the fields, and what saving does to a file. When you add a field to the game's loader, add it to `ORDER`, `FORMS` and
+  the checks in the page too. A field it doesn't know is kept, but not shown.
+
+The game reads `techtree.toml` when it starts and with F5, and lists what is wrong with it in the content panel (F6). It
+doesn't read `events.toml` yet. What a tech unlocks is locked in a new game until it is learnt. There is no way to earn a
+tech yet: debug mode (the bug button) has a switch for each, and one for everything. Saves from before the tree have
+everything unlocked. A tech's abilities, events, cost, minutes and `found` do nothing yet.
 
 ## `techtree.toml`
 
@@ -45,8 +53,8 @@ name = "Smelt copper"
 machine = "plasma_furnace"
 ```
 
-`[planned...]` things (items, materials, recipes and regions) are only notes: nothing is made in the game. Once the content
-files have the real one under the same key, the tree uses that. A recipe's key is its machine's key, a slash and its name.
+`[planned...]` things (items, materials, recipes and regions) are only notes: nothing is made in the game. **Make it in the
+game** starts the real one on the Content side. Once the content files have it under the same key, the tree uses that. A recipe's key is its machine's key, a slash and its name.
 
 | Field of `[tech.<key>]` | Meaning | Default |
 |---|---|---|
@@ -75,4 +83,4 @@ name = "A signal from the old relay"
 text = "What should happen."            # a note until the game has an event manager
 ```
 
-Fields the page doesn't know are kept when it saves. Comments added by hand are not.
+In these two files, fields the page doesn't know are kept when it saves. Comments added by hand are not.

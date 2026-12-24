@@ -101,7 +101,9 @@ processing_test.cpp.
   too hot stall it with the reason shown. Raw materials come from recipes with no inputs (e.g. a mining intake).
 - Example content: ore -> metal + slag, waste -> water.
 
-### 7. In-game definition editor (done 2026-11-16)
+### 7. In-game definition editor (done 2026-11-16, replaced 2026-12-24)
+2026-12-24: taken out of the game at the user's request. The designer, tools/techtree/techtree.html, does this now, with
+grounds and regions too, and F5 reads the files again. contentWriter stays, for blueprints and the tests. As it was:
 Done: F7 contentEditor (contentEditor.h/.cpp): list (items by tab, materials), form for every field (sections with
 open all / close all), preview (art fitted to the turned footprint as fitSprite does, ports drawn with
 machineView::drawPortMarker, click a face to add a port / click again to cycle its flow / right-click to remove),
