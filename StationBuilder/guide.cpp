@@ -1,4 +1,6 @@
 #include "guide.h"
+#include "controllerGlyphs.h"
+#include "padMenu.h"
 #include "uiTheme.h"
 #include <algorithm>
 #include <imgui.h>
@@ -10,18 +12,26 @@ namespace guide
 		static const std::vector<topic> all = {
 			{ "Controls", {
 				{ "Moving about", {
-					{ "W A S D", "walk" },
+					{ "W A S D", "walk", "[ls]" },
 					{ "Page Up, Page Down", "a deck up or down" },
-					{ "right drag, wheel", "move the view, zoom" },
+					{ "right drag, wheel", "move the view, zoom", "[rs] [rt] [lt]" },
 					{ "left click", "select a tile; on something beside this body, go to it" },
-					{ "Esc", "step back: stop a tool, close a panel or a map" },
+					{ "Esc", "step back: stop a tool, close a panel or a map", "[b]" },
+				} },
+				{ "Panels", {
+					{ "", "move over the buttons and lists, and on to the next panel", "[dpad]" },
+					{ "", "press what is highlighted", "[a]" },
+					{ "", "straight to the next panel", "[view]" },
+					{ "", "put the highlight away", "[b]" },
+					{ "", "back to you, or to the ship you fly", "[rs-press]" },
+					{ "", "scroll this guide", "[rs]" },
 				} },
 				{ "Carrying", {
-					{ "1 - 5", "the hand slot in use" },
+					{ "1 - 5", "the hand slot in use", "[lb] [rb]" },
 					{ "Tab", "the inventory" },
 					{ "drag a stack", "move it, or swap it with another" },
 					{ "right click a stack", "split it" },
-					{ "H", "the torch" },
+					{ "H", "the torch", "[x]" },
 					{ "", "Stand next to a container to take things out and put them in by hand." },
 				} },
 				{ "Views", {
@@ -32,13 +42,13 @@ namespace guide
 					{ "N  M", "the nav map, the sector map" },
 				} },
 				{ "Object list and small map", {
-					{ "click", "show its details" },
-					{ "double click", "take the view there; in another region, find it on the sector map" },
+					{ "click", "show its details", "[a]" },
+					{ "double click", "take the view there; in another region, find it on the sector map", "[a] again" },
 					{ "wheel on the small map", "zoom" },
 					{ "", "Walking brings the view back to you." },
 				} },
 				{ "The game", {
-					{ "Space", "pause" },
+					{ "Space", "pause", "[menu]" },
 					{ "F1  F2  F3", "1x, 2x, 4x speed" },
 					{ "F4", "this guide" },
 					{ "Ctrl +, Ctrl -", "bigger or smaller panels" },
@@ -76,24 +86,24 @@ namespace guide
 			} },
 			{ "Flying", {
 				{ "At the helm", {
-					{ "E", "take the helm, next to a flight console" },
-					{ "W  S", "thrust, back" },
-					{ "A  D", "turn; a tap turns an eighth of the way round" },
-					{ "Q  E", "slide" },
-					{ "Esc", "let go" },
+					{ "E", "take the helm, next to a flight console", "[a]" },
+					{ "W  S", "thrust, back", "[rt] [lt]" },
+					{ "A  D", "turn; a tap turns an eighth of the way round", "[ls-sides]" },
+					{ "Q  E", "slide", "[lb] [rb]" },
+					{ "Esc", "let go", "[b]" },
 					{ "", "With no turn key held the gyroscopes stop the spin." },
 				} },
 				{ "Nav map", {
-					{ "N", "open or close it" },
-					{ "wheel, right drag", "zoom, move the map" },
-					{ "left click", "pick a ship or a body" },
-					{ "right click", "send the picked ship there" },
+					{ "N", "open or close it", "[y]" },
+					{ "wheel, right drag", "zoom, move the map", "[rt] [lt] [rs]" },
+					{ "left click", "pick a ship or a body", "[ls] [a]" },
+					{ "right click", "send the picked ship there", "[x]" },
 					{ "", "The map stays open when a ship is given an order. Closing it shows the ship on its way." },
 					{ "", "> a ship   # a station   * an asteroid   x a derelict   ^ ground" },
 				} },
 				{ "Sector map", {
-					{ "M", "open it, or go back to the nav map" },
-					{ "left click", "pick a region" },
+					{ "M", "open it, or go back to the nav map", "[rb] [lb]" },
+					{ "left click", "pick a region", "[ls] [a]" },
 					{ "", "A travelling ship flies to the edge of its region, pays its fuel there, then goes." },
 					{ "", "* by a region: something of yours is there, so time passes in it." },
 				} },
@@ -153,17 +163,27 @@ namespace guide
 					if (!ImGui::BeginTabItem(t.name))
 						continue;
 					ImGui::BeginChild("guideText");
+					ImGui::SetScrollY(ImGui::GetScrollY() + padMenu::scroll());
 					for (const section& part : t.sections)
 					{
+						//(what only a controller does is left out for the keys)
+						const bool pad = padGlyphs::shown();
+						if (!pad && std::all_of(part.entries.begin(), part.entries.end(), [](const entry& _e) { return *_e.pad && !*_e.keys; }))
+							continue;
 						ImGui::Spacing();
 						ImGui::TextColored(uiTheme::bright(), "%s", part.title);
 						ImGui::Separator();
 						for (const entry& e : part.entries)
 						{
-							const bool note = !*e.keys;
+							if (*e.pad && !*e.keys && !pad)
+								continue;
+							const bool glyphs = pad && *e.pad, note = !*e.keys && !glyphs;
 							if (!note)
 							{
-								ImGui::TextUnformatted(e.keys);
+								if (glyphs)
+									padGlyphs::text(e.pad, padGlyphs::shownKind(), uiTheme::text(), uiTheme::bright());
+								else
+									ImGui::TextUnformatted(e.keys);
 								ImGui::SameLine(170.f * s);
 							}
 							ImGui::PushStyleColor(ImGuiCol_Text, uiTheme::mid());

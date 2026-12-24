@@ -15,6 +15,7 @@
 #include "mining.h"
 #include "limpets.h"
 #include <imgui.h>
+#include "padMenu.h"
 #include "uiTheme.h"
 #include <algorithm>
 #include <cfloat>
@@ -333,7 +334,7 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 	uiTheme::pinRight(_at, s, 346.f * s);
 	ImGui::Begin("tilePanel", nullptr,
 		ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+		ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 
 	//header: which tile, and a close button at the right
 	ImGui::Text("Tile %d,%d", selectedTile.x, selectedTile.y);

@@ -24,6 +24,7 @@
 #include "blueprintTool.h"
 #include "decks.h"
 #include "exteriorView.h"
+#include "padMenu.h"
 #include "uiTheme.h"
 #include "screenEffects.h"
 #include "textDecode.h"
@@ -36,6 +37,8 @@
 #include "shipView.h"
 #include "surroundings.h"
 #include "helm.h"
+#include "controller.h"
+#include "controllerGlyphs.h"
 #include "guide.h"
 #include "localMap.h"
 #include "objectList.h"
@@ -98,7 +101,7 @@ namespace gui
     // space between them), letting clicks/zoom/drag reach the level everywhere else.
     const ImGuiWindowFlags overlayFlags =
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoMove |
-        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
+        ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() |
         ImGuiWindowFlags_AlwaysAutoResize;
 
     // the terminal look (uiTheme.h), with the old layout's spacing: no padding or spacing by default (the icon column
@@ -259,7 +262,7 @@ namespace gui
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4 * s, 6 * s));
         ImGui::Begin("timeControls", nullptr,
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+            ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 
         const bool paused = sim.isPaused();
         if (paused)
@@ -306,7 +309,15 @@ int main()
 
     sf::ContextSettings settings;
     settings.antialiasingLevel = 8;
-    sf::RenderWindow window(sf::VideoMode(screenWidth, screenHeight), "SFML works!", sf::Style::Default, settings);
+    // a smaller screen (the Steam Deck's 1280 x 800) is filled, with no frame round it
+    const sf::VideoMode desktop = sf::VideoMode::getDesktopMode();
+    const bool fills = int(desktop.width) < screenWidth || int(desktop.height) < screenHeight;
+    if (fills)
+    {
+        screenWidth = int(desktop.width);
+        screenHeight = int(desktop.height);
+    }
+    sf::RenderWindow window(sf::VideoMode(screenWidth, screenHeight), "SFML works!", fills ? sf::Style::None : sf::Style::Default, settings);
     sf::Clock clock;
     sf::Clock guiClock;
 
@@ -462,7 +473,8 @@ int main()
         std::cout << "[PLAYER] its pictures couldn't be made: it isn't drawn" << std::endl;
     bool showInventory = false;
     bool showGuide = false;   // the controls and how the systems work (F4, or the ? button; guide.h)
-    bool cameraFollows = false;   // gliding to the player while it walks; a drag of the view stops it
+    bool cameraFollows = fills;   // gliding to the player while it walks; a drag of the view stops it (a small screen starts
+                                  // off the station, so there it goes to the player at once)
     // the screen going to another body on the region grid (world.h) without moving: the view shifted by where that body's
     // grid sits on this one's, at the same height. _offset: its tile + _offset is this one's tile; _deckOffset the same
     // for decks. it happens at the start of the next frame (a tile clicked there is selected then)
@@ -582,12 +594,15 @@ int main()
     };
     // the stars behind what is on screen in space (shipView.h)
     shipView::starfield stars;
+    ImVec2 titleEnd;   // the bottom right of the name in the top left, as it was last drawn
     // the bodies round a ship under way that aren't on its grid, drawn apart (surroundings.h)
     surroundings::painter roundAbout;
     // the ship flown by hand from its flight console (helm.h). taking the helm shows the ship from outside; letting go goes
     // back to the view there was
     helmControl helm;
     bool insideBeforeHelm = false;
+    // the game controller, if there is one (controller.h)
+    gamepad pad;
     auto takeHelm = [&]() {
         if (!helm.take(universe, you))
             return;
@@ -731,6 +746,38 @@ int main()
             else
                 HaxelPort.setCurrentLevel(to);
         };
+        // Esc, or B on a controller, steps back: out of copying or placing a copy, building or bulldozing first, then the
+        // selected tile's panel closes
+        auto stepBack = [&]() {
+            if (deckTools.escape() || blueprintMaker.escape())
+                ;
+            else if (showGuide)
+                showGuide = false;
+            else if (showInventory)
+                showInventory = false;
+            else if (showNav)
+                setNav(false);
+            else if (helm.held())
+                leaveHelm();
+            else if (showExterior)
+                setExterior(false);
+            else if (HaxelPort.getBuildMode())
+                HaxelPort.toggleBuildMode();
+            else if (deleteMode)
+                setDeleteMode(false);
+            else if (repairMode)
+                setRepairMode(false);
+            else if (levelMode)
+                setLevelMode(false);
+            else if (selection.hasSelection())
+                selection.clear();
+            else
+                bodyDetails = false;
+        };
+        auto toggleTorch = [&]() {
+            you.torch = !you.torch;
+            contentWindow.notice(you.torch ? "torch on" : "torch off", false);
+        };
         electricalNetwork& power = here.power;
         fluidNetwork& liquid = here.liquid;
         thermalNetwork& heat = here.heat;
@@ -814,34 +861,10 @@ int main()
             }
             else if (event.type == sf::Event::KeyPressed)
             {
+                pad.keyboardUsed();
                 if (event.key.code == sf::Keyboard::Escape && !ImGui::GetIO().WantTextInput)
                 {
-                    // Esc steps back: out of copying or placing a copy, building or bulldozing first, then the selected tile's
-                    // panel closes
-                    if (deckTools.escape() || blueprintMaker.escape())
-                        ;
-                    else if (showGuide)
-                        showGuide = false;
-                    else if (showInventory)
-                        showInventory = false;
-                    else if (showNav)
-                        setNav(false);
-                    else if (helm.held())
-                        leaveHelm();
-                    else if (showExterior)
-                        setExterior(false);
-                    else if (HaxelPort.getBuildMode())
-                        HaxelPort.toggleBuildMode();
-                    else if (deleteMode)
-                        setDeleteMode(false);
-                    else if (repairMode)
-                        setRepairMode(false);
-                    else if (levelMode)
-                        setLevelMode(false);
-                    else if (selection.hasSelection())
-                        selection.clear();
-                    else
-                        bodyDetails = false;
+                    stepBack();
                 }
                 else if (event.key.code == sf::Keyboard::F1 || event.key.code == sf::Keyboard::F2 || event.key.code == sf::Keyboard::F3)
                 {
@@ -986,10 +1009,7 @@ int main()
                     else if (event.key.code >= sf::Keyboard::Num1 && event.key.code <= sf::Keyboard::Num5)
                         you.inHand = int(event.key.code - sf::Keyboard::Num1);   // the hotbar slot in hand
                     else if (event.key.code == sf::Keyboard::H)
-                    {
-                        you.torch = !you.torch;
-                        contentWindow.notice(you.torch ? "torch on" : "torch off", false);
-                    }
+                        toggleTorch();
                     else if (event.key.code == sf::Keyboard::Tab)
                         showInventory = !showInventory;
                 }
@@ -1008,6 +1028,65 @@ int main()
 
         // one clock for the GUI and the simulation: the simulation runs however many ticks this frame's time is worth
         const sf::Time frameTime = guiClock.restart();
+        pad.update(frameTime.asSeconds(), window.hasFocus());
+        if (const std::string news = pad.takeNews(); !news.empty())
+            contentWindow.notice(news, false);
+        padGlyphs::show(pad.inUse(), pad.kind());
+        padMenu::update(pad, frameTime.asSeconds(), helm.held() && !showNav, showNav ? "objects" : "helm", "objects");
+        // the controller's buttons, but for flying and walking (below)
+        if (pad.connected() && !ImGui::GetIO().WantTextInput)
+        {
+            const bool building = HaxelPort.getBuildMode() || blueprintMaker.active() || deckTools.active();
+            if (pad.pressed(padButton::menu))
+                simulation.togglePaused();
+            if (pad.pressed(padButton::b))
+            {
+                if (!padMenu::back())
+                    stepBack();
+            }
+            else if (pad.pressed(padButton::y))
+                setNav(!showNav);
+            else if (showNav)
+                nav.usePad(universe, pad, frameTime.asSeconds(), !padMenu::active());
+            else
+            {
+                // look around; pressed, back to the ship flown, or to the player
+                const padState& now = pad.now();
+                if ((now.rightX != 0.f || now.rightY != 0.f) && !showGuide)   // (it scrolls the guide)
+                {
+                    sf::View looked = window.getView();
+                    looked.move(sf::Vector2f(now.rightX, now.rightY) * looked.getSize().y * frameTime.asSeconds());
+                    window.setView(looked);
+                    cameraFollows = false;
+                }
+                if (pad.pressed(padButton::rightStick))
+                {
+                    if (const int to = helm.held() ? helm.shipNumber() : you.vessel; to != universe.viewedNumber())
+                        universe.requestView(to);
+                    if (helm.held())
+                        centreOnShip = true;
+                    else
+                    {
+                        if (you.vessel == universe.viewedNumber() && HaxelPort.getCurrentLevel() != you.deck)
+                            stepDeck(you.deck - HaxelPort.getCurrentLevel());
+                        cameraFollows = true;
+                    }
+                }
+                if (!helm.held())
+                {
+                    // on foot
+                    if (now.rightTrigger != now.leftTrigger)
+                        zoomViewAt(sf::Vector2i(window.getSize() / 2u), window, std::pow(zoomAmount, (now.leftTrigger - now.rightTrigger) * 10.f * frameTime.asSeconds()));
+                    const int slots = inventory::hotbarSlots;
+                    if (pad.pressed(padButton::lb) || pad.pressed(padButton::rb))
+                        you.inHand = (you.inHand + (pad.pressed(padButton::rb) ? 1 : slots - 1)) % slots;
+                    if (pad.pressed(padButton::x))
+                        toggleTorch();
+                    if (pad.pressed(padButton::a) && !building && !padMenu::active())
+                        takeHelm();   // (by a flight console)
+                }
+            }
+        }
         ImGui::SFML::Update(window, frameTime);
         simulation.update(frameTime.asSeconds());
         if (!simulation.isPaused())
@@ -1024,14 +1103,24 @@ int main()
         const bool modifier = sf::Keyboard::isKeyPressed(sf::Keyboard::LShift) || sf::Keyboard::isKeyPressed(sf::Keyboard::RShift) ||
             sf::Keyboard::isKeyPressed(sf::Keyboard::LControl) || sf::Keyboard::isKeyPressed(sf::Keyboard::RControl);
         // (at the helm they fly the ship instead)
-        if (you.placed && !showNav && !helm.held() && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier &&
+        if (you.placed && !showNav && !helm.held() && window.hasFocus() && !ImGui::GetIO().WantTextInput &&
             you.vessel >= 0 && you.vessel < universe.count())
         {
             sf::Vector2f way;
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::W)) way.y -= 1.f;
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::S)) way.y += 1.f;
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::A)) way.x -= 1.f;
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::D)) way.x += 1.f;
+            if (!modifier)
+            {
+                if (sf::Keyboard::isKeyPressed(sf::Keyboard::W)) way.y -= 1.f;
+                if (sf::Keyboard::isKeyPressed(sf::Keyboard::S)) way.y += 1.f;
+                if (sf::Keyboard::isKeyPressed(sf::Keyboard::A)) way.x -= 1.f;
+                if (sf::Keyboard::isKeyPressed(sf::Keyboard::D)) way.x += 1.f;
+            }
+            // or the controller's left stick: pushed a little, it walks slowly
+            float pace = 1.f;
+            if (way == sf::Vector2f())
+            {
+                way = sf::Vector2f(pad.now().leftX, pad.now().leftY);
+                pace = std::min(1.f, std::sqrt(way.x * way.x + way.y * way.y));
+            }
             if (way != sf::Vector2f())
             {
                 way /= std::sqrt(way.x * way.x + way.y * way.y);
@@ -1080,7 +1169,7 @@ int main()
                         under.beside.push_back({ b.other->layout.getIsoLevel(float(theirDeck)), b.offset });
                         nextTo.push_back(b);
                     }
-                    you.walk(under, way, frameTime.asSeconds());
+                    you.walk(under, way, frameTime.asSeconds() * pace);
                     cameraFollows = true;
                     // stepped onto a body beside it: it is on that one now, and the screen goes with it
                     const int onto = walking::deckUnder(under, you.position);
@@ -1311,7 +1400,11 @@ int main()
         // the nav map behind the GUI. "Go inside" closes it (the screen switches vessel at the start of the next frame);
         // while it is open the flying keys steer the picked ship
         if (showNav)
+        {
             nav.draw(universe, panelScale, fonts.panel);
+            if (pad.inUse())
+                nav.drawPointer();
+        }
         // a ship sent somewhere: the map stays open, and closing it goes to the ship, seen from outside on its way
         if (const int sent = nav.takeSent(); sent >= 0 && showNav)
             orderedShip = sent;
@@ -1320,7 +1413,7 @@ int main()
             orderedShip = -1;   // (where to go was picked)
             setNav(false);
         }
-        if (!showNav && shipView::drawStrip(universe, here, panelScale, fonts.panel))
+        if (!showNav && shipView::drawStrip(universe, here, panelScale, fonts.panel, titleEnd))
             setNav(true);
         // "walk on it" on a terrain body: the player is put on its surface (the screen goes there with it)
         if (const int walkOn = nav.takeWalkOn(); walkOn >= 0 && walkOn < universe.count())
@@ -1337,7 +1430,9 @@ int main()
         if (helm.held() && !showNav)
         {
             const bool flies = helm.shipNumber() == universe.viewedNumber() && window.hasFocus() && !ImGui::GetIO().WantTextInput && !modifier;
-            if (!helm.update(universe, you, flies ? helmControl::keysDown() : manualControls()))
+            // (the controller flies it too: Shift and Ctrl are nothing to it)
+            const bool padFlies = helm.shipNumber() == universe.viewedNumber() && !ImGui::GetIO().WantTextInput;
+            if (!helm.update(universe, you, together(flies ? helmControl::keysDown() : manualControls(), padFlies ? pad.flying() : manualControls())))
                 leaveHelm();
         }
         if (!showNav)
@@ -1356,7 +1451,8 @@ int main()
                 "  (in transit to " + universe.regionAt(std::max(here.travel.to, 0)).name + ")");
             ImGui::PushFont(fonts.panel);
             const float x = handSlots.x + 8.f, high = ImGui::GetTextLineHeight() + 8.f;
-            gui::label(ImVec2(x, 8.f), ImVec2(ImGui::CalcTextSize(where.c_str()).x + 12.f, high), where, true);
+            titleEnd = ImVec2(x + ImGui::CalcTextSize(where.c_str()).x + 12.f, 8.f + high);
+            gui::label(ImVec2(x, 8.f), ImVec2(titleEnd.x - x, high), where, true);
             // the subfloor view: cables, pipes and tubes under the floor shown, and built and bulldozed there
             const char* const under = "UNDER THE FLOOR";
             if (subfloor::shown && !showExterior && !showNav)
@@ -1738,7 +1834,7 @@ int main()
                 ImGui::PushFont(fonts.panel);
                 ImGui::SetNextWindowPos(ImVec2(236.f, column + 280.f), ImGuiCond_Always);
                 ImGui::Begin("##debugLand", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+                    ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);   // (no controller buttons here)
                 // the player put on what is being looked at, in any region: what is picked on the map or in the list, else the
                 // body on screen (near the tile selected on it)
                 ImGui::TextUnformatted("DEBUG: TELEPORT");

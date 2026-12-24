@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include <imgui.h>
 #include "inventoryView.h"
+#include "controllerGlyphs.h"
 #include "player.h"
 #include "tileCatalogue.h"
 #include "uiTheme.h"
@@ -146,9 +147,15 @@ namespace inventoryView
 		{
 			if (h > 0)
 				ImGui::SameLine();
-			const char key[2] = { char('1' + h), 0 };
+			const bool pad = padGlyphs::shown();
+			const char key[2] = { char(pad ? 0 : '1' + h), 0 };
+			const ImVec2 at = ImGui::GetCursorScreenPos();
 			if (slotBox(_player.carried, inventory::hotbarIndex(h), s, key, h == _player.inHand))
 				_player.inHand = h;
+			//(the bumpers go along them)
+			if (pad && (h == 0 || h == inventory::hotbarSlots - 1))
+				padGlyphs::draw(*ImGui::GetWindowDrawList(), h == 0 ? padGlyphs::glyph::lb : padGlyphs::glyph::rb, padGlyphs::shownKind(),
+					ImVec2(at.x + 3.f * s, at.y + 2.f * s), ImGui::GetFontSize(), uiTheme::u32(uiTheme::mid()));
 		}
 		const ImVec2 corner(ImGui::GetWindowPos().x + ImGui::GetWindowSize().x, ImGui::GetWindowPos().y + ImGui::GetWindowSize().y);
 		ImGui::End();

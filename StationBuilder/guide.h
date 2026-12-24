@@ -12,6 +12,7 @@ namespace guide
 	{
 		const char* keys;    //what to press ("" for a note)
 		const char* text;
+		const char* pad = "";   //what to press on a controller, shown instead while one is in use (controllerGlyphs.h). "": the keys only
 	};
 	struct section
 	{

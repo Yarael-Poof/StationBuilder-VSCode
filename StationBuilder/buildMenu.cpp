@@ -235,7 +235,7 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 	ImGui::Dummy(ImVec2(0.f, iconGap * s));
 
 	//the open tab's items, as many to a row as fit (the rest scroll)
-	ImGui::BeginChild("catalogue", ImVec2(std::min(catalogueWidth * s, (width - 2.f * panelMargin * s) * 0.5f), 0.f));
+	ImGui::BeginChild("catalogue", ImVec2(std::min(catalogueWidth * s, (width - 2.f * panelMargin * s) * 0.5f), 0.f), ImGuiChildFlags_NavFlattened);
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(iconGap * s, iconGap * s));
 	const float iconWidth = iconSize * s + 2.f * ImGui::GetStyle().FramePadding.x;   //an ImageButton's
 	const int iconsPerRow = std::max(1, int((ImGui::GetContentRegionAvail().x + iconGap * s) / (iconWidth + iconGap * s)));
@@ -273,7 +273,7 @@ void buildMenu::draw(textureManager* _textures, int _heading)
 	//the preview: what is selected, its texture at a larger size, and beside it its title and what it does (wrapped to
 	//fit, scrolling if there is a lot)
 	ImGui::SameLine(0.f, panelMargin * s);
-	ImGui::BeginChild("preview", ImVec2(0.f, 0.f));
+	ImGui::BeginChild("preview", ImVec2(0.f, 0.f), ImGuiChildFlags_NavFlattened);
 	const tileTypeInfo* chosen = findTileType(placementKey());
 	if (chosen && _textures->hasTexture(chosen->key))
 	{

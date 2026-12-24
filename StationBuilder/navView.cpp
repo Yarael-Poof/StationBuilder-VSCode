@@ -1,5 +1,6 @@
 #include "navView.h"
 #include "world.h"
+#include "padMenu.h"
 #include "uiTheme.h"
 #include "tileCatalogue.h"
 #include <algorithm>
@@ -325,7 +326,7 @@ float navMap::drawSectorPanel(world& _world, const uiTheme::pin& _at, float _sca
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f * s, 4.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 2.f * s));
 	ImGui::Begin("sectorPanel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+		ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 	//the picked region
 	const region& to = _world.regionAt(regionPick);
 	ImGui::TextColored(uiTheme::bright(), "%s", to.name.c_str());
@@ -440,12 +441,7 @@ bool navMap::handleSectorEvent(const sf::Event& _event, world& _world, bool _gui
 	{
 		if (_guiWantsMouse)
 			return false;
-		const ImVec2 display = ImGui::GetIO().DisplaySize;
-		const ImVec2 mouse(float(_event.mouseWheelScroll.x), float(_event.mouseWheelScroll.y));
-		const vec2 before(sectorCentre.x + (mouse.x - display.x * 0.5) / pixelsPerMm, sectorCentre.y + (mouse.y - display.y * 0.5) / pixelsPerMm);
-		pixelsPerMm = std::clamp(pixelsPerMm * std::pow(1.15, double(_event.mouseWheelScroll.delta)), 0.5, 200.0);
-		const vec2 after(sectorCentre.x + (mouse.x - display.x * 0.5) / pixelsPerMm, sectorCentre.y + (mouse.y - display.y * 0.5) / pixelsPerMm);
-		sectorCentre += before - after;
+		zoomAt(_world, ImVec2(float(_event.mouseWheelScroll.x), float(_event.mouseWheelScroll.y)), double(_event.mouseWheelScroll.delta));
 		return true;
 	}
 	case sf::Event::MouseButtonPressed:
@@ -459,20 +455,7 @@ bool navMap::handleSectorEvent(const sf::Event& _event, world& _world, bool _gui
 		}
 		if (_event.mouseButton.button == sf::Mouse::Left)
 		{
-			//the region under the mouse (or nearest it, within a little)
-			const ImVec2 mouse(float(_event.mouseButton.x), float(_event.mouseButton.y));
-			float best = 24.f;
-			for (int r = 0; r < _world.regionCount(); r++)
-			{
-				const ImVec2 at = toSectorScreen(_world.regionAt(r).sector);
-				const float d = std::sqrt((at.x - mouse.x) * (at.x - mouse.x) + (at.y - mouse.y) * (at.y - mouse.y));
-				if (d < best)
-				{
-					best = d;
-					regionPick = r;
-					detail = shows::byMap;
-				}
-			}
+			pickAt(_world, ImVec2(float(_event.mouseButton.x), float(_event.mouseButton.y)));
 			return true;
 		}
 		return false;
@@ -885,7 +868,7 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.f * s, 4.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 2.f * s));
 	ImGui::Begin("navPanel", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+		ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 
 	vessel& v = _world.at(body);
 	flightSystem& f = v.flight;
@@ -1144,12 +1127,7 @@ bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsM
 	{
 		if (_guiWantsMouse)
 			return false;
-		//zoom round the mouse: the point under it stays put
-		const ImVec2 mouse(float(_event.mouseWheelScroll.x), float(_event.mouseWheelScroll.y));
-		const vec2 before = toArea(mouse);
-		pixelsPerMetre = std::clamp(pixelsPerMetre * std::pow(1.15, double(_event.mouseWheelScroll.delta)), minPixelsPerMetre, maxPixelsPerMetre);
-		const vec2 after = toArea(mouse);
-		centre += before - after;
+		zoomAt(_world, ImVec2(float(_event.mouseWheelScroll.x), float(_event.mouseWheelScroll.y)), double(_event.mouseWheelScroll.delta));
 		return true;
 	}
 	case sf::Event::MouseButtonPressed:
@@ -1164,28 +1142,7 @@ bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsM
 		}
 		if (_event.mouseButton.button == sf::Mouse::Left)
 		{
-			//the vessel under the mouse (or nearest it, within a little of a small one)
-			const ImVec2 mouse(float(_event.mouseButton.x), float(_event.mouseButton.y));
-			int best = -1;
-			float bestDistance = 1e9f;
-			for (int i : _world.bodiesIn(shownRegion(_world)))
-			{
-				const flightSystem& f = _world.at(i).flight;
-				const ImVec2 at = toScreen(f.position);
-				const float d = std::sqrt((at.x - mouse.x) * (at.x - mouse.x) + (at.y - mouse.y) * (at.y - mouse.y));
-				const float reach = std::max(float(f.radius() * pixelsPerMetre), pickRadius);
-				if (d <= reach && d < bestDistance)
-				{
-					best = i;
-					bestDistance = d;
-				}
-			}
-			if (best >= 0)
-			{
-				picked = best;
-				elsewhere = -1;
-				detail = shows::byMap;
-			}
+			pickAt(_world, ImVec2(float(_event.mouseButton.x), float(_event.mouseButton.y)));
 			return true;
 		}
 		return false;
@@ -1205,16 +1162,112 @@ bool navMap::handleEvent(const sf::Event& _event, world& _world, bool _guiWantsM
 		if (_event.mouseButton.button != sf::Mouse::Right || !dragging)
 			return false;
 		dragging = false;
-		if (!dragMoved && !_guiWantsMouse && elsewhere < 0 && picked >= 0 && picked < _world.count() && _world.at(picked).ship && !_world.at(picked).flight.docked)
-		{
-			//a right click: the picked ship goes there
-			flightSystem& f = _world.at(picked).flight;
-			f.goTo(toArea(ImVec2(float(_event.mouseButton.x), float(_event.mouseButton.y))));
-			sent = picked;
-		}
+		if (!dragMoved && !_guiWantsMouse)
+			sendTo(_world, ImVec2(float(_event.mouseButton.x), float(_event.mouseButton.y)));   //a right click
 		return true;
 	default:
 		return false;
+	}
+}
+
+void navMap::zoomAt(world& _world, ImVec2 _at, double _notches)
+{
+	//the point under it stays put
+	if (showingSector(_world))
+	{
+		const ImVec2 display = ImGui::GetIO().DisplaySize;
+		auto under = [&]() { return vec2(sectorCentre.x + (_at.x - display.x * 0.5) / pixelsPerMm, sectorCentre.y + (_at.y - display.y * 0.5) / pixelsPerMm); };
+		const vec2 before = under();
+		pixelsPerMm = std::clamp(pixelsPerMm * std::pow(1.15, _notches), 0.5, 200.0);
+		sectorCentre += before - under();
+		return;
+	}
+	const vec2 before = toArea(_at);
+	pixelsPerMetre = std::clamp(pixelsPerMetre * std::pow(1.15, _notches), minPixelsPerMetre, maxPixelsPerMetre);
+	centre += before - toArea(_at);
+}
+
+void navMap::pickAt(world& _world, ImVec2 _at)
+{
+	auto away = [&](ImVec2 _p) { return std::sqrt((_p.x - _at.x) * (_p.x - _at.x) + (_p.y - _at.y) * (_p.y - _at.y)); };
+	if (showingSector(_world))
+	{
+		//the region there (or nearest it, within a little)
+		float best = 24.f;
+		for (int r = 0; r < _world.regionCount(); r++)
+			if (const float d = away(toSectorScreen(_world.regionAt(r).sector)); d < best)
+			{
+				best = d;
+				regionPick = r;
+				detail = shows::byMap;
+			}
+		return;
+	}
+	//the vessel there (or nearest it, within a little of a small one)
+	int best = -1;
+	float bestDistance = 1e9f;
+	for (int i : _world.bodiesIn(shownRegion(_world)))
+	{
+		const flightSystem& f = _world.at(i).flight;
+		const float d = away(toScreen(f.position));
+		const float reach = std::max(float(f.radius() * pixelsPerMetre), pickRadius);
+		if (d <= reach && d < bestDistance)
+		{
+			best = i;
+			bestDistance = d;
+		}
+	}
+	if (best >= 0)
+	{
+		picked = best;
+		elsewhere = -1;
+		detail = shows::byMap;
+	}
+}
+
+void navMap::sendTo(world& _world, ImVec2 _at)
+{
+	if (showingSector(_world) || elsewhere >= 0 || picked < 0 || picked >= _world.count() || !_world.at(picked).ship || _world.at(picked).flight.docked)
+		return;
+	_world.at(picked).flight.goTo(toArea(_at));
+	sent = picked;
+}
+
+void navMap::usePad(world& _world, const gamepad& _pad, double _seconds, bool _picks)
+{
+	const ImVec2 display = ImGui::GetIO().DisplaySize;
+	if (pointer.x < 0.f)
+		pointer = ImVec2(display.x * 0.5f, display.y * 0.5f);
+	const padState& now = _pad.now();
+	//a small push goes slowly, to point at small things
+	const float most = display.y * float(_seconds);
+	const float push = std::sqrt(now.leftX * now.leftX + now.leftY * now.leftY);
+	pointer.x = std::clamp(pointer.x + now.leftX * push * most, 0.f, display.x);
+	pointer.y = std::clamp(pointer.y + now.leftY * push * most, 0.f, display.y);
+	const bool regions = showingSector(_world);
+	(regions ? sectorCentre : centre) += vec2(now.rightX, now.rightY) * double(most) / (regions ? pixelsPerMm : pixelsPerMetre);
+	if (now.rightTrigger != now.leftTrigger)
+		zoomAt(_world, pointer, double(now.rightTrigger - now.leftTrigger) * 10.0 * _seconds);
+	if (_pad.pressed(padButton::lb))
+		sector = false;
+	else if (_pad.pressed(padButton::rb))
+		sector = true;
+	else if (_picks && _pad.pressed(padButton::a))
+		pickAt(_world, pointer);
+	else if (_pad.pressed(padButton::x))
+		sendTo(_world, pointer);
+}
+
+void navMap::drawPointer() const
+{
+	if (pointer.x < 0.f)
+		return;
+	ImDrawList& list = *ImGui::GetForegroundDrawList();
+	const ImU32 colour = uiTheme::u32(uiTheme::bright());
+	for (const float way : { -1.f, 1.f })
+	{
+		list.AddLine(ImVec2(pointer.x + way * 5.f, pointer.y), ImVec2(pointer.x + way * 16.f, pointer.y), colour, 2.f);
+		list.AddLine(ImVec2(pointer.x, pointer.y + way * 5.f), ImVec2(pointer.x, pointer.y + way * 16.f), colour, 2.f);
 	}
 }
 

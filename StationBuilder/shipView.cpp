@@ -1,6 +1,7 @@
 #include "shipView.h"
 #include "world.h"
 #include "turning.h"
+#include "padMenu.h"
 #include "uiTheme.h"
 #include <imgui.h>
 #include <algorithm>
@@ -262,7 +263,7 @@ namespace shipView
 		_ship.flight.stopHere();   //(another order: docking or parking is dropped by the next tick)
 	}
 
-	bool drawStrip(world& _world, vessel& _ship, float _scale, ImFont* _font)
+	bool drawStrip(world& _world, vessel& _ship, float _scale, ImFont* _font, ImVec2 _clearOf)
 	{
 		const flightNote n = noteOf(_world, _ship);
 		if (!n.show)
@@ -271,13 +272,16 @@ namespace shipView
 		bool map = false;
 		if (_font)
 			ImGui::PushFont(_font);
-		ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x * 0.5f, 8.f * s), ImGuiCond_Always, ImVec2(0.5f, 0.f));
+		static float wide = 0.f;   //(as it was last drawn)
+		const float middle = ImGui::GetIO().DisplaySize.x * 0.5f;
+		const bool under = middle - wide * 0.5f < _clearOf.x + 8.f * s;
+		ImGui::SetNextWindowPos(ImVec2(middle, under ? _clearOf.y + 4.f * s : 8.f * s), ImGuiCond_Always, ImVec2(0.5f, 0.f));
 		ImGui::PushStyleColor(ImGuiCol_WindowBg, uiTheme::panel());
 		ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.f * s, 6.f * s));
 		ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.f * s, 4.f * s));
 		ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 2.f * s));
 		ImGui::Begin("flightStrip", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+			ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 		ImGui::AlignTextToFramePadding();
 		ImGui::TextColored(uiTheme::bright(), "%s", n.order.c_str());
 		if (n.metresLeft >= 0.0)
@@ -307,6 +311,7 @@ namespace shipView
 		}
 		ImGui::SameLine();
 		map = ImGui::Button("Nav map");
+		wide = ImGui::GetWindowSize().x;
 		ImGui::End();
 		ImGui::PopStyleVar(3);
 		ImGui::PopStyleColor();

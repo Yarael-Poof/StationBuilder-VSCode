@@ -99,6 +99,7 @@ machine. They are dated, and the code wins where they disagree with it. Longer p
 @docs/claude/notes/player.md
 @docs/claude/notes/regions-exploration.md
 @docs/claude/notes/planet-terrain.md
+@docs/claude/notes/controller.md
 
 When something here changes in a cloud session (a decision, a finished step), update the note in `docs/claude/notes/`
 or the plan in `obsidian/StationBuilder/Claude Plans/`, and say so, so the owner's local notes can be brought up to date.

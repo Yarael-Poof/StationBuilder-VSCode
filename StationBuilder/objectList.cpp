@@ -1,5 +1,6 @@
 #include "objectList.h"
 #include "localMap.h"
+#include "padMenu.h"
 #include "uiTheme.h"
 #include "world.h"
 #include <algorithm>
@@ -64,7 +65,8 @@ namespace
 		const ImVec2 at = ImGui::GetCursorScreenPos();
 		const float wide = ImGui::GetContentRegionAvail().x;
 		const bool clicked = ImGui::Selectable("##row", _lit, ImGuiSelectableFlags_AllowDoubleClick);
-		*_opened = clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+		//(a controller has no double click: pressed again, once it is picked)
+		*_opened = clicked && (padMenu::active() ? _lit : ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left));
 		const ImU32 colour = uiTheme::u32(_dim && !_lit ? uiTheme::dim() : uiTheme::text());
 		const float pad = ImGui::GetFontSize() * 0.25f;
 		const float rightWide = ImGui::CalcTextSize(_right.c_str()).x;
@@ -119,7 +121,7 @@ objectList::result objectList::draw(world& _world, float _top, float _bottom, fl
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, ImVec2(3.f * s, 3.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(5.f * s, 2.f * s));
 	ImGui::Begin("objects", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+		ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags());
 	if (ImGui::BeginTabBar("objectTabs"))
 	{
 		for (int t = 0; t < int(std::size(tabNames)); t++)
@@ -133,7 +135,7 @@ objectList::result objectList::draw(world& _world, float _top, float _bottom, fl
 		ImGui::EndTabBar();
 	}
 	const float footer = _footer ? float(_footerLines) * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y) + ImGui::GetStyle().ItemSpacing.y + 1.f : 0.f;
-	ImGui::BeginChild("rows", ImVec2(0.f, -footer - (footer > 0.f ? 0.f : 1.f)));
+	ImGui::BeginChild("rows", ImVec2(0.f, -footer - (footer > 0.f ? 0.f : 1.f)), ImGuiChildFlags_NavFlattened);
 	if (open == tab::systems)
 	{
 		const int here = _world.at(surroundingsOf::body(_world)).region;

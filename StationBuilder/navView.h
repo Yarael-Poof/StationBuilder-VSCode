@@ -1,4 +1,5 @@
 #pragma once
+#include "controller.h"
 #include "flight.h"
 #include "uiTheme.h"
 #include <SFML/Window/Event.hpp>
@@ -48,6 +49,12 @@ public:
 	bool takeClosed() { const bool c = closed; closed = false; return c; }
 	//a mouse event on the map; true if the map used it (so the deck view mustn't)
 	bool handleEvent(const sf::Event& _event, world& _world, bool _guiWantsMouse);
+	//each frame, with a controller: the left stick moves a pointer, the right stick the map, the triggers zoom, A picks what is
+	//under the pointer, X sends the picked ship there, LB and RB change between the nav map and the sector map
+	//(_picks: A isn't for a panel now)
+	void usePad(world& _world, const gamepad& _pad, double _seconds, bool _picks = true);
+	void drawPointer() const;
+	ImVec2 pointerAt() const { return pointer; }
 	//each frame: the flying keys, for the picked ship in manual (_keysFree: not typing into a text box)
 	void readControls(world& _world, bool _keysFree);
 	//true if the key flies the picked ship (so it isn't used for anything else while the map is open)
@@ -93,6 +100,11 @@ private:
 	std::string parkMessage;        //why the last parking order didn't take
 	int dockPick = 0;               //the dock picked in the panel's list
 	std::string dockMessage;        //why the last docking order didn't take
+	//at a place on the screen, on whichever map is showing
+	void zoomAt(world& _world, ImVec2 _at, double _notches);
+	void pickAt(world& _world, ImVec2 _at);
+	void sendTo(world& _world, ImVec2 _at);
+	ImVec2 pointer = ImVec2(-1.f, -1.f);   //the controller's (-1: not used yet)
 	ImVec2 toScreen(vec2 _area) const;
 	vec2 toArea(ImVec2 _screen) const;
 	void fitTo(world& _world);

@@ -7,6 +7,7 @@
 #include "tileCatalogue.h"
 #include "turning.h"
 #include <imgui.h>
+#include "padMenu.h"
 #include "uiTheme.h"
 #include <imgui-SFML.h>
 #include <algorithm>
@@ -469,7 +470,7 @@ void blueprintTool::drawPanels(station& _station, textureManager& _textures, flo
 		else
 			ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, 60.f * s), ImGuiCond_Always, ImVec2(0.5f, 0.f));
 		ImGui::Begin("blueprintNote", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-			ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+			ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 		if (state == mode::selecting)
 		{
 			if (!selected)

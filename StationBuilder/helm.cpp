@@ -2,6 +2,8 @@
 #include "player.h"
 #include "shipView.h"
 #include "tileCatalogue.h"
+#include "controllerGlyphs.h"
+#include "padMenu.h"
 #include "uiTheme.h"
 #include "world.h"
 #include <SFML/Window/Keyboard.hpp>
@@ -224,9 +226,9 @@ bool helmControl::drawPanel(world& _world, const player& _player, bool _free, fl
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(12.f * s, 4.f * s));
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.f * s, 2.f * s));
 	ImGui::Begin("helm", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_AlwaysAutoResize);
+		ImGuiWindowFlags_NoFocusOnAppearing | padMenu::windowFlags() | ImGuiWindowFlags_AlwaysAutoResize);
 	if (offer)
-		taken = ImGui::Button("Take the helm (E)");
+		taken = padGlyphs::shown() ? padGlyphs::button("take", "Take the helm [a]") : ImGui::Button("Take the helm (E)");
 	else
 	{
 		vessel& v = _world.at(ship);
