@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tech tree designer</title>
+<meta name="viewport" content="width=device-width">
+<style>
+@font-face { font-family: VT323; src: url(data:font/woff2;base64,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) format("woff2"); }
+:root {
+	color-scheme: dark;
+	--ink: #ff9a3c; --bright: #ffd2a3; --dim: #b56a2a; --line: #5c3414; --faint: #2e1b0c;
+	--bg: #0b0704; --panel: #130c06; --field: #1d1209;
+	--red: #ff5a4a; --yellow: #ffdf4d; --green: #7ddc6a; --cyan: #62cfe8;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template: auto minmax(0, 1fr) / 310px minmax(0, 1fr) 350px; background: var(--bg); color: var(--ink);
+	font: 19px/1.2 VT323, Consolas, monospace; overflow: hidden; user-select: none; }
+button, input, select, textarea { font: inherit; color: var(--bright); background: var(--field); border: 1px solid var(--line); border-radius: 0; padding: 4px 8px; }
+button { cursor: pointer; color: var(--ink); }
+button:hover:not(:disabled) { background: var(--ink); color: #160b02; border-color: var(--ink); }
+button:disabled { opacity: .4; cursor: default; }
+button.on { background: var(--ink); color: #160b02; }
+button.main { border-color: var(--ink); color: var(--bright); }
+button.x { border: 0; background: none; color: var(--dim); padding: 0 6px; }
+button.x:hover { background: none; color: var(--red); }
+:focus-visible { outline: 2px solid var(--bright); outline-offset: 1px; }
+input, textarea, select { width: 100%; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--ink); vertical-align: -3px; margin: 0 8px 0 0; }
+input[type=color] { width: 38px; height: 32px; padding: 2px; flex: none; }
+textarea { min-height: 74px; resize: vertical; user-select: text; }
+h1, h2, h3, p { margin: 0; font-weight: 400; }
+h1 { font-size: 26px; color: var(--bright); }
+h2 { font-size: 24px; color: var(--bright); }
+h3 { font-size: 19px; color: var(--dim); margin: 18px 0 6px; border-bottom: 1px solid var(--faint); }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#status { flex: 1; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 8px; }
+#status.unsaved { color: var(--yellow); }
+aside { background: var(--panel); overflow-y: auto; padding: 12px; }
+#palette { border-right: 1px solid var(--line); display: flex; flex-direction: column; padding-bottom: 0; }
+#side { border-left: 1px solid var(--line); overflow-wrap: anywhere; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.tabs button { padding: 2px 8px; flex: auto; }
+#list { flex: 1; overflow-y: auto; margin: 8px -12px 0; padding: 0 12px 12px; }
+.thing { display: flex; align-items: center; gap: 8px; padding: 3px 4px; cursor: grab; border: 1px solid transparent; }
+.thing:hover, .thing.sel { border-color: var(--line); background: var(--field); }
+.thing .n { flex: 1; color: var(--bright); }
+.thing .where { display: block; font-size: 16px; line-height: 1; color: var(--dim); }
+.thing.used .n { color: var(--ink); }
+.pic { width: 34px; height: 34px; flex: none; display: grid; place-items: center; background: #070402; border: 1px solid var(--faint); overflow: hidden; }
+.pic img { width: 100%; height: 100%; object-fit: contain; }
+.pic.new { border: 1px dashed var(--yellow); }
+.swatch { width: 18px; height: 18px; }
+.row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+.row > .n { flex: 1; color: var(--bright); }
+.row > button { flex: none; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+label.f { display: block; margin-top: 10px; color: var(--dim); }
+label.c { display: block; margin-top: 10px; color: var(--bright); }
+.hint { color: var(--dim); font-size: 18px; margin-top: 6px; }
+.warn { color: var(--yellow); } .err { color: var(--red); } .good { color: var(--green); }
+.problem { display: block; width: 100%; text-align: left; margin: 4px 0; }
+#view { position: relative; overflow: hidden; cursor: grab; touch-action: none;
+	background: radial-gradient(circle, #3a2210 1px, transparent 1.5px) 0 0 / 40px 40px; }
+#view.pan { cursor: grabbing; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+#links { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+#links path { fill: none; stroke-width: 2.5; }
+#links path.hit { stroke: transparent; stroke-width: 16; cursor: pointer; pointer-events: stroke; }
+#links path.any { stroke-dasharray: 8 6; }
+#links path.sel { stroke: #fff !important; stroke-width: 4; }
+.node { position: absolute; width: 240px; background: #170e07; border: 1px solid var(--c); cursor: move; }
+.node .top { background: color-mix(in srgb, var(--c) 28%, #120a05); padding: 6px 14px; color: #fff0df; font-size: 21px; min-height: 38px; }
+.node .body { padding: 7px 12px 8px; }
+.node .pics { display: flex; flex-wrap: wrap; gap: 4px; }
+.node .foot { color: var(--dim); font-size: 17px; margin-top: 5px; }
+.node .foot:empty { display: none; }
+.node.sel { outline: 2px solid #fff; outline-offset: 2px; }
+.node.start .top::before { content: "START "; color: var(--green); }
+.node.bad { box-shadow: 0 0 0 3px var(--red); }
+.node.target { outline: 3px solid var(--green); outline-offset: 2px; }
+.port { position: absolute; top: 10px; width: 18px; height: 18px; border: 2px solid var(--c); background: var(--bg); border-radius: 50%; cursor: crosshair; }
+.port:hover { background: #fff; }
+.port.in { left: -10px; } .port.out { right: -10px; }
+.try .port { pointer-events: none; }
+.try .node { opacity: .38; cursor: default; }
+.try .node.can { opacity: 1; cursor: pointer; outline: 2px dashed var(--yellow); outline-offset: 2px; }
+.try .node.known { opacity: 1; outline: 2px solid var(--green); outline-offset: 2px; }
+#marquee { position: absolute; border: 1px dashed #fff; background: #ff9a3c22; pointer-events: none; }
+#ghost { position: fixed; z-index: 9; pointer-events: none; background: var(--field); border: 1px solid var(--ink); padding: 4px 10px; color: var(--bright); }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--field); border: 1px solid var(--ink); color: var(--bright); padding: 8px 16px; z-index: 10; max-width: 70vw; pointer-events: none; }
+#empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; color: var(--dim); pointer-events: none; font-size: 22px; }
+[hidden] { display: none !important; }
+dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--ink); max-width: 640px; padding: 20px 24px; max-height: 88vh; overflow-y: auto; }
+dialog::backdrop { background: #000a; }
+dialog p { margin: 10px 0; } dialog .row { margin-top: 18px; flex-wrap: wrap; }
+dialog dt { color: var(--bright); margin-top: 8px; } dialog dd { margin: 0 0 0 16px; }
+</style>
+</head>
+<body>
+<header>
+	<h1>Tech tree designer</h1>
+	<button id="bOpen" class="main">Open game folder</button>
+	<button id="bSave" title="Ctrl+S">Save</button>
+	<span id="status"></span>
+	<button id="bUndo" title="Ctrl+Z">Undo</button>
+	<button id="bRedo" title="Ctrl+Y">Redo</button>
+	<button id="bNew" title="Or double-click the grid">New tech</button>
+	<button id="bTidy" title="Lay the tree out in columns">Tidy</button>
+	<button id="bFit" title="F">Fit</button>
+	<button id="bTry">Try it</button>
+	<button id="bBlank">Clear tree</button>
+	<button id="bHelp">Help</button>
+</header>
+<aside id="palette">
+	<div class="tabs" id="kinds"></div>
+	<input id="search" placeholder="Search" aria-label="Search the list">
+	<label class="c" style="margin-top:8px"><input type="checkbox" id="unusedOnly">Only what no tech unlocks yet</label>
+	<button id="bThing" style="margin-top:8px"></button>
+	<div id="list"></div>
+</aside>
+<main id="view">
+	<div id="world"><svg id="links"></svg><div id="nodes"></div></div>
+	<div id="empty" hidden>Double-click to add the first tech,<br>or drag something in from the left.</div>
+	<div id="marquee" hidden></div>
+</main>
+<aside id="side"></aside>
+<div id="ghost" hidden></div>
+<div id="toast" hidden role="status"></div>
+<dialog id="ask"></dialog>
+<dialog id="help">
+	<h2>How it works</h2>
+	<dl>
+		<dt>Add a tech</dt><dd>Double-click the grid, or drag something from the left onto the grid.</dd>
+		<dt>Say what it unlocks</dt><dd>Drag things from the left onto the tech.</dd>
+		<dt>Say what it needs first</dt><dd>Drag from the round dot on its right side to a later tech. Let go over empty grid to make a new one there. Click a line and press Delete to remove it.</dd>
+		<dt>Move around</dt><dd>Drag the grid to pan, wheel to zoom, F to fit. Shift and drag selects several; Shift and click adds one.</dd>
+		<dt>Keys</dt><dd>Ctrl+S save, Ctrl+Z undo, Ctrl+Y redo, Ctrl+D duplicate, Ctrl+A select all, Delete remove.</dd>
+		<dt>Try it</dt><dd>Play through the tree: click a tech outlined in yellow to learn it, and watch what the player gets and what it costs.</dd>
+		<dt>Things that aren't in the game yet</dt><dd>Pick a tech and use "Add something new..." under Unlocks, or press + New on the left: buildables, ship parts, materials, fluids, recipes and places. They stay on the tree only, with a dashed yellow box, and turn normal once the real one is in the content files under the same key. Click the empty grid for a list of what is still to make.</dd>
+		<dt>Saving</dt><dd>Open game folder once and pick the StationBuilder folder. Save then writes progression/techtree.toml there, and progression/events.toml when there are events. The first save each time keeps the old file as .bak. Comments you add to those files by hand are lost on save; extra fields are kept.</dd>
+	</dl>
+	<p class="hint">Anything no tech unlocks is meant to be available from the start.</p>
+	<div class="row"><button class="main" id="bHelpClose">Close</button></div>
+</dialog>
+<!-- smol-toml reads the TOML files. Its licence:
+Copyright (c) Squirrel Chat et al., All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+-->
+<script>var TOML=(()=>{var k=Object.defineProperty;var Z=Object.getOwnPropertyDescriptor;var z=Object.getOwnPropertyNames;var L=Object.prototype.hasOwnProperty;var V=(e,i)=>{for(var r in i)k(e,r,{get:i[r],enumerable:!0})},_=(e,i,r,l)=>{if(i&&typeof i=="object"||typeof i=="function")for(let a of z(i))!L.call(e,a)&&a!==r&&k(e,a,{get:()=>i[a],enumerable:!(l=Z(i,a))||l.enumerable});return e};var B=e=>_(k({},"__esModule",{value:!0}),e);var R={};V(R,{parse:()=>v});function M(e,i){let r=e.slice(0,i).split(/\r?\n/);return[r.length,r.pop().length+1]}function j(e,i,r){let l=e.split(/\r?\n/),a="",t=(Math.log10(i+1)|0)+1;for(let n=i-1;n<=i+1;n++){let o=l[n-1];o&&(a+=n.toString().padEnd(t," "),a+=":  ",a+=o,a+=`
+`,n===i&&(a+=" ".repeat(t+r+2),a+=`^
+`))}return a}var s=class e extends Error{line;column;codeblock;constructor(i,r){let[l,a]=M(r.toml,r.ptr),t=j(r.toml,l,a);super(`Invalid TOML document: ${i}
+
+${t}`,r),this.line=l,this.column=a,this.codeblock=t}static x(i,r,l){throw new e(i,{toml:r.s,ptr:l??r.p})}};function b(e){let i=e.p,r=e.s.charCodeAt(e.p++),l=r,a=r===39,t=r===e.s.charCodeAt(e.p)&&r===e.s.charCodeAt(e.p+1);t&&((r=e.s.charCodeAt(e.p+=2))===10?e.p++:r===13&&e.s.charCodeAt(e.p+1)===10&&(e.p+=2));let n="",o=e.p,f=0;for(;e.p<e.s.length;e.p++)if(r=e.s.charCodeAt(e.p),t&&(r===10||r===13&&e.s.charCodeAt(e.p+1)===10))f=f&&3;else if(r<32&&r!==9||r===127)s.x("control characters are not allowed in strings",e);else if((!f||f===3)&&r===l&&(!t||e.s.charCodeAt(e.p+1)===l&&e.s.charCodeAt(e.p+2)===l)){if(t&&(e.s.charCodeAt(e.p+3)===l&&e.p++,e.s.charCodeAt(e.p+3)===l&&e.p++),!f){let u=e.s.slice(o,e.p);n=n?n+u:u}return e.p+=t?3:1,n}else if(!f)!a&&r===92&&(n+=e.s.slice(o,o=e.p),f=1);else if(f===1)if(r===120||r===117||r===85){let u=e.p++-1,p=0,d=r===120?2:r===117?4:8;for(let A=0;A<d;A++,e.p++){let g=e.s.charCodeAt(e.p),E=g>=48&&g<=57?g-48:g>=65&&g<=70?g-65+10:g>=97&&g<=102?g-97+10:-1;E<0&&s.x("invalid non-hex character in unicode escape",e),p=p<<4|E}(p<0||p>1114111||p>=55296&&p<=57343)&&s.x("invalid unicode escape",e,u),n+=String.fromCodePoint(p),o=e.p--,f=0}else t&&(r===32||r===9)?f=2:(r===98?n+="\b":r===116?n+="	":r===110?n+=`
+`:r===102?n+="\f":r===114?n+="\r":r===101?n+="\x1B":r===34?n+='"':r===92?n+="\\":s.x("unrecognised escape sequence",e),o=e.p+1,f=0);else r!==32&&r!==9&&(f===2&&s.x("invalid escape: only line-ending whitespace may be escaped",e,o),f=!a&&r===92?1:0,o=e.p);s.x("unfinished string",e,i)}var U=/^(\d{4}-\d{2}-\d{2})?[Tt ]?(?:(\d{2}):\d{2}(?::\d{2}(?:\.\d+)?)?)?(Z|z|[-+]\d{2}:\d{2})?$/i,C=class e extends Date{#r=!1;#i=!1;#e=null;constructor(i,r,l){let a=!0,t=!0,n="Z",o;if(typeof i=="string")if(r)e:{if(r<3){if(+i.slice(11,13)>23){i="";break e}r===2?(n=null,i+="Z"):(o=i.charCodeAt(i.length-1))!==90&&o!==122&&(n=i.slice(i.length-6)),l&&(i=i.slice(0,10)+"T"+i.slice(11))}else r===4&&(i=+i.slice(0,2)>23?"":`0000-01-01T${i}Z`);a=r!==4,t=r!==3}else{let f=i.match(U);f?(f[1]||(a=!1,i=`0000-01-01T${i}`),t=!!f[2],t&&i[10]===" "&&(i=i.replace(" ","T")),f[2]&&+f[2]>23?i="":(n=f[3]||null,!n&&t&&(i+="Z"))):i=""}super(i),isNaN(this.getTime())||(this.#r=a,this.#i=t,this.#e=n)}isDateTime(){return this.#r&&this.#i}isLocal(){return!this.#r||!this.#i||!this.#e}isDate(){return this.#r&&!this.#i}isTime(){return this.#i&&!this.#r}isValid(){return this.#r||this.#i}toISOString(){let i=super.toISOString();if(this.isDate())return i.slice(0,10);if(this.isTime())return i.slice(11,23);if(this.#e===null)return i.slice(0,-1);if(this.#e==="Z"||this.#e==="z")return i;let r=+this.#e.slice(1,3)*60+ +this.#e.slice(4,6);return r=this.#e[0]==="-"?r:-r,new Date(this.getTime()-r*6e4).toISOString().slice(0,-1)+this.#e}static wrapAsOffsetDateTime(i,r="Z"){let l=new e(i);return l.#e=r,l}static wrapAsLocalDateTime(i){let r=new e(i);return r.#e=null,r}static wrapAsLocalDate(i){let r=new e(i);return r.#i=!1,r.#e=null,r}static wrapAsLocalTime(i){let r=new e(i);return r.#r=!1,r.#e=null,r}};function h(e,i=10){return i===16?e>47&&e<58||e>64&&e<71||e>96&&e<103:e>47&&e<48+i}function O(e,i){return e===32||e===9||e===10||e===13||i&&(e===i||e===44)||e===35}function w(e,i){let r=e.p,l=e.s.charCodeAt(e.p);if(l===91||l===123){e.d--||s.x("document contains excessively nested structures. aborting.",e);let a=l===91?$(e):I(e);return e.d++,a}return l===34||l===39?b(e):l===116?((e.s.charCodeAt(++e.p)!==114||e.s.charCodeAt(++e.p)!==117||e.s.charCodeAt(++e.p)!==101)&&s.x("invalid value",e,r),e.p++,!0):l===102?((e.s.charCodeAt(++e.p)!==97||e.s.charCodeAt(++e.p)!==108||e.s.charCodeAt(++e.p)!==115||e.s.charCodeAt(++e.p)!==101)&&s.x("invalid value",e,r),e.p++,!1):l===43||l===45?y(e,e.p,e.s.charCodeAt(++e.p),44-l,i):e.s.charCodeAt(e.p+4)===45&&e.s.charCodeAt(e.p+7)===45?W(e,l,i):e.s.charCodeAt(e.p+2)===58?K(e,l,i):y(e,e.p,l,0,i)}function y(e,i,r,l,a){let t=r,n=0,o=!1;if(t===105)return(e.s.charCodeAt(++e.p)!==110||e.s.charCodeAt(++e.p)!==102)&&s.x("invalid value",e,i),e.p++,(l||1)/0;if(t===110)return(e.s.charCodeAt(++e.p)!==97||e.s.charCodeAt(++e.p)!==110)&&s.x("invalid value",e,i),e.p++,NaN;if(t===48){if(++e.p>=e.s.length||O(t=e.s.charCodeAt(e.p),a))return e.bi===!0?0n:0;if(!l){if(t===120)return D(e,i,16,a);if(t===98)return D(e,i,2,a);if(t===111)return D(e,i,8,a)}t===46?n=2:t===101||t===69?n=4:s.x("illegal leading zero",e,i)}else h(t)||s.x("invalid value",e,i);for(;++e.p<e.s.length&&(t=e.s.charCodeAt(e.p),!O(t,a));)n||(n=1),t===95?(n&1||s.x("illegal underscore",e),n+=11,o=!0):n===1&&t===46?n=2:(n===1||n===3)&&(t===101||t===69)?n=4:n===4&&(t===43||t===45)?n=6:h(t)?n>9?n-=11:n&1||n++:s.x("illegal character in numeric literal",e);if(!n){let u=(r-48)*(l||1);return e.bi===!0?BigInt(u):u}n&1||s.x("unfinished numeric value",e,i);let f=e.s.slice(i,e.p);return o&&(f=f.replaceAll("_","")),n>1?parseFloat(f):S(e,f,10,i)}function D(e,i,r,l){let a,t=1;for(;++e.p<e.s.length&&(a=e.s.charCodeAt(e.p),!O(a,l));)a===95?(t&1&&s.x("illegal underscore",e),t=3):h(a,r)?t&1&&t--:s.x("illegal character in numeric literal",e);t&1&&s.x("unfinished numeric value",e);let n=e.s.slice(i+2,e.p);return t&&(n=n.replaceAll("_","")),S(e,n,r,i)}function S(e,i,r,l){if(e.bi!==!0)e:{let a=parseInt(i,r);if(!Number.isSafeInteger(a)){if(e.bi)break e;s.x("integer value cannot be represented losslessly",e,l)}return a}return BigInt(r===10?i:(r===2?"0b":r===8?"0o":"0x")+i)}function W(e,i,r){let l=e.p++,a;if(!h(i)||!h(e.s.charCodeAt(e.p++))||!h(e.s.charCodeAt(e.p++))||!h(e.s.charCodeAt(e.p++)))return y(e,e.p=l,i,0,r);if(e.p+=5,h(e.s.charCodeAt(e.p++))||s.x("invalid date-time: date part is malformed",e,l),e.p>=e.s.length||((i=e.s.charCodeAt(e.p))!==32||(a=!0,!h(e.s.charCodeAt(e.p+1))))&&i!==84&&i!==116){let n=e.s.slice(l,e.p);return T(e,n,3,!1,l)}if(e.s.charCodeAt(e.p+=3)!==58&&s.x("invalid date-time: time part is malformed",e,l),e.s.charCodeAt(e.p+=3)===58&&(e.p+=3),e.s.charCodeAt(e.p)===46)for(;h(e.s.charCodeAt(++e.p)););if(i=e.s.charCodeAt(e.p)){if(i===90||i===122){let n=e.s.slice(l,++e.p);return T(e,n,1,a,l,"[+00:00]")}if(i===43||i===45){let n=e.s.slice(l,e.p+=6);return T(e,n,1,a,l,!e.ld&&"["+e.s.slice(e.p-6,e.p)+"]")}}let t=e.s.slice(l,e.p);return T(e,t,2,a,l)}function K(e,i,r){let l=e.p;if(!h(i)||!h(e.s.charCodeAt(++e.p)))return y(e,--e.p,i,0,r);if(e.s.charCodeAt(e.p+=4)===58&&(e.p+=3),e.s.charCodeAt(e.p)===46)for(;h(e.s.charCodeAt(++e.p)););let a=e.s.slice(l,e.p);return T(e,a,4,!1,l)}function T(e,i,r,l,a,t){if(e.ld){let n=new C(i,r,l);return n.isValid()||s.x("invalid date",e,a),n}try{switch(t&&(i+=t),r){case 1:return Temporal.ZonedDateTime.from(i);case 2:return Temporal.PlainDateTime.from(i);case 3:return Temporal.PlainDate.from(i);case 4:return Temporal.PlainTime.from(i)}}catch(n){s.x(n instanceof Error?n.message:""+n,e,a)}}function F(e){for(;e.p<e.s.length;e.p++){let i=e.s.charCodeAt(e.p);if(i===10)break;if(i===13&&e.s.charCodeAt(e.p+1)===10){e.p++;break}(i<32&&i!==9||i===127)&&s.x("control characters are not allowed in comments",e)}}function m(e,i,r){let l;for(;e.p<e.s.length;){for(;e.p<e.s.length&&((l=e.s.charCodeAt(e.p))===32||l===9||!i&&(l===10||l===13&&e.s.charCodeAt(e.p+1)===10));)e.p++;if(r||l!==35)break;F(e)}}function c(e,i=61){let r,l=0,a=[],t,n=e.s.charCodeAt(r=e.p);do{if(n===i)return l||s.x("unexpected end of key",e),l===1&&a.push(e.s.slice(t,e.p)),e.p++,a;n===46?(l||s.x("illegal empty bare key",e),l===1&&a.push(e.s.slice(t,e.p)),l=0):!l&&(n===34||n===39)?(n===e.s.charCodeAt(e.p+1)&&n===e.s.charCodeAt(e.p+2)&&s.x("illegal quoted key: multiline strings are not allowed",e),a.push(b(e)),l=2,e.p--):n===32||n===9?l===1&&(a.push(e.s.slice(t,e.p)),l=2):l===2||n<48&&n!==45||n>57&&n<65||n>90&&n<97&&n!==95||n>122?s.x("illegal character in key",e):l||(l=1,t=e.p)}while(n=e.s.charCodeAt(++e.p));s.x("incomplete key-value: cannot find end of key",e,r)}function I(e){let i=e.p++,r=Object.create(null),l=new Set,a;for(;e.p<e.s.length;){if(m(e),(a=e.s.charCodeAt(e.p))===125)return e.p++,r;let t,n=r,o=!1,f=e.p,u=c(e);for(let d=0;d<u.length;d++){d&&(n=o?n[t]:n[t]=Object.create(null)),t=u[d],(o=Object.hasOwn(n,t))&&(typeof n[t]!="object"||l.has(n[t]))&&s.x("trying to redefine an already defined value",e,f);let A=t==="__proto__";if(e.uk&&(A||t==="constructor")){n=e.uk!==1&&s.x("document contains an unsafe property",e,f);break}!o&&A&&Object.defineProperty(n,t,{enumerable:!0,configurable:!0,writable:!0})}o&&s.x("trying to redefine an already defined value",e,f),m(e,!0,!0);let p=w(e,125);if(n&&typeof(n[t]=p)=="object"&&l.add(p),m(e),(a=e.s.charCodeAt(e.p++))===125)return r;a!==44&&s.x("expected comma or end of structure",e,e.p-1)}s.x("unfinished table",e,i)}function $(e){let i=e.p++,r=[],l;for(;e.p<e.s.length;){if(m(e),(l=e.s.charCodeAt(e.p))===93)return e.p++,r;if(r.push(w(e,93)),m(e),(l=e.s.charCodeAt(e.p++))===93)return r;l!==44&&s.x("expected comma or end of structure",e,e.p-1)}s.x("unfinished array",e,i)}function N(e,i,r,l,a){let t=r,n=l,o,f=!1,u;for(let p=0;p<i.length;p++){if(p){if(t=f?t[o]:t[o]=Object.create(null),n=(u=n[o]).c,a===0&&(u.t===1||u.t===2))return null;if(u.t===2){let d=t.length-1;t=t[d],n=n[d].c}}if(o=i[p],(f=Object.hasOwn(t,o))&&n[o]?.t===0&&n[o]?.d)return null;if(!f){let d=o==="__proto__";if(e.uk&&(d||o==="constructor"))return!1;d&&(Object.defineProperty(t,o,{enumerable:!0,configurable:!0,writable:!0}),Object.defineProperty(n,o,{enumerable:!0,configurable:!0,writable:!0})),n[o]={t:p<i.length-1&&a===2?3:a,d:!1,i:0,c:Object.create(null)}}}if(u=n[o],u.t!==a&&!(a===1&&u.t===3)||(a===2&&(u.d||(u.d=!0,t[o]=[]),t[o].push(t=Object.create(null)),u.c[u.i++]=u={t:1,d:!1,i:0,c:Object.create(null)}),u.d))return null;if(u.d=!0,a===1)t=f?t[o]:t[o]=Object.create(null);else if(a===0&&f)return null;return[o,t,u.c]}function P(e,i,r){(i===null||e.uk===2)&&s.x(i===null?"trying to redefine an already defined table or value":"document contains an unsafe property",e,r)}function v(e,i={}){let r={s:e,p:0,d:i.maxDepth??1e3,bi:i.integersAsBigInt??!1,ld:i.useLegacyDate??!0,uk:i.unsafeKeyBehaviour==="throw"?2:i.unsafeKeyBehaviour==="drop"?1:0},l=Object.create(null),a=Object.create(null),t,n=!1,o=l,f=a;for(e.charCodeAt(0)===65279&&r.p++,m(r);r.p<e.length;){if(e.charCodeAt(r.p)===91){let u=e.charCodeAt(++r.p)===91;t=r.p+=+u,n=!1;let p=c(r,93);u&&(e.charCodeAt(r.p)!==93&&s.x("expected end of table array declaration",r),r.p++);let d=N(r,p,l,a,u?2:1);d?(f=d[2],o=d[1]):(P(r,d,t),n=!0)}else{t=r.p;let u=c(r),p=N(r,u,o,f,0);!p&&!n&&P(r,p,t),m(r,!0,!0);let d=w(r,void 0);p&&!n&&(p[1][p[0]]=d)}m(r,!0),r.p<e.length&&(t=e.charCodeAt(r.p))!==10&&(t!==13||e.charCodeAt(r.p+1)!==10)&&s.x("each key-value declaration must be followed by an end-of-line",r),m(r)}return l}var me=!!"".isWellFormed;return B(R);})();
+/*! Bundled license information:
+
+smol-toml/dist/error.js:
+smol-toml/dist/primitive.js:
+smol-toml/dist/date.js:
+smol-toml/dist/extract.js:
+smol-toml/dist/util.js:
+smol-toml/dist/struct.js:
+smol-toml/dist/parse.js:
+smol-toml/dist/stringify.js:
+smol-toml/dist/index.js:
+  (*!
+   * Copyright (c) Squirrel Chat et al., All rights reserved.
+   * SPDX-License-Identifier: BSD-3-Clause
+   *
+   * Redistribution and use in source and binary forms, with or without
+   * modification, are permitted provided that the following conditions are met:
+   *
+   * 1. Redistributions of source code must retain the above copyright notice, this
+   *    list of conditions and the following disclaimer.
+   * 2. Redistributions in binary form must reproduce the above copyright notice,
+   *    this list of conditions and the following disclaimer in the
+   *    documentation and/or other materials provided with the distribution.
+   * 3. Neither the name of the copyright holder nor the names of its contributors
+   *    may be used to endorse or promote products derived from this software without
+   *    specific prior written permission.
+   *
+   * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+   * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+   * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+   * DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+   * FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+   * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+   * SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+   * CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+   * OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+   * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+   *)
+*/</script>
+<!-- what the content files held when this page was made, used until a game folder is open -->
+<script>const SNAPSHOT = {"items":[{"key":"bwFloor","name":"Black Works floor","tab":"Floors","art":"tiles/blackworks/bwFloor_0.png"},{"key":"bwGrate","name":"Black Works grating","tab":"Floors","art":"tiles/blackworks/bwGrate_0.png"},{"key":"bwHazardUL","name":"Black Works hazard edge","tab":"Floors","art":"tiles/blackworks/bwHazard_0.png"},{"key":"floor","name":"Floor","tab":"Floors","art":"tiles/blackworks/bwFloor_0.png"},{"key":"frame","name":"Frame","tab":"Floors","art":"tiles/blackworks/frame_0.png"},{"key":"bwWallUL","name":"Black Works wall","tab":"Walls","art":"tiles/blackworks/bwWall_0.png"},{"key":"bwPipesUL","name":"Black Works pipe wall","tab":"Walls","art":"tiles/blackworks/bwPipes_0.png"},{"key":"bwDoorUL","name":"Black Works door","tab":"Walls","art":"tiles/blackworks/bwDoor_0.png"},{"key":"wallUL","name":"Wall","tab":"Walls","art":"tiles/blackworks/bwWall_0.png"},{"key":"doorUL","name":"Door","tab":"Walls","art":"tiles/blackworks/bwDoor_0.png"},{"key":"hullSlope","name":"Hull slope","tab":"Hull","art":"tiles/blackworks/hullSlope_0.png"},{"key":"hullSlopeVent","name":"Hull slope, vented","tab":"Hull","art":"tiles/blackworks/hullSlopeVent_0.png"},{"key":"hullSlopeLamp","name":"Hull slope with a lamp","tab":"Hull","art":"tiles/blackworks/hullSlopeLamp_0.png"},{"key":"hullSlopeWindow","name":"Canopy slope","tab":"Hull","art":"tiles/blackworks/hullSlopeWindow_0.png"},{"key":"hullSlopeRed","name":"Hull slope, red","tab":"Hull","art":"tiles/blackworks/hullSlopeRed_0.png"},{"key":"hullCorner","name":"Hull corner","tab":"Hull","art":"tiles/blackworks/hullCorner_0.png"},{"key":"hullCornerRed","name":"Hull corner, red","tab":"Hull","art":"tiles/blackworks/hullCornerRed_0.png"},{"key":"hullInner","name":"Hull inner corner","tab":"Hull","art":"tiles/blackworks/hullInner_0.png"},{"key":"hullBevel","name":"Hull bevel","tab":"Hull","art":"tiles/blackworks/hullBevel_0.png"},{"key":"hullBevelInner","name":"Hull bevel, inner corner","tab":"Hull","art":"tiles/blackworks/hullBevelInner_0.png"},{"key":"hullTop","name":"Hull block","tab":"Hull","art":"tiles/blackworks/hullTop_0.png"},{"key":"hullTopRed","name":"Hull block, red","tab":"Hull","art":"tiles/blackworks/hullTopRed_0.png"},{"key":"hullVent","name":"Roof vent","tab":"Hull","art":"tiles/blackworks/hullVent_0.png"},{"key":"hullCap","name":"Roof hatch","tab":"Hull","art":"tiles/blackworks/hullCap_0.png"},{"key":"hullBoxes","name":"Roof boxes","tab":"Hull","art":"tiles/blackworks/hullBoxes_0.png"},{"key":"cable","name":"Cable","tab":"Cables","art":"tiles/blackworks/cable_0.png"},{"key":"riser","name":"Cable riser","tab":"Risers","art":"tiles/blackworks/riser_0.png"},{"key":"largeGenerator","name":"Large generator","tab":"Power","art":"tiles/blackworks/largeGenerator_0.png"},{"key":"generator","name":"Integrated RTG","tab":"Power","art":"tiles/blackworks/generator_0.png"},{"key":"generator60","name":"Generator 60 Hz","tab":"Power","art":"tiles/blackworks/generator60_0.png"},{"key":"light","name":"Light","tab":"Lights","art":"tiles/blackworks/light_0.png"},{"key":"heater","name":"Heater","tab":"Heating","art":"tiles/blackworks/heater_0.png"},{"key":"bigHeater","name":"Big heater","tab":"Heating","art":"tiles/blackworks/heater_0.png"},{"key":"pipe","name":"Pipe","tab":"Pipes","art":"tiles/blackworks/pipe_0.png"},{"key":"pump","name":"Pump","tab":"Pipes","art":"tiles/blackworks/pump_0.png"},{"key":"tank","name":"Tank","tab":"Tanks","art":"tiles/blackworks/tank_0.png"},{"key":"coolantTank","name":"Coolant tank","tab":"Tanks","art":"tiles/blackworks/coolantTank_0.png"},{"key":"largeTank","name":"Large tank","tab":"Tanks","art":"tiles/blackworks/largeTank_0.png"},{"key":"exchanger","name":"Heat exchanger","tab":"Cooling","art":"tiles/blackworks/exchanger_0.png"},{"key":"plateExchanger","name":"Plate heat exchanger","tab":"Cooling","art":"tiles/blackworks/plateExchanger_0.png"},{"key":"crate","name":"Crate","tab":"Storage","art":"tiles/blackworks/crate_0.png"},{"key":"cargoContainer","name":"Cargo container","tab":"Storage","art":"tiles/blackworks/cargoContainer_0.png"},{"key":"tube","name":"Item tube","tab":"Tubes","art":"tiles/blackworks/tube_0.png"},{"key":"miningIntake","name":"Mining intake","tab":"Industry","art":"tiles/blackworks/miningIntake_0.png"},{"key":"recycler","name":"Recycler","tab":"Industry","art":"tiles/blackworks/recycler_0.png"},{"key":"crusher","name":"Crusher","tab":"Industry","art":"tiles/blackworks/crusher_0.png"},{"key":"magsep","name":"Magnetic Seperator","tab":"Industry","art":"tiles/blackworks/magsep_0.png"},{"key":"smelter","name":"Smelter","tab":"Industry","art":"tiles/blackworks/smelter_0.png"},{"key":"oreTank","name":"Ore tank","tab":"Outside","art":"tiles/blackworks/oreTank_0.png"},{"key":"fuelTank","name":"Side propellant tank","tab":"Outside","art":"tiles/blackworks/fuelTank_0.png"},{"key":"radiatorPanel","name":"Radiator panel","tab":"Outside","art":"tiles/blackworks/radiatorPanel_0.png"},{"key":"largeRadiator","name":"Large radiator","tab":"Outside","art":"tiles/blackworks/largeRadiator_0.png"},{"key":"solarArray","name":"Solar array","tab":"Outside","art":"tiles/blackworks/solarArray_0.png"},{"key":"dockingJetty","name":"Docking jetty","tab":"Outside","art":"tiles/blackworks/dockingJetty_0.png"},{"key":"propellantTank","name":"Propellant tank","tab":"Outside","art":"tiles/blackworks/propellantTank_0.png"},{"key":"bulkContainer","name":"Bulk cargo container","tab":"Outside","art":"tiles/blackworks/bulkContainer_0.png"},{"key":"mainEngine","name":"Main engine","tab":"Ship","art":"tiles/blackworks/mainEngine_0.png"},{"key":"electricDrive","name":"Electric drive","tab":"Ship","art":"tiles/blackworks/electricDrive_0.png"},{"key":"thrusters","name":"Manoeuvring thrusters","tab":"Ship","art":"tiles/blackworks/thrusters_0.png"},{"key":"gyroscope","name":"Gyroscope","tab":"Ship","art":"tiles/blackworks/gyroscope_0.png"},{"key":"flightConsole","name":"Flight console","tab":"Ship","art":"tiles/blackworks/flightConsole_0.png"},{"key":"dockingCollar","name":"Docking collar","tab":"Ship","art":"tiles/blackworks/dockingCollar_0.png"},{"key":"miningLaser","name":"Sub-surface laser","tab":"Ship","art":"tiles/blackworks/miningLaser_0.png"},{"key":"limpetBay","name":"Limpet bay","tab":"Ship","art":"tiles/blackworks/limpetBay_0.png"}],"materials":[{"key":"ice","name":"Ice","colour":"#cfefff","phase":"solid","tab":"Solids"},{"key":"regolith","name":"Regolith","colour":"#ac9676","phase":"solid","tab":"Solids"},{"key":"rock","name":"Rock","colour":"#8c7c68","phase":"solid","tab":"Solids"},{"key":"iron_ore","name":"Iron ore","colour":"#8a4b2f","phase":"solid","tab":"Solids"},{"key":"iron","name":"Iron","colour":"#a7adb5","phase":"solid","tab":"Solids"},{"key":"slag","name":"Slag","colour":"#5d554c","phase":"solid","tab":"Solids"},{"key":"waste","name":"Waste","colour":"#6b5a2e","phase":"solid","tab":"Solids"},{"key":"stonyiron_chunk","name":"Stony-iron Chunk","colour":"#757779","phase":"solid","tab":"Solids"},{"key":"stonyiron_chrushed","name":"Crushed Stony-iron","colour":"#999b9e","phase":"solid","tab":"Solids"},{"key":"ironnickel_powder","name":"FeNi Powder","colour":"#b8c7df","phase":"solid","tab":"Solids"},{"key":"silicate_olivine","name":"Olivine Powder","colour":"#6e9f7d","phase":"solid","tab":"Solids"},{"key":"ironnickel_ingot","name":"FeNi Ingot","colour":"#b8c7df","phase":"solid","tab":"Solids"},{"key":"water","name":"Water","colour":"#3a8cff","phase":"liquid","tab":"Fluids"},{"key":"coolant","name":"Coolant","colour":"#f070b8","phase":"liquid","tab":"Fluids"},{"key":"propellant","name":"Propellant","colour":"#b0e05a","phase":"liquid","tab":"Fluids"}],"recipes":[{"key":"miningIntake/Mine iron ore","name":"Mine iron ore","of":"Mining intake"},{"key":"miningIntake/Mine ice","name":"Mine ice","of":"Mining intake"},{"key":"recycler/Recycle waste","name":"Recycle waste","of":"Recycler"},{"key":"recycler/Melt ice","name":"Melt ice","of":"Recycler"},{"key":"crusher/Crush Chunks","name":"Crush Chunks","of":"Crusher"},{"key":"magsep/Seperate Stony-iron","name":"Seperate Stony-iron","of":"Magnetic Seperator"},{"key":"smelter/Smelt FeNi","name":"Smelt FeNi","of":"Smelter"}],"regions":[{"key":"asteroid_field","name":"Asteroid field"},{"key":"ice_field","name":"Ice field"},{"key":"derelict_station","name":"Old relay"},{"key":"dusty_moon","name":"Dusty moon"},{"key":"ice_moon","name":"Ice moon"},{"key":"temperate_world","name":"Temperate world"},{"key":"temperate_coast","name":"Temperate coast"},{"key":"temperate_isles","name":"Temperate isles"},{"key":"temperate_wetland","name":"Temperate wetland"}]};</script>
+<script>
+"use strict";
+//---- small helpers ----
+const $ = id => document.getElementById(id);
+function h(tag, props, ...kids) {
+	const e = document.createElement(tag);
+	for (const [k, v] of Object.entries(props || {})) {
+		if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+		else if (k === "class") e.className = v;
+		else if (k === "style") e.style.cssText = v;
+		else if (k in e) e[k] = v;
+		else e.setAttribute(k, v);
+	}
+	e.append(...kids.flat().filter(k => k !== null && k !== undefined && k !== false));
+	return e;
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+const keyRule = /^[A-Za-z][A-Za-z0-9_]*$/;
+const slug = s => { const k = s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""); return /^[a-z]/.test(k) ? k : "t_" + k; };
+function freeKey(want, list) {
+	const taken = new Set(list.map(x => x.key));
+	if (!taken.has(want)) return want;
+	for (let i = 2; ; i++) if (!taken.has(want + "_" + i)) return want + "_" + i;
+}
+let toastTimer;
+function toast(text) { $("toast").textContent = text; $("toast").hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 4500); }
+//a question with buttons; gives the index of the one pressed, -1 if closed
+function ask(title, text, buttons) {
+	return new Promise(done => {
+		const d = $("ask"); let answer = -1;
+		d.replaceChildren(h("h2", {}, title), h("p", {}, text), h("div", { class: "row" }, buttons.map((b, i) => h("button", { class: i ? "" : "main", onclick: () => { answer = i; d.close(); } }, b))));
+		d.addEventListener("close", () => done(answer), { once: true });
+		d.showModal();
+	});
+}
+
+//---- the kinds of thing a tech can unlock: the field in techtree.toml, and the tab on the left ----
+const KINDS = [
+	{ id: "build", field: "items", label: "Build", one: "buildable" },
+	{ id: "ship", field: "items", label: "Ship parts", one: "ship part" },
+	{ id: "materials", field: "materials", label: "Materials", one: "material or fluid" },
+	{ id: "recipes", field: "recipes", label: "Recipes", one: "recipe" },
+	{ id: "regions", field: "regions", label: "Places", one: "place" },
+	{ id: "abilities", field: "abilities", label: "Abilities", one: "ability" },
+	{ id: "events", field: "events", label: "Events", one: "event" },
+];
+const FIELDS = { items: "Buildables and ship parts", materials: "Knowledge of ores and materials", recipes: "Recipes", regions: "Places", abilities: "Abilities", events: "Events it starts" };
+const SHIP_TABS = ["Ship", "Hull"];
+
+//---- state ----
+let cat = SNAPSHOT;                 //what the game has
+let doc = blankDoc();               //the tree
+let sel = new Set();                //selected techs' keys
+let link = null;                    //selected line: { from, to }
+let thing = null;                   //selected planned thing, ability or event: { list, key }
+let kind = "build";
+let view = { x: 40, y: 40, z: 1 };
+let undo = [], redo = [], lastTag = null, lastTime = 0;
+let dirty = false;
+let trying = null;                  //{ known, found } while playing through
+let root = null;                    //the game folder's handle
+let diskText = { "techtree.toml": null, "events.toml": null }, backedUp = {};
+const canPick = "showDirectoryPicker" in window;
+
+function blankDoc() { return { branches: [{ key: "general", name: "General", colour: "#ff9a3c" }], techs: [], planned: [], abilities: [], events: [], extra: {}, eventsExtra: {} }; }
+const tech = key => doc.techs.find(t => t.key === key);
+const colourOf = t => (doc.branches.find(b => b.key === t.branch) || { colour: "#b56a2a" }).colour;
+
+//every change goes through here: it can be undone, and is kept as a draft
+function edit(change, tag, keepSide) {
+	const now = Date.now();
+	if (!tag || tag !== lastTag || now - lastTime > 1500) { undo.push(JSON.stringify(doc)); if (undo.length > 200) undo.shift(); }
+	lastTag = tag || null; lastTime = now; redo = [];
+	change(); dirty = true; keepDraft(); render(keepSide);
+}
+function step(from, to) {
+	if (!from.length || trying) return;
+	to.push(JSON.stringify(doc)); doc = JSON.parse(from.pop()); lastTag = null; dirty = true;
+	sel = new Set([...sel].filter(tech)); link = null; thing = null; keepDraft(); render();
+}
+function keepDraft() { try { localStorage.setItem("techtree-draft", JSON.stringify({ doc, dirty })); } catch { } }
+
+//---- things: looking them up ----
+function lookup(field, key) {
+	if (field === "abilities" || field === "events") { const a = doc[field].find(x => x.key === key); return a ? { ...a, own: true } : null; }
+	const real = cat[field].find(x => x.key === key);
+	if (real) return real;
+	const p = doc.planned.find(x => x.kind === field && x.key === key);
+	return p ? { ...p, planned: true, own: true } : null;
+}
+function listFor(k) {
+	const planned = f => doc.planned.filter(p => p.kind === f && !cat[f].some(x => x.key === p.key)).map(p => ({ ...p, planned: true, own: true }));
+	if (k === "build") return [...planned("items").filter(p => !p.ship).map(p => ({ ...p, tab: "Not in the game yet" })), ...cat.items.filter(i => !SHIP_TABS.includes(i.tab))];
+	if (k === "ship") return [...planned("items").filter(p => p.ship).map(p => ({ ...p, tab: "Not in the game yet" })), ...cat.items.filter(i => SHIP_TABS.includes(i.tab))];
+	if (k === "abilities" || k === "events") return doc[k].map(x => ({ ...x, own: true }));
+	return [...planned(k).map(p => ({ ...p, tab: "Not in the game yet" })), ...cat[k]];
+}
+const usersOf = (field, key) => doc.techs.filter(t => (t.unlocks[field] || []).includes(key));
+
+const pictures = new Map();         //art path -> blob url, or null if it can't be read
+async function pictureFromFolder(path) {
+	if (!root) return null;
+	if (!pictures.has(path)) pictures.set(path, (async () => {
+		try {
+			const parts = path.split("/"); let dir = root;
+			for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p);
+			return URL.createObjectURL(await (await dir.getFileHandle(parts.at(-1))).getFile());
+		} catch { return null; }
+	})());
+	return pictures.get(path);
+}
+function pic(field, x, key) {
+	const e = h("span", { class: "pic" + (x && !x.planned ? "" : " new"), title: x ? x.name : key + " (not found)" });
+	if (x && x.art) {
+		//beside the game (tools/techtree/) the picture loads straight from its file; otherwise through the open folder
+		const img = h("img", { alt: "", draggable: false });
+		img.onerror = async () => { img.onerror = () => img.replaceWith(mark(x.name)); const url = await pictureFromFolder(x.art); if (url) img.src = url; else img.replaceWith(mark(x.name)); };
+		img.src = "../../StationBuilder/" + x.art.split("/").map(encodeURIComponent).join("/");
+		e.append(img);
+	} else if (field === "materials" && x) e.append(h("span", { class: "swatch", style: "background:" + (x.colour || "#888888") + (x.phase === "liquid" ? ";border-radius:50%" : "") }));
+	else e.append(mark(x ? x.name : "?", { events: "var(--yellow)", abilities: "var(--green)", regions: "var(--cyan)" }[field]));
+	return e;
+}
+const mark = (name, colour) => h("span", { style: "color:" + (colour || "var(--ink)") }, name.split(/\s+/).map(w => w[0]).join("").slice(0, 3).toUpperCase());
+
+//---- problems in the tree ----
+function reaches(from, to) {        //does following lines from one tech lead to another?
+	const seen = new Set(), todo = [from];
+	while (todo.length) { const k = todo.pop(); if (k === to) return true; if (seen.has(k)) continue; seen.add(k); for (const t of doc.techs) if (t.requires.includes(k)) todo.push(t.key); }
+	return false;
+}
+function problems() {
+	const out = [];
+	const add = (level, key, text) => out.push({ level, key, text });
+	for (const t of doc.techs) {
+		for (const r of t.requires) {
+			if (!tech(r)) add("err", t.key, `${t.name} needs "${r}", which isn't a tech`);
+			else if (reaches(t.key, r)) add("err", t.key, `${t.name} and ${tech(r).name} need each other, so neither can be learnt`);
+		}
+		let gives = 0;
+		for (const f of Object.keys(FIELDS)) for (const k of t.unlocks[f] || []) {
+			gives++;
+			if (!lookup(f, k)) add("warn", t.key, `${t.name} unlocks "${k}", which isn't in the game or on your lists`);
+			const first = usersOf(f, k)[0];
+			if (first !== t && f !== "events") add("warn", t.key, `${(lookup(f, k) || { name: k }).name} is unlocked by both ${first.name} and ${t.name}`);
+		}
+		if (!gives && !Object.keys(t.unlocks).some(f => !FIELDS[f])) add("warn", t.key, `${t.name} doesn't unlock anything`);
+		for (const m of [...Object.keys(t.cost), ...t.found]) if (!lookup("materials", m)) add("warn", t.key, `${t.name} asks for "${m}", which isn't a material`);
+	}
+	for (const p of doc.planned) if (p.kind === "recipes" && !lookup("items", p.machine)) for (const t of usersOf("recipes", p.key)) add("warn", t.key, `${p.name} is made by "${p.machine}", which isn't in the game or on your lists`);
+	return out;
+}
+
+//---- drawing ----
+const GRID = 20, WIDE = 240, PORT = 19;
+const px = t => [t.at[0] * GRID, t.at[1] * GRID];
+function render(keepSide) {
+	const bad = new Set(problems().filter(p => p.level === "err").map(p => p.key));
+	$("nodes").replaceChildren(...doc.techs.map(t => {
+		const [x, y] = px(t);
+		const all = Object.keys(FIELDS).flatMap(f => (t.unlocks[f] || []).map(k => pic(f, lookup(f, k), k)));
+		const cost = [t.minutes ? t.minutes + " min" : "", ...Object.entries(t.cost).map(([m, kg]) => `${kg} kg ${(lookup("materials", m) || { name: m }).name.toLowerCase()}`)].filter(Boolean).join(", ");
+		const found = t.found.length ? "after finding " + t.found.map(m => (lookup("materials", m) || { name: m }).name.toLowerCase()).join(", ") : "";
+		const state = trying ? (trying.known.has(t.key) ? " known" : canLearn(t) ? " can" : "") : "";
+		return h("div", { class: "node" + (sel.has(t.key) && !trying ? " sel" : "") + (t.start ? " start" : "") + (bad.has(t.key) ? " bad" : "") + state, "data-key": t.key, style: `left:${x}px;top:${y}px;--c:${colourOf(t)}` },
+			h("div", { class: "top" }, t.name || t.key),
+			h("div", { class: "body" }, all.length ? h("div", { class: "pics" }, all) : h("span", { class: "foot" }, "unlocks nothing yet"),
+				cost && h("div", { class: "foot" }, cost), found && h("div", { class: "foot" }, found)),
+			h("span", { class: "port in", title: "Drag to a tech this one needs" }), h("span", { class: "port out", title: "Drag to a tech that needs this one" }));
+	}));
+	$("empty").hidden = doc.techs.length > 0;
+	drawLinks(); place(); renderPalette(); if (!keepSide) renderSide(); renderBar();
+}
+const svg = (tag, a) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
+function curve(x1, y1, x2, y2) { const d = Math.max(40, Math.abs(x2 - x1) / 2); return `M${x1},${y1} C${x1 + d},${y1} ${x2 - d},${y2} ${x2},${y2}`; }
+function drawLinks(extra) {
+	const out = [];
+	for (const t of doc.techs) for (const r of t.requires) {
+		const f = tech(r); if (!f) continue;
+		const [x1, y1] = px(f), [x2, y2] = px(t), d = curve(x1 + WIDE, y1 + PORT, x2, y2 + PORT);
+		const on = link && link.from === r && link.to === t.key;
+		out.push(svg("path", { d, stroke: colourOf(f), class: (t.any && t.requires.length > 1 ? "any " : "") + (on ? "sel" : "") }), svg("path", { d, class: "hit", "data-from": r, "data-to": t.key }));
+	}
+	if (extra) out.push(svg("path", { d: extra, stroke: "#fff" }));
+	$("links").replaceChildren(...out);
+}
+function place() {
+	$("world").style.transform = `translate(${view.x}px,${view.y}px) scale(${view.z})`;
+	$("view").style.backgroundSize = `${40 * view.z}px ${40 * view.z}px`;
+	$("view").style.backgroundPosition = `${view.x}px ${view.y}px`;
+}
+function renderBar() {
+	$("bUndo").disabled = !undo.length || !!trying; $("bRedo").disabled = !redo.length || !!trying;
+	$("bTry").textContent = trying ? "Stop trying" : "Try it"; $("bTry").classList.toggle("on", !!trying);
+	for (const id of ["bNew", "bTidy", "bBlank", "bOpen"]) $(id).disabled = !!trying;
+	$("view").classList.toggle("try", !!trying);
+	const where = root ? root.name + "/progression/techtree.toml" : canPick ? "no game folder open" : "this browser can't write to folders: use Edge or Chrome";
+	$("status").textContent = where + (dirty ? ", unsaved changes" : root && diskText["techtree.toml"] !== null ? ", saved" : "");
+	$("status").classList.toggle("unsaved", dirty);
+	$("bOpen").textContent = root ? "Change folder" : canPick ? "Open game folder" : "Open file";
+}
+function renderPalette() {
+	const K = KINDS.find(k => k.id === kind);
+	$("kinds").replaceChildren(...KINDS.map(k => h("button", { class: k.id === kind ? "on" : "", onclick: () => { kind = k.id; renderPalette(); $("list").scrollTop = 0; } }, k.label)));
+	$("bThing").textContent = "+ New " + K.one; $("bThing").disabled = !!trying;
+	const find = $("search").value.trim().toLowerCase(), rows = []; let group = null;
+	for (const x of listFor(kind)) {
+		const users = usersOf(K.field, x.key);
+		if (find && !(x.name + " " + x.key + " " + (x.tab || "")).toLowerCase().includes(find)) continue;
+		if ($("unusedOnly").checked && users.length) continue;
+		if (x.tab && x.tab !== group) rows.push(h("h3", {}, group = x.tab));
+		const on = thing && thing.key === x.key && thing.field === K.field;
+		rows.push(h("div", { class: "thing" + (users.length ? " used" : "") + (on ? " sel" : ""), "data-field": K.field, "data-key": x.key, title: "Drag onto a tech, or onto the grid" }, pic(K.field, x, x.key),
+			h("span", { class: "n" }, x.name, h("span", { class: "where" }, users.length ? "in " + users.map(t => t.name).join(", ") : x.planned ? "not in the game yet" : x.of || ""))));
+	}
+	const none = { abilities: "Abilities are things the player can do that aren't an object: a scanner tier, a slip depth. Make one with the button above.", events: "Events are things that happen in the game when a tech is learnt. Name one here and note what should happen." }[kind];
+	$("list").replaceChildren(...(rows.length ? rows : [h("p", { class: "hint" }, find || $("unusedOnly").checked ? "Nothing matches." : none || "Nothing here.")]));
+}
+
+//---- the right-hand panel ----
+function field(label, input) { return h("label", { class: "f" }, label, input); }
+function text(get, set, tag, area) { return h(area ? "textarea" : "input", { value: get || "", oninput: e => edit(() => set(e.target.value), tag, true) }); }
+function pickOne(label, options, pick) {
+	return h("select", { onchange: e => e.target.value && pick(e.target.value), "aria-label": label }, h("option", { value: "" }, label), options.map(o => h("option", { value: o.key }, o.name)));
+}
+function keyField(x, list, renamed) {
+	return field("Key in the file", h("input", { value: x.key, spellcheck: false, onchange: e => {
+		const k = e.target.value.trim();
+		if (k === x.key) return;
+		if (!keyRule.test(k)) { toast("A key starts with a letter, then letters, digits and _ only"); e.target.value = x.key; return; }
+		if (list.some(o => o !== x && o.key === k && o.kind === x.kind)) { toast(`"${k}" is taken`); e.target.value = x.key; return; }
+		edit(() => { const old = x.key; x.key = k; delete x.auto; renamed(old, k); });
+	} }));
+}
+const swap = (list, a, b) => list.map(k => k === a ? b : k);
+function renameTech(a, b) { for (const t of doc.techs) t.requires = swap(t.requires, a, b); if (sel.delete(a)) sel.add(b); }
+//a recipe goes by its machine and its name, as the game's own do: "smelter/Smelt iron"
+function settleRecipe(x) {
+	const old = x.key, k = freeKey(x.machine + "/" + (x.name || "unnamed"), doc.planned.filter(o => o !== x && o.kind === "recipes"));
+	if (k !== old) { x.key = k; renameThing("recipes", old, k); }
+}
+function renameThing(f, a, b) {
+	if (f === "items") for (const p of doc.planned) if (p.kind === "recipes" && p.machine === a) { p.machine = b; settleRecipe(p); }
+	 for (const t of doc.techs) if (t.unlocks[f]) t.unlocks[f] = swap(t.unlocks[f], a, b);
+	if (f === "materials") for (const t of doc.techs) { t.found = swap(t.found, a, b); t.cost = Object.fromEntries(Object.entries(t.cost).map(([m, v]) => [m === a ? b : m, v])); }
+	if (thing && thing.field === f && thing.key === a) thing.key = b; }
+//a new thing's key follows its name until it is saved or typed by hand
+function setName(x, name, list, renamed) {
+	x.name = name; if (x.kind === "recipes") return settleRecipe(x); if (!x.auto) return;
+	const old = x.key, k = freeKey(slug(name || "unnamed"), list.filter(o => o !== x && o.kind === x.kind));
+	if (k !== old) { x.key = k; renamed(old, k); }
+}
+
+function renderSide() {
+	const s = $("side"); let body;
+	if (trying) body = sideTry();
+	else if (thing) body = sideThing();
+	else if (sel.size === 1) body = sideTech(tech([...sel][0]));
+	else if (sel.size > 1) body = sideMany();
+	else if (link) body = [h("h2", {}, "A line"), h("p", { class: "hint" }, `${tech(link.to).name} needs ${tech(link.from).name}.`), h("div", { class: "row" }, h("button", { onclick: removeSelected }, "Remove it"))];
+	else body = sideTree();
+	s.replaceChildren(...body.flat().filter(Boolean));
+}
+function sideTech(t) {
+	const out = [h("h2", {}, "Tech"),
+		field("Name", h("input", { id: "techName", value: t.name, oninput: e => { edit(() => setName(t, e.target.value, doc.techs, renameTech), "name" + doc.techs.indexOf(t), true); const k = $("side").querySelector("input[spellcheck=false]"); if (k) k.value = t.key; } })),
+		field("What the player reads", text(t.text, v => t.text = v, "text" + t.key, true)),
+		field("Branch", h("select", { onchange: e => edit(() => t.branch = e.target.value) }, doc.branches.map(b => h("option", { value: b.key, selected: b.key === t.branch }, b.name)))),
+		h("label", { class: "c" }, h("input", { type: "checkbox", checked: !!t.start, onchange: e => edit(() => t.start = e.target.checked) }), "Known from the start")];
+	out.push(h("h3", {}, "Unlocks"));
+	let any = false;
+	for (const f of Object.keys(FIELDS)) if ((t.unlocks[f] || []).length) {
+		any = true; out.push(h("p", { class: "hint" }, FIELDS[f]));
+		for (const k of t.unlocks[f]) { const x = lookup(f, k);
+			out.push(h("div", { class: "row" }, pic(f, x, k), h("span", { class: "n" + (x ? "" : " warn") }, x ? x.name : k + " (not found)"),
+				x && x.own && h("button", { onclick: () => { thing = { field: f, key: k, from: t.key }; render(); } }, "Edit"),
+				h("button", { class: "x", title: "Remove", onclick: () => edit(() => t.unlocks[f] = t.unlocks[f].filter(o => o !== k)) }, "x"))); }
+	}
+	if (!any) out.push(h("p", { class: "hint" }, "Drag things from the left onto the tech."));
+	out.push(pickOne("Add something new...", KINDS.flatMap(k => k.id === "materials" ? [{ key: "materials", name: "New material" }, { key: "fluid", name: "New fluid" }] : [{ key: k.id, name: "New " + k.one }]), k => addNew(k, t.key)));
+	out.push(h("h3", {}, "Needs these techs first"));
+	for (const r of t.requires) out.push(h("div", { class: "row" }, h("span", { class: "n" + (tech(r) ? "" : " err") }, tech(r) ? tech(r).name : r + " (not found)"), h("button", { class: "x", title: "Remove", onclick: () => edit(() => t.requires = t.requires.filter(o => o !== r)) }, "x")));
+	if (t.requires.length > 1) out.push(h("label", { class: "c" }, h("input", { type: "checkbox", checked: !!t.any, onchange: e => edit(() => t.any = e.target.checked) }), "Any one of them is enough"));
+	const possible = doc.techs.filter(o => !t.requires.includes(o.key) && !reaches(t.key, o.key));
+	if (possible.length) out.push(pickOne("Add a tech...", possible, k => join(k, t.key)));
+	out.push(h("h3", {}, "What it takes to learn"), h("div", { class: "row" }, h("span", { class: "n" }, "Minutes of work"),
+		h("input", { type: "number", min: 0, step: "any", value: t.minutes || "", style: "width:90px", oninput: e => edit(() => t.minutes = Math.max(0, +e.target.value || 0), "min" + t.key, true) })));
+	for (const m of Object.keys(t.cost)) out.push(h("div", { class: "row" }, h("span", { class: "n" }, (lookup("materials", m) || { name: m }).name + ", kg"),
+		h("input", { type: "number", min: 0, step: "any", value: t.cost[m], style: "width:90px", oninput: e => edit(() => t.cost[m] = Math.max(0, +e.target.value || 0), "cost" + m + t.key, true) }),
+		h("button", { class: "x", title: "Remove", onclick: () => edit(() => delete t.cost[m]) }, "x")));
+	const mats = listFor("materials");
+	out.push(pickOne("Add a material it uses up...", mats.filter(m => !(m.key in t.cost)), k => edit(() => t.cost[k] = 100)));
+	out.push(h("h3", {}, "Only after the player has found"));
+	for (const m of t.found) out.push(h("div", { class: "row" }, pic("materials", lookup("materials", m), m), h("span", { class: "n" }, (lookup("materials", m) || { name: m }).name), h("button", { class: "x", title: "Remove", onclick: () => edit(() => t.found = t.found.filter(o => o !== m)) }, "x")));
+	out.push(pickOne("Add a material...", mats.filter(m => !t.found.includes(m.key)), k => edit(() => t.found.push(k))));
+	out.push(h("h3", {}, "File"), keyField(t, doc.techs, renameTech), h("div", { class: "row", style: "margin-top:14px" }, h("button", { onclick: duplicate }, "Duplicate"), h("button", { onclick: removeSelected }, "Delete")));
+	return out;
+}
+function sideMany() {
+	return [h("h2", {}, sel.size + " techs"), field("Move them all to a branch", pickOne("Pick a branch...", doc.branches, k => edit(() => { for (const s of sel) tech(s).branch = k; }))),
+		h("div", { class: "row", style: "margin-top:14px" }, h("button", { onclick: duplicate }, "Duplicate"), h("button", { onclick: removeSelected }, "Delete"))];
+}
+function sideThing() {
+	const own = ["abilities", "events"].includes(thing.field), list = own ? doc[thing.field] : doc.planned;
+	const x = list.find(o => o.key === thing.key && (own || o.kind === thing.field));
+	if (!x) {
+		const c = lookup(thing.field, thing.key); if (!c) { thing = null; return sideTree(); }
+		const users = usersOf(thing.field, thing.key);
+		return [h("h2", {}, c.name), h("p", { class: "hint" }, "Already in the game, key " + c.key + "."), h("h3", {}, "Unlocked by"),
+			users.length ? users.map(t => h("button", { class: "problem", onclick: () => goTo(t.key) }, t.name)) : h("p", { class: "hint" }, "No tech, so the player has it from the start. Drag it onto a tech to change that."), h("div", { class: "row" }, h("button", { onclick: () => { thing = null; render(); } }, "Close"))];
+	}
+	const f = thing.field, rename = (a, b) => renameThing(f, a, b), back = thing.from && tech(thing.from);
+	const machines = [...doc.planned.filter(p => p.kind === "items"), ...cat.items.filter(i => i.tab === "Industry" || i.key === x.machine || cat.recipes.some(r => r.key.startsWith(i.key + "/")))];
+	const title = f === "events" ? "Event" : f === "abilities" ? "Ability" : "New " + (f === "materials" ? x.phase === "liquid" ? "fluid" : "material" : KINDS.find(k => k.field === f && (f !== "items" || (k.id === "ship") === !!x.ship)).one);
+	return [h("h2", {}, title),
+		field("Name", h("input", { id: "thingName", value: x.name, oninput: e => { edit(() => setName(x, e.target.value, list, rename), "tname" + list.indexOf(x), true); const k = $("side").querySelector("input[spellcheck=false]"); if (k) k.value = x.key; } })),
+		f === "materials" && [field("Kind", h("select", { onchange: e => edit(() => x.phase = e.target.value) }, h("option", { value: "solid", selected: x.phase !== "liquid" }, "Solid"), h("option", { value: "liquid", selected: x.phase === "liquid" }, "Fluid"))),
+			field("Colour", h("input", { type: "color", value: x.colour || "#888888", oninput: e => edit(() => x.colour = e.target.value, "tcolour" + x.key, true) }))],
+		f === "recipes" && field("Machine that makes it", h("select", { onchange: e => edit(() => { x.machine = e.target.value; settleRecipe(x); }) }, !machines.some(m => m.key === x.machine) && h("option", { value: x.machine, selected: true }, x.machine + " (not found)"), machines.map(m => h("option", { value: m.key, selected: m.key === x.machine }, m.name)))),
+		field(f === "events" ? "What should happen" : "Notes", text(x.text, v => x.text = v, "ttext" + x.key, true)),
+		f === "events" && h("p", { class: "hint" }, "This is a note for now. Events do nothing until the game can run them."),
+		!own && h("p", { class: "hint" }, f === "recipes" ? "Only on the tree for now. When the machine has a recipe with this name in the content files, the tree picks it up." : "Only on the tree for now. When you add the real one to the content files, give it this key and the tree picks it up."),
+		f !== "recipes" && keyField(x, list, rename),
+		h("div", { class: "row", style: "margin-top:14px" }, h("button", { onclick: () => { thing = null; render(); } }, back ? "Back to " + back.name : "Close"),
+			h("button", { onclick: () => edit(() => { list.splice(list.indexOf(x), 1); for (const t of doc.techs) { if (t.unlocks[f]) t.unlocks[f] = t.unlocks[f].filter(k => k !== x.key); if (f === "materials") { t.found = t.found.filter(k => k !== x.key); delete t.cost[x.key]; } } thing = null; }) }, "Delete"))].flat();
+}
+function sideTree() {
+	const todo = doc.planned.filter(p => !cat[p.kind].some(c => c.key === p.key));
+	const list = problems(), free = cat.items.filter(i => !usersOf("items", i.key).length).length;
+	return [h("h2", {}, "The tree"),
+		h("p", { class: "hint" }, `${doc.techs.length} techs. ${cat.items.length - free} of the game's ${cat.items.length} buildables and ship parts are in it; the other ${free} are available from the start.`),
+		h("h3", {}, "Branches"),
+		doc.branches.map(b => h("div", { class: "row" }, h("input", { type: "color", value: b.colour, "aria-label": b.name + " colour", oninput: e => edit(() => b.colour = e.target.value, "bc" + b.key, true) }),
+			h("input", { value: b.name, "aria-label": "Branch name", oninput: e => edit(() => b.name = e.target.value, "bn" + b.key, true) }),
+			doc.branches.length > 1 && h("button", { class: "x", title: "Delete this branch", onclick: () => edit(() => { doc.branches = doc.branches.filter(o => o !== b); for (const t of doc.techs) if (t.branch === b.key) t.branch = doc.branches[0].key; }) }, "x"))),
+		h("button", { onclick: () => edit(() => doc.branches.push({ key: freeKey("branch_" + (doc.branches.length + 1), doc.branches), name: "New branch", colour: ["#62cfe8", "#7ddc6a", "#ffdf4d", "#c58bff", "#ff7a6a", "#8fb0ff"][doc.branches.length % 6] })) }, "Add a branch"),
+		todo.length > 0 && [h("h3", {}, `Still to make in the game (${todo.length})`), todo.map(p => h("button", { class: "problem", onclick: () => { thing = { field: p.kind, key: p.key }; render(); } }, p.name))],
+		h("h3", {}, list.length ? `Worth a look (${list.length})` : "Problems"),
+		list.length ? list.map(p => h("button", { class: "problem " + p.level, onclick: () => goTo(p.key) }, p.text)) : h("p", { class: "good" }, "None found.")].flat(2);
+}
+
+//---- playing through it ----
+function canLearn(t) {
+	if (trying.known.has(t.key)) return false;
+	const has = t.requires.map(r => trying.known.has(r));
+	return (!has.length || (t.any ? has.some(Boolean) : has.every(Boolean))) && t.found.every(m => trying.found.has(m));
+}
+function sideTry() {
+	const known = doc.techs.filter(t => trying.known.has(t.key)), learnt = known.filter(t => !t.start), cost = {};
+	for (const t of learnt) for (const [m, kg] of Object.entries(t.cost)) cost[m] = (cost[m] || 0) + kg;
+	const name = (f, k) => (lookup(f, k) || { name: k }).name;
+	const finds = [...new Set(doc.techs.flatMap(t => t.found))];
+	const waiting = doc.techs.filter(t => !trying.known.has(t.key) && canLearn(t)).length;
+	return [h("h2", {}, "Trying it"), h("p", { class: "hint" }, `${known.length} of ${doc.techs.length} known, ${waiting} can be learnt now. Click a tech outlined in yellow.`),
+		h("h3", {}, "Spent so far"), h("p", {}, [learnt.reduce((a, t) => a + (t.minutes || 0), 0) + " min", ...Object.entries(cost).map(([m, kg]) => `${kg} kg ${name("materials", m).toLowerCase()}`)].join(", ")),
+		finds.length > 0 && [h("h3", {}, "The player has found"), finds.map(m => h("label", { class: "c" }, h("input", { type: "checkbox", checked: trying.found.has(m), onchange: e => { e.target.checked ? trying.found.add(m) : trying.found.delete(m); render(); } }), name("materials", m)))],
+		Object.keys(FIELDS).map(f => { const got = [...new Set(known.flatMap(t => t.unlocks[f] || []))]; return got.length > 0 && [h("h3", {}, FIELDS[f]), h("p", {}, got.map(k => name(f, k)).join(", "))]; }),
+		h("div", { class: "row", style: "margin-top:14px" }, h("button", { onclick: startTry }, "Start again"), h("button", { onclick: stopTry }, "Stop trying"))].flat(3);
+}
+function startTry() { trying = { known: new Set(doc.techs.filter(t => t.start).map(t => t.key)), found: new Set() }; sel.clear(); link = thing = null; render(); }
+function stopTry() { trying = null; render(); }
+
+//---- changing the tree ----
+function newTech(x, y, more) {
+	const t = { name: "New tech", text: "", branch: doc.branches[0].key, at: [Math.round(x / GRID), Math.round(y / GRID)], start: false, requires: [], any: false, found: [], minutes: 0, cost: {}, unlocks: {}, auto: true, ...more };
+	t.key = freeKey(slug(t.name), doc.techs);
+	doc.techs.push(t); sel = new Set([t.key]); link = thing = null;
+	return t;
+}
+function focusName(id) { const e = $(id); if (e) { e.focus(); e.select(); } }
+function unlock(t, f, key) { const list = t.unlocks[f] || (t.unlocks[f] = []); if (!list.includes(key)) list.push(key); }
+//something that isn't in the game yet, or an ability or event; unlocked by a tech straight away if one is given
+function addNew(id, techKey) {
+	const fluid = id === "fluid", K = KINDS.find(k => k.id === (fluid ? "materials" : id)), own = ["abilities", "events"].includes(K.id), list = own ? doc[K.id] : doc.planned;
+	const name = "New " + (K.id === "materials" ? fluid ? "fluid" : "material" : K.one);
+	edit(() => {
+		const x = { name, text: "", auto: true };
+		if (!own) x.kind = K.field;
+		if (K.id === "ship") x.ship = true;
+		if (K.id === "materials") { x.phase = fluid ? "liquid" : "solid"; x.colour = fluid ? "#4aa3d8" : "#a08870"; }
+		if (K.id === "recipes") { x.machine = (cat.recipes.length ? cat.recipes.at(-1).key : "machine/").split("/")[0]; x.key = freeKey(x.machine + "/" + name, list.filter(o => o.kind === x.kind)); }
+		else x.key = freeKey(slug(name), [...list.filter(o => o.kind === x.kind), ...(own ? [] : cat[K.field])]);
+		list.push(x); if (techKey) unlock(tech(techKey), K.field, x.key);
+		kind = K.id; thing = { field: K.field, key: x.key, from: techKey }; link = null; if (!techKey) sel.clear();
+	});
+	focusName("thingName");
+}
+function join(from, to) {
+	const t = tech(to);
+	if (from === to || t.requires.includes(from)) return;
+	if (reaches(to, from)) { toast(`That would make a loop: ${tech(from).name} already comes after ${t.name}`); return; }
+	edit(() => t.requires.push(from));
+}
+function removeSelected() {
+	if (link) return edit(() => { const t = tech(link.to); t.requires = t.requires.filter(r => r !== link.from); link = null; });
+	if (sel.size) edit(() => { doc.techs = doc.techs.filter(t => !sel.has(t.key)); for (const t of doc.techs) t.requires = t.requires.filter(r => !sel.has(r)); sel.clear(); });
+}
+function duplicate() {
+	if (!sel.size) return;
+	edit(() => { const made = {}, copies = [...sel].map(k => { const c = clone(tech(k)); c.at = [c.at[0] + 2, c.at[1] + 2]; c.key = freeKey(k + "_copy", doc.techs); c.name += " copy"; made[k] = c.key; doc.techs.push(c); return c; });
+		for (const c of copies) c.requires = c.requires.map(r => made[r] || r); sel = new Set(Object.values(made)); });
+}
+function goTo(key) { const t = tech(key); if (!t) return; sel = new Set([key]); link = thing = null; const b = $("view").getBoundingClientRect(), [x, y] = px(t); view.x = b.width / 2 - (x + WIDE / 2) * view.z; view.y = b.height / 2 - (y + 60) * view.z; render(); }
+//columns by how many steps from the start; within one, near the techs each needs
+function tidy() {
+	const depth = {}, busy = new Set();
+	const deep = t => { if (t.key in depth) return depth[t.key]; if (busy.has(t.key)) return 0; busy.add(t.key); const d = Math.max(-1, ...t.requires.map(tech).filter(Boolean).map(deep)) + 1; return depth[t.key] = d; };
+	doc.techs.forEach(deep);
+	const cols = []; for (const t of doc.techs) (cols[depth[t.key]] ||= []).push(t);
+	const tall = Object.fromEntries([...$("nodes").children].map(e => [e.dataset.key, e.offsetHeight])), order = Object.fromEntries(doc.branches.map((b, i) => [b.key, i]));
+	const mid = {};
+	cols.forEach((col, c) => {
+		const want = t => { const r = t.requires.map(k => mid[k]).filter(v => v !== undefined); return r.length ? r.reduce((a, b) => a + b) / r.length : (order[t.branch] || 0) * 200; };
+		const w = new Map(col.map(t => [t, want(t)])); col.sort((a, b) => w.get(a) - w.get(b) || order[a.branch] - order[b.branch]);
+		const total = col.reduce((a, t) => a + (tall[t.key] || 120) + 40, 0), centre = col.reduce((a, t) => a + w.get(t), 0) / col.length;
+		let y = c ? centre - total / 2 : 0;
+		for (const t of col) { const high = tall[t.key] || 120; t.at = [c * 17, Math.round(y / GRID)]; mid[t.key] = y + high / 2; y += Math.ceil((high + 40) / GRID) * GRID; }
+	});
+}
+function fit() {
+	if (!doc.techs.length) { view = { x: 40, y: 40, z: 1 }; return place(); }
+	const b = $("view").getBoundingClientRect(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+	for (const e of $("nodes").children) { x0 = Math.min(x0, e.offsetLeft); y0 = Math.min(y0, e.offsetTop); x1 = Math.max(x1, e.offsetLeft + WIDE); y1 = Math.max(y1, e.offsetTop + e.offsetHeight); }
+	const z = Math.min(1.2, Math.max(.2, Math.min((b.width - 60) / (x1 - x0), (b.height - 60) / (y1 - y0))));
+	view = { z, x: (b.width - (x1 - x0) * z) / 2 - x0 * z, y: (b.height - (y1 - y0) * z) / 2 - y0 * z }; place();
+}
+
+//---- mouse on the grid ----
+const toWorld = e => { const b = $("view").getBoundingClientRect(); return [(e.clientX - b.left - view.x) / view.z, (e.clientY - b.top - view.y) / view.z]; };
+//follow the mouse until it is let go; a cancelled drag (alt-tab, a lost pointer) puts things back
+function drag(e, move, up, cancel) {
+	const stop = () => { removeEventListener("pointermove", m); removeEventListener("pointerup", u); removeEventListener("pointercancel", c); };
+	const m = ev => move(ev), u = ev => { stop(); up(ev); }, c = () => { stop(); (cancel || (() => render()))(); };
+	addEventListener("pointermove", m); addEventListener("pointerup", u); addEventListener("pointercancel", c);
+}
+const nodeAt = e => { const n = document.elementFromPoint(e.clientX, e.clientY)?.closest(".node"); return n ? n.dataset.key : null; };
+const overView = e => !!document.elementFromPoint(e.clientX, e.clientY)?.closest("#view");
+function showTarget(key) { for (const n of $("nodes").children) n.classList.toggle("target", n.dataset.key === key); }
+
+$("view").addEventListener("pointerdown", e => {
+	if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+	const node = e.target.closest(".node"), key = node?.dataset.key;
+	if (e.button === 0 && node && trying) { const t = tech(key); if (canLearn(t)) { trying.known.add(key); render(); } return; }
+	if (e.button === 0 && e.target.classList.contains("port")) {
+		const out = e.target.classList.contains("out"), [nx, ny] = px(tech(key));
+		return drag(e, ev => { const [x, y] = toWorld(ev), over = nodeAt(ev); showTarget(over !== key ? over : null); drawLinks(out ? curve(nx + WIDE, ny + PORT, x, y) : curve(x, y, nx, ny + PORT)); },
+			ev => { const other = nodeAt(ev), [x, y] = toWorld(ev); showTarget(null); drawLinks();
+				if (other) { if (other !== key) out ? join(key, other) : join(other, key); }
+				else if (overView(ev)) { edit(() => { const from = tech(key), t = newTech(out ? x : x - WIDE, y - PORT, { branch: from.branch }); if (out) t.requires = [key]; else from.requires.push(t.key); }); focusName("techName"); } });
+	}
+	if (e.button === 0 && node) {
+		if (e.shiftKey) { sel.has(key) ? sel.delete(key) : sel.add(key); link = thing = null; return render(); }
+		if (!sel.has(key) || link || thing) { sel = sel.has(key) ? sel : new Set([key]); link = thing = null; render(); }
+		const from = toWorld(e), before = [...sel].map(k => [tech(k), tech(k).at.slice()]), old = JSON.stringify(doc); let moved = false;
+		return drag(e, ev => { const [x, y] = toWorld(ev), dx = Math.round((x - from[0]) / GRID), dy = Math.round((y - from[1]) / GRID);
+			if (!dx && !dy && !moved) return; moved = true;
+			for (const [t, at] of before) { t.at = [at[0] + dx, at[1] + dy]; const n = [...$("nodes").children].find(n => n.dataset.key === t.key); n.style.left = t.at[0] * GRID + "px"; n.style.top = t.at[1] * GRID + "px"; } drawLinks(); },
+			() => { if (moved) { undo.push(old); redo = []; lastTag = null; dirty = true; keepDraft(); renderBar(); } else if (sel.size > 1) { sel = new Set([key]); render(); } },
+			() => { for (const [t, at] of before) t.at = at; render(); });
+	}
+	if (e.button === 0 && e.target.classList.contains("hit") && !trying) { link = { from: e.target.dataset.from, to: e.target.dataset.to }; sel.clear(); thing = null; return render(); }
+	if (e.button === 0 && e.shiftKey && !trying) {
+		const b = $("view").getBoundingClientRect(), [x0, y0] = toWorld(e), m = $("marquee");
+		return drag(e, ev => { m.hidden = false; m.style.cssText = `left:${Math.min(e.clientX, ev.clientX) - b.left}px;top:${Math.min(e.clientY, ev.clientY) - b.top}px;width:${Math.abs(ev.clientX - e.clientX)}px;height:${Math.abs(ev.clientY - e.clientY)}px`; },
+			ev => { m.hidden = true; const [x1, y1] = toWorld(ev); link = thing = null;
+				for (const n of $("nodes").children) if (n.offsetLeft < Math.max(x0, x1) && n.offsetLeft + WIDE > Math.min(x0, x1) && n.offsetTop < Math.max(y0, y1) && n.offsetTop + n.offsetHeight > Math.min(y0, y1)) sel.add(n.dataset.key); render(); }, () => m.hidden = true);
+	}
+	if (e.button === 2) return;
+	e.preventDefault();
+	const x = view.x, y = view.y; let moved = false;
+	drag(e, ev => { if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 3) moved = true; if (moved) { $("view").classList.add("pan"); view.x = x + ev.clientX - e.clientX; view.y = y + ev.clientY - e.clientY; place(); } },
+		() => { $("view").classList.remove("pan"); if (!moved && !trying && (sel.size || link || thing)) { sel.clear(); link = thing = null; render(); } }, () => $("view").classList.remove("pan"));
+});
+$("view").addEventListener("dblclick", e => { if (trying || e.target.closest(".node") || e.target.classList.contains("hit")) return; const [x, y] = toWorld(e); edit(() => newTech(x - WIDE / 2, y - PORT)); focusName("techName"); });
+$("view").addEventListener("wheel", e => { e.preventDefault(); const b = $("view").getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, z = Math.min(2, Math.max(.2, view.z * Math.exp(-e.deltaY * .0012)));
+	view.x = x - (x - view.x) * z / view.z; view.y = y - (y - view.y) * z / view.z; view.z = z; place(); }, { passive: false });
+
+//dragging things in from the list
+$("list").addEventListener("pointerdown", e => {
+	const row = e.target.closest(".thing"); if (!row || e.button !== 0) return; e.preventDefault();
+	const f = row.dataset.field, key = row.dataset.key, x = lookup(f, key), g = $("ghost"); let moved = false;
+	drag(e, ev => { if (trying || (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5)) return; moved = true; g.hidden = false; g.textContent = x.name; g.style.left = ev.clientX + 12 + "px"; g.style.top = ev.clientY + 8 + "px"; showTarget(nodeAt(ev)); },
+		ev => { g.hidden = true; showTarget(null);
+			if (!moved) { if (!trying) { thing = { field: f, key }; sel.clear(); link = null; render(); } return; }
+			const over = nodeAt(ev);
+			if (over) edit(() => { unlock(tech(over), f, key); sel = new Set([over]); link = thing = null; });
+			else if (overView(ev)) { const [wx, wy] = toWorld(ev); edit(() => unlock(newTech(wx - WIDE / 2, wy - PORT, { name: x.name }), f, key)); } },
+		() => { g.hidden = true; showTarget(null); });
+});
+
+//---- the files ----
+const known = (o, names) => Object.fromEntries(Object.entries(o).filter(([k]) => !names.includes(k)));     //fields this page doesn't know, kept as they are
+const isTable = v => v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date);
+const entries = (d, name) => Object.entries(d[name] || {}).filter(([, v]) => isTable(v));
+const texts = v => Array.isArray(v) ? v.filter(x => typeof x === "string") : [];
+function readTree(treeText, eventText) {
+	const d = TOML.parse(treeText || ""), ev = TOML.parse(eventText || ""), out = blankDoc();
+	const branches = entries(d, "branch").map(([key, b]) => ({ key, name: b.name || key, colour: /^#[0-9a-f]{6}$/i.test(b.colour) ? b.colour : "#ff9a3c", extra: known(b, ["name", "colour"]) }));
+	if (branches.length) out.branches = branches;
+	out.techs = entries(d, "tech").map(([key, t], i) => ({ key, name: t.name || key, text: t.text || "", branch: t.branch || out.branches[0].key, at: Array.isArray(t.at) && t.at.length === 2 ? t.at.map(Number) : [(i % 5) * 14, Math.floor(i / 5) * 9],
+		start: !!t.start, requires: texts(t.requires), any: !!t.any, found: texts(t.found), minutes: +t.minutes || 0, cost: isTable(t.cost) ? Object.fromEntries(Object.entries(t.cost).map(([m, v]) => [m, +v || 0])) : {}, unlocks: isTable(t.unlocks) ? t.unlocks : {},
+		extra: known(t, ["name", "text", "branch", "at", "start", "requires", "any", "found", "minutes", "cost", "unlocks"]) }));
+	for (const t of out.techs) for (const f of Object.keys(FIELDS)) if (f in t.unlocks) t.unlocks[f] = texts(t.unlocks[f]);
+	out.planned = Object.keys(FIELDS).slice(0, 4).flatMap(f => entries(isTable(d.planned) ? d.planned : {}, f).map(([key, p]) => ({ key, kind: f, name: p.name || key, text: p.text || "", ship: !!p.ship, ...(f === "materials" ? { phase: p.phase === "liquid" ? "liquid" : "solid", colour: /^#[0-9a-f]{6}$/i.test(p.colour) ? p.colour : "#888888" } : {}), ...(f === "recipes" ? { machine: p.machine || key.split("/")[0] } : {}), extra: known(p, ["name", "text", "ship", ...(f === "materials" ? ["phase", "colour"] : []), ...(f === "recipes" ? ["machine"] : [])]) })));
+	const own = list => list.map(([key, a]) => ({ key, name: a.name || key, text: a.text || "", extra: known(a, ["name", "text"]) }));
+	out.abilities = own(entries(d, "ability")); out.events = own(entries(ev, "event"));
+	out.extra = known(d, ["branch", "tech", "planned", "ability"]); out.eventsExtra = known(ev, ["event"]);
+	return out;
+}
+function val(v) {
+	if (typeof v === "string") return JSON.stringify(v).replace(/\u007f/g, "\\u007f");
+	if (Array.isArray(v)) return "[" + v.map(val).join(", ") + "]";
+	if (v instanceof Date) return v.toISOString();
+	if (v && typeof v === "object") { const e = Object.entries(v); return e.length ? "{ " + e.map(([k, x]) => bare(k) + " = " + val(x)).join(", ") + " }" : "{}"; }
+	return String(v);
+}
+const bare = k => /^[A-Za-z0-9_-]+$/.test(k) ? k : JSON.stringify(k);
+const fieldLines = o => Object.entries(o).filter(([, v]) => v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length)).map(([k, v]) => bare(k) + " = " + val(v) + "\n").join("");
+const table = (name, o, extra) => `\n[${name}]\n` + fieldLines(o) + Object.entries(extra || {}).map(([k, v]) => bare(k) + " = " + val(v) + "\n").join("");
+const looseTop = extra => Object.entries(extra || {}).map(([k, v]) => bare(k) + " = " + val(v) + "\n").join("");
+function writeTree() {
+	let s = "# The tech tree. Made with tools/techtree/techtree.html: open it there to change it.\n# Field reference: README.md beside that page.\n" + looseTop(doc.extra);
+	for (const b of doc.branches) s += table("branch." + b.key, { name: b.name, colour: b.colour }, b.extra);
+	for (const t of doc.techs) {
+		s += table("tech." + t.key, { name: t.name, text: t.text, branch: t.branch, at: t.at, start: t.start, requires: t.requires, any: t.any && t.requires.length > 1, found: t.found, minutes: t.minutes || undefined, cost: Object.keys(t.cost).length ? t.cost : undefined }, t.extra);
+		for (const [f, list] of Object.entries(t.unlocks)) if (!Array.isArray(list) || list.length) s += `unlocks.${bare(f)} = ${val(list)}\n`;
+	}
+	for (const a of doc.abilities) s += table("ability." + a.key, { name: a.name, text: a.text }, a.extra);
+	for (const p of doc.planned) s += table(`planned.${p.kind}.${bare(p.key)}`, { name: p.name, text: p.text, ship: p.ship, phase: p.phase, colour: p.colour, machine: p.machine }, p.extra);
+	return s;
+}
+function writeEvents() {
+	let s = "# Events that techs start. Made with tools/techtree/techtree.html.\n" + looseTop(doc.eventsExtra);
+	for (const e of doc.events) s += table("event." + e.key, { name: e.name, text: e.text }, e.extra);
+	return s;
+}
+
+//what the game has, from the content files' text
+function readContent(files) {
+	const out = { items: [], materials: [], recipes: [], regions: [] }, turns = new Set(); let tabs = []; const bad = [];
+	for (const [name, textIn] of files) {
+		let d; try { d = TOML.parse(textIn); } catch (e) { bad.push(name); continue; }
+		if (d.menu && Array.isArray(d.menu.tabs)) tabs = tabs.concat(d.menu.tabs);
+		for (const [, t] of entries(d, "turns")) if (Array.isArray(t.items)) turns.add(t.items[0]);
+		for (const [key, i] of entries(d, "item")) {
+			if (i.tab) out.items.push({ key, name: i.name || key, tab: i.tab, art: Array.isArray(i.art) ? i.art[0] : i.art });
+			if (Array.isArray(i.recipe)) i.recipe.forEach((r, n) => { const rn = r.name || "Recipe " + (n + 1); out.recipes.push({ key: key + "/" + rn, name: rn, of: i.name || key }); });
+		}
+		for (const [key, m] of entries(d, "material")) out.materials.push({ key, name: m.name || key, colour: m.colour, phase: m.phase, tab: m.phase === "liquid" ? "Fluids" : "Solids" });
+		for (const [key, r] of entries(d, "region")) out.regions.push({ key, name: r.name || key });
+	}
+	for (const i of out.items) if (turns.has(i.key)) i.name = i.name.replace(/ (UL|UR|LL|LR)$/, "");      //walls: one entry, turned with R
+	for (const i of out.items) if (!tabs.includes(i.tab)) tabs.push(i.tab);
+	out.items.sort((a, b) => tabs.indexOf(a.tab) - tabs.indexOf(b.tab));
+	out.materials.sort((a, b) => (a.tab === "Fluids") - (b.tab === "Fluids"));
+	return { cat: out, bad };
+}
+async function tomlFiles(dir, path = "") {
+	const out = [];
+	for await (const [name, e] of dir.entries()) {
+		if (e.kind === "directory") out.push(...await tomlFiles(e, path + name + "/"));
+		else if (name.endsWith(".toml")) out.push([path + name, await (await e.getFile()).text()]);
+	}
+	return out.sort((a, b) => a[0] < b[0] ? -1 : 1);
+}
+async function readFile(name) {
+	try { return await (await (await (await root.getDirectoryHandle("progression")).getFileHandle(name)).getFile()).text(); }
+	catch (e) { if (e.name === "NotFoundError") return null; throw e; }
+}
+async function reloadContent() {
+	const { cat: c, bad } = readContent(await tomlFiles(await root.getDirectoryHandle("content")));
+	cat = c; if (bad.length) toast("Couldn't read content/" + bad.join(", content/") + ": what is in there is missing from the lists");
+}
+//the browser remembers the folder between visits, but asks again before the page may use it
+const store = (mode, run) => new Promise((ok, no) => { const q = indexedDB.open("techtree", 1); q.onupgradeneeded = () => q.result.createObjectStore("k"); q.onerror = () => no(q.error);
+	q.onsuccess = () => { const r = run(q.result.transaction("k", mode).objectStore("k")); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }; });
+async function openFolder() {
+	if (!canPick) return $("fileIn").click();
+	let dir = null;
+	if (!root) try { const last = await store("readonly", s => s.get("root")); if (last && await last.requestPermission({ mode: "readwrite" }) === "granted") dir = last; } catch { }
+	try {
+		if (!dir) {
+			dir = await showDirectoryPicker({ id: "stationbuilder", mode: "readwrite" });
+			const has = async (d, n) => { try { return await d.getDirectoryHandle(n); } catch { return null; } };
+			if (!await has(dir, "content")) { const inner = await has(dir, "StationBuilder"); if (inner && await has(inner, "content")) dir = inner; else return toast("There is no content folder in there. Pick the StationBuilder folder."); }
+		}
+		await useFolder(dir);
+	} catch (e) { if (e.name !== "AbortError") toast("Couldn't open the folder: " + e.message); }
+}
+async function useFolder(dir) {
+	const was = root; root = dir;
+	try {
+		await reloadContent();
+		const tree = await readFile("techtree.toml"), events = await readFile("events.toml");
+		const loaded = tree !== null || events !== null ? readTree(tree, events) : null;      //throws if a file is broken, before anything changes
+		if (loaded && (!dirty || await ask("There is already a tree in this folder", "You also have unsaved changes here. Which one do you want to carry on with?", ["The one in the folder", "The one on screen"]) !== 1)) {
+			undo.push(JSON.stringify(doc)); doc = loaded; dirty = false; redo = []; sel.clear(); link = thing = null;
+		} else if (!loaded) dirty = true;
+		diskText = { "techtree.toml": tree, "events.toml": events }; backedUp = {}; pictures.clear();
+	} catch (e) { root = was; if (root) await reloadContent().catch(() => { }); render(); throw e; }
+	store("readwrite", s => s.put(dir, "root")).catch(() => { });
+	keepDraft(); render(); fit();
+}
+async function putFile(name, textOut) {
+	const file = await (await root.getDirectoryHandle("progression", { create: true })).getFileHandle(name, { create: true }), w = await file.createWritable();
+	await w.write(textOut); await w.close();
+}
+let saving = false;
+async function save() {
+	if (saving || trying) return;
+	if (!root && canPick) { await openFolder(); if (!root) return; }
+	const out = { "techtree.toml": writeTree() };
+	if (doc.events.length || diskText["events.toml"] !== null || Object.keys(doc.eventsExtra || {}).length) out["events.toml"] = writeEvents();
+	if (!root) { for (const n in out) { const a = h("a", { href: URL.createObjectURL(new Blob([out[n]])), download: n }); a.click(); } dirty = false; keepDraft(); renderBar(); return toast("Downloaded. Put the files in StationBuilder/progression/"); }
+	saving = true;
+	try {
+		const now = {}; for (const n in out) now[n] = await readFile(n);
+		if (Object.keys(out).some(n => now[n] !== null && now[n] !== diskText[n]) &&
+			await ask("The file has changed", "Something else changed the tree's files since this page read them. Saving replaces those changes.", ["Don't save", "Replace them"]) !== 1) return;
+		const sent = JSON.stringify(doc);
+		for (const n in out) { if (now[n] !== null && (!backedUp[n] || now[n] !== diskText[n])) { await putFile(n + ".bak", now[n]); backedUp[n] = true; } await putFile(n, out[n]); diskText[n] = out[n]; }
+		if (JSON.stringify(doc) === sent) dirty = false;
+		for (const x of [...doc.techs, ...doc.planned, ...doc.abilities, ...doc.events]) delete x.auto;      //its key is settled now
+		keepDraft(); renderBar(); toast("Saved to " + root.name + "/progression/");
+	} catch (e) { toast("Not saved: " + e.message); } finally { saving = false; }
+}
+//picks up items added to the content files while this page is open
+let lastLook = 0;
+addEventListener("focus", async () => { if (!root || trying || Date.now() - lastLook < 3000) return; lastLook = Date.now(); const old = JSON.stringify(cat); try { await reloadContent(); if (JSON.stringify(cat) !== old) { pictures.clear(); render(); } } catch { } });
+
+//---- buttons and keys ----
+$("bOpen").onclick = openFolder; $("bSave").onclick = save;
+$("bUndo").onclick = () => step(undo, redo); $("bRedo").onclick = () => step(redo, undo);
+$("bFit").onclick = fit; $("bTidy").onclick = () => { edit(tidy); fit(); };
+$("bTry").onclick = () => trying ? stopTry() : startTry();
+$("bHelp").onclick = () => $("help").showModal(); $("bHelpClose").onclick = () => $("help").close();
+$("bNew").onclick = () => { const b = $("view").getBoundingClientRect(); edit(() => newTech((b.width / 2 - view.x) / view.z - WIDE / 2, (b.height / 2 - view.y) / view.z - 40)); focusName("techName"); };
+$("bBlank").onclick = () => { edit(() => { const e = doc.extra, v = doc.eventsExtra; doc = { ...blankDoc(), extra: e, eventsExtra: v }; sel.clear(); link = thing = null; }); toast("Cleared. Undo brings it back."); };
+$("search").oninput = $("unusedOnly").onchange = renderPalette;
+$("bThing").onclick = () => addNew(kind);
+addEventListener("keydown", e => {
+	if (document.querySelector("dialog[open]")) return;
+	const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== "checkbox", mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+	if (mod && k === "s") { e.preventDefault(); return save(); }
+	if (e.key === "Escape") { if (typing) e.target.blur(); else if (trying) stopTry(); else { sel.clear(); link = thing = null; render(); } return; }
+	if (typing) return;
+	if (mod && k === "z") { e.preventDefault(); return e.shiftKey ? step(redo, undo) : step(undo, redo); }
+	if (mod && k === "y") { e.preventDefault(); return step(redo, undo); }
+	if (trying) return;
+	if (mod && k === "d") { e.preventDefault(); duplicate(); }
+	else if (mod && k === "a") { e.preventDefault(); sel = new Set(doc.techs.map(t => t.key)); link = thing = null; render(); }
+	else if (e.key === "Delete" || e.key === "Backspace") removeSelected();
+	else if (k === "f" && !mod) fit();
+});
+document.body.append(h("input", { type: "file", id: "fileIn", accept: ".toml", multiple: true, hidden: true, onchange: async e => {
+	const got = {}; for (const f of e.target.files) got[f.name] = await f.text(); e.target.value = "";
+	try { const d = readTree(got["techtree.toml"], got["events.toml"]); edit(() => { doc = d; sel.clear(); link = thing = null; }); dirty = false; keepDraft(); renderBar(); fit(); } catch (err) { toast("Couldn't read it: " + err.message); } } }));
+
+//---- a small sample to start from ----
+const SAMPLE = {"tree":"[branch.station]\nname = \"Station\"\ncolour = \"#ff9a3c\"\n[branch.industry]\nname = \"Industry\"\ncolour = \"#d8b04a\"\n[branch.exploration]\nname = \"Exploration\"\ncolour = \"#62cfe8\"\n[branch.ships]\nname = \"Ships\"\ncolour = \"#e0705a\"\n\n[tech.salvage]\nname = \"Salvaged know-how\"\ntext = \"What the derelict's own manuals still tell you.\"\nbranch = \"station\"\nstart = true\nunlocks.items = [\"floor\", \"wallUL\", \"doorUL\", \"cable\", \"light\", \"crate\"]\nunlocks.materials = [\"rock\", \"iron\", \"iron_ore\"]\n[tech.liquid_loops]\nname = \"Liquid loops\"\nbranch = \"station\"\nrequires = [\"salvage\"]\nminutes = 5\ncost = { iron = 100 }\nunlocks.items = [\"pipe\", \"pump\", \"tank\"]\n[tech.heat_rejection]\nname = \"Heat rejection\"\nbranch = \"station\"\nrequires = [\"liquid_loops\"]\nminutes = 10\ncost = { iron = 250 }\nunlocks.items = [\"exchanger\", \"coolantTank\", \"radiatorPanel\"]\nunlocks.materials = [\"coolant\"]\n[tech.prospecting]\nname = \"Prospecting\"\nbranch = \"exploration\"\nrequires = [\"salvage\"]\nminutes = 5\nunlocks.materials = [\"ice\", \"stonyiron_chunk\"]\nunlocks.abilities = [\"resource_scanner\"]\n[tech.smelting]\nname = \"Smelting\"\nbranch = \"industry\"\nrequires = [\"prospecting\", \"liquid_loops\"]\nfound = [\"stonyiron_chunk\"]\nminutes = 15\ncost = { iron = 400 }\nunlocks.items = [\"crusher\", \"magsep\", \"smelter\", \"tube\"]\n[tech.ship_mining]\nname = \"Ship mining\"\nbranch = \"ships\"\nrequires = [\"prospecting\"]\nminutes = 15\ncost = { iron = 300 }\nunlocks.items = [\"miningLaser\", \"limpetBay\"]\n[tech.long_range]\nname = \"Long-range listening\"\nbranch = \"exploration\"\nrequires = [\"prospecting\"]\nminutes = 20\nunlocks.regions = [\"derelict_station\"]\nunlocks.events = [\"relay_signal\"]\nunlocks.abilities = [\"orbital_scanner\"]\n[tech.electric_flight]\nname = \"Electric flight\"\nbranch = \"ships\"\nrequires = [\"smelting\", \"ship_mining\"]\nminutes = 30\ncost = { iron = 1200 }\nunlocks.items = [\"electricDrive\", \"gyroscope\"]\n\n[ability.resource_scanner]\nname = \"Resource scanner\"\n[ability.orbital_scanner]\nname = \"Orbital body scanner\"\n","events":"[event.relay_signal]\nname = \"A signal from the old relay\"\ntext = \"A faint signal repeats on an old channel. The relay is marked on the sector map, with a first objective to go and look.\"\n"};
+(function start() {
+	let draft = null; try { draft = JSON.parse(localStorage.getItem("techtree-draft")); } catch { }
+	if (draft && draft.doc && Array.isArray(draft.doc.techs)) { doc = draft.doc; dirty = !!draft.dirty; render(); }
+	else { doc = readTree(SAMPLE.tree, SAMPLE.events); render(); tidy(); render(); toast("This is a sample tree. Change it, or press Clear tree to start your own."); }
+	document.fonts.ready.then(fit); fit();
+})();
+</script>
+</body>
+</html>
