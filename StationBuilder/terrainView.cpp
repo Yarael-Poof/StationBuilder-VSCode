@@ -702,6 +702,8 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 		return p;
 	};
 	auto heightPx = [&](float _z) { return (_z - float(ref)) * H; };
+	//how far under the shown deck's floor a height is (the depths set; the heights stop at the floor)
+	auto depthColour = [&](float _z) { return sf::Color(sf::Uint8(std::clamp(int(std::lround(-heightPx(_z) / depthStep)), 0, 255)), 0, 0); };
 	//the slope at a corner, from the corners round it (each step limited, as the drawn tops are): a normal on the grid
 	auto slopeAt = [&](int _i, int _j, float& _nx, float& _ny, float& _nz) {
 		float gx = 0.f, gy = 0.f;
@@ -726,6 +728,7 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 		r.start.assign(size_t(xTo - xFrom + 2), 0);
 		r.colours.reserve(size_t(xTo - xFrom + 1) * 12);
 		r.normals.reserve(size_t(xTo - xFrom + 1) * 12);
+		r.depths.reserve(size_t(xTo - xFrom + 1) * 12);
 		//the slope at each corner of the chunk's tiles, worked out once (each is shared by the tiles round it)
 		const int cornersAcross = xTo - xFrom + 2;
 		std::vector<sf::Vector3f> slopes(size_t(cornersAcross) * 2);
@@ -802,6 +805,10 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 					const sf::Vertex q0(p0.position, n0, p0.texCoords), q1(p1.position, n0, p1.texCoords), q2(p2.position, n1, p2.texCoords), q3(p3.position, n1, p3.texCoords);
 					for (const sf::Vertex& v : { q0, q1, q2, q0, q2, q3 })
 						r.normals.push_back(v);
+					const sf::Color d0 = depthColour(float(z)), d1 = depthColour(float(z + 1));
+					const sf::Vertex u0(p0.position, d0, p0.texCoords), u1(p1.position, d0, p1.texCoords), u2(p2.position, d1, p2.texCoords), u3(p3.position, d1, p3.texCoords);
+					for (const sf::Vertex& v : { u0, u1, u2, u0, u2, u3 })
+						r.depths.push_back(v);
 				}
 				};
 				bands(float(mine[size_t(_a)]), float(mine[size_t(_b)]), float(n[size_t(_na)]), float(n[size_t(_nb)]));
@@ -820,7 +827,7 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 			const std::uint8_t topGround = shownAt(x, y).ground;
 			const float cutShade = cutPlane ? 0.62f : 1.f;
 			//its corners and, for ground that is a blend, its middle (on the fold, so it lies in both triangles)
-			struct topPoint { sf::Vector2f at, tex; sf::Color normal; float shade; };
+			struct topPoint { sf::Vector2f at, tex; sf::Color normal; float shade; sf::Color depth; };
 			std::array<topPoint, 5> points;
 			for (int c = 0; c < 4; c++)
 			{
@@ -828,14 +835,14 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 				const sf::Vector3f& n = slopes[size_t(cj - (_row - 1)) * size_t(cornersAcross) + size_t(ci - (xFrom - 1))];
 				//(a little of the slope baked into the colour, so the shape reads in the dark between lights)
 				points[size_t(c)] = { at(ci, cj, float(mine[size_t(c)])), texTop[c] - texTop[0], normalColour(n.x, n.y, n.z, heightPx(float(mine[size_t(c)]))),
-					depthShade(float(low)) * variation * cutShade * (0.85f + 0.15f * std::clamp(0.6f + n.y * 0.8f - n.x * 0.2f, 0.f, 1.f)) };
+					depthShade(float(low)) * variation * cutShade * (0.85f + 0.15f * std::clamp(0.6f + n.y * 0.8f - n.x * 0.2f, 0.f, 1.f)), depthColour(float(mine[size_t(c)])) };
 			}
 			{
 				const topPoint& a = points[alongTB ? 0 : 1];
 				const topPoint& b = points[alongTB ? 2 : 3];
 				auto mid = [](sf::Uint8 _a, sf::Uint8 _b) { return sf::Uint8((int(_a) + int(_b)) / 2); };
 				points[4] = { (a.at + b.at) * 0.5f, (a.tex + b.tex) * 0.5f,
-					sf::Color(mid(a.normal.r, b.normal.r), mid(a.normal.g, b.normal.g), mid(a.normal.b, b.normal.b), mid(a.normal.a, b.normal.a)), (a.shade + b.shade) * 0.5f };
+					sf::Color(mid(a.normal.r, b.normal.r), mid(a.normal.g, b.normal.g), mid(a.normal.b, b.normal.b), mid(a.normal.a, b.normal.a)), (a.shade + b.shade) * 0.5f, sf::Color(mid(a.depth.r, b.depth.r), 0, 0) };
 			}
 			//the top drawn once with a picture: _tex is where its top corner is on the sheet. _colour: the grain's (white for
 			//art, which has its own); _over: see-through by corner and middle, over what is there; _own: with its normals too
@@ -849,6 +856,7 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 					r.colours.push_back(sf::Vertex(p.at, colour, _tex + p.tex));
 					//(as many normals as colours, always: a layer without its own is drawn as nothing)
 					r.normals.push_back(sf::Vertex(_own ? p.at : points[0].at, p.normal, _tex + p.tex));
+					r.depths.push_back(sf::Vertex(p.at, p.depth, _tex + p.tex));
 				};
 				if (_over)
 					for (int c = 0; c < 4; c++)
@@ -967,6 +975,7 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 						const sf::Uint8 blue = sf::Uint8(sea ? 255 - std::lround(127.f * _ground.seaAt(_p.i, _p.j)) : 255);
 						r.colours.push_back(sf::Vertex(on, sf::Color(255, 255, blue, sf::Uint8(std::lround(255.f * std::clamp((depth + terrainArt::waterEdge) / (terrainArt::waterEdge + terrainArt::waterDeep), 0.f, 1.f)))), tex));
 						r.normals.push_back(sf::Vertex(on, normalColour(0.f, 0.f, 1.f, heightPx(z)), tex));
+						r.depths.push_back(sf::Vertex(on, depthColour(z), tex));
 					};
 					for (int k = 2; k < count; k++)
 					{
@@ -1017,6 +1026,7 @@ void terrainMesh::buildChunk(int _row, int _chunk)
 				{
 					r.colours.push_back(sf::Vertex(corner + box[k], colour, tex + box[k]));
 					r.normals.push_back(sf::Vertex(corner + box[k], height, tex + box[k]));
+					r.depths.push_back(sf::Vertex(corner + box[k], depthColour(z), tex + box[k]));
 				}
 			}
 		}
@@ -1107,7 +1117,7 @@ void terrainMesh::draw(sf::RenderTarget& _target, sf::RenderStates _states, set 
 		if (_set == set::colours)
 			_target.draw(&r.colours[from], to - from, sf::Triangles, _states);
 		else
-			_target.draw(&r.normals[from], to - from, sf::Triangles, _states);
+			_target.draw(_set == set::normals ? &r.normals[from] : &r.depths[from], to - from, sf::Triangles, _states);
 	}
 }
 

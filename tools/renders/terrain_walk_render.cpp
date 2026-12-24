@@ -112,6 +112,7 @@ int main(int argc, char** argv)
             youLit.tile = you.tile();
             youLit.after = figure.after;
             youLit.over = figure.over;
+            youLit.stands = lift.y;
             youLit.torchFloor = level.tileCentreWorld(you.position + you.facing * player::radius) - lift;
             youLit.torchHeight = playerArt::lensHeight;
             youLit.torchWay = sf::Vector2f(you.facing.x - you.facing.y, (you.facing.x + you.facing.y) * 0.5f);
