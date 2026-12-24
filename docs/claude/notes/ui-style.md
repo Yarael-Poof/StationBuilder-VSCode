@@ -19,6 +19,7 @@ Effects apply to the GUI only:
 - The user asked (2026-11-18) that scrolling never trigger the decode. Text that a window, child, text box or tab
   row scrolls into view, and text being typed, shows at once. Cells are keyed in content coordinates
   (Pos − Scroll).
+- Text on a progress bar never decodes (user, 2026-12-24): draw bars with `uiTheme::progressBar`.
 - The build menu has a full-width tab row with full titles (the user wanted titles readable, never squeezed). It
   scrolls when there are too many tabs.
 - Code is in uiTheme.h/.cpp, screenEffects.h/.cpp and textDecode.h/.cpp.

@@ -1,4 +1,5 @@
 #include "uiTheme.h"
+#include "textDecode.h"
 #include <algorithm>
 #include <cmath>
 
@@ -59,6 +60,12 @@ namespace uiTheme
 	float freeEdge(const pin& _at)
 	{
 		return ImGui::GetWindowPos().y + (_at.fromBottom ? 0.f : ImGui::GetWindowSize().y);
+	}
+
+	void progressBar(float _full, const ImVec2& _size, const char* _text)
+	{
+		ImGui::ProgressBar(_full, _size, _text);
+		textDecode::leaveLastItem();
 	}
 
 	void apply()

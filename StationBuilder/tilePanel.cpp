@@ -471,7 +471,7 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 				ImGui::TextColored(green, "cutting %s", laser->asteroid.c_str());
 				char text[64];
 				snprintf(text, sizeof(text), "%.1f of %.1f t", laser->cutKg / 1000.0, laser->cut.kg / 1000.0);
-				ImGui::ProgressBar(float(laser->progress()), ImVec2(-FLT_MIN, 0.f), text);
+				uiTheme::progressBar(float(laser->progress()), ImVec2(-FLT_MIN, 0.f), text);
 				for (const auto& [key, kg] : laser->cut.yields)
 				{
 					const materialInfo* m = findMaterial(key);
@@ -496,7 +496,7 @@ float tilePanel::draw(station& _station, electricalNetwork& _power, const therma
 			char text[64];
 			const double left = std::max(drone->battery, 0.0);
 			snprintf(text, sizeof(text), "battery: %.0f s of flight", left);
-			ImGui::ProgressBar(float(left / std::max(type.limpet.batterySeconds, 1.0)), ImVec2(-FLT_MIN, 0.f), text);
+			uiTheme::progressBar(float(left / std::max(type.limpet.batterySeconds, 1.0)), ImVec2(-FLT_MIN, 0.f), text);
 		}
 		//an item tube: its network's rate and what it is moving
 		if (type.items.tube && _items)
@@ -699,7 +699,7 @@ void tilePanel::storageControls(tileObject* _store, float _scale, const logistic
 	const double full = std::max(litres / capacity.litres, capacity.kg > 0.0 ? kg / capacity.kg : 0.0);
 	char text[96];
 	snprintf(text, sizeof(text), "%.0f of %.0f L", litres, capacity.litres);
-	ImGui::ProgressBar(float(std::clamp(full, 0.0, 1.0)), ImVec2(260.f * _scale, 0.f), text);
+	uiTheme::progressBar(float(std::clamp(full, 0.0, 1.0)), ImVec2(260.f * _scale, 0.f), text);
 	if (capacity.kg > 0.0)
 		ImGui::TextDisabled("%.0f of %.0f kg", kg, capacity.kg);
 	else
@@ -882,7 +882,7 @@ void tilePanel::processorControls(tileObject* _machine, isometricLevel* _level, 
 		snprintf(text, sizeof(text), "%.0f%%, %.1f s to go", _machine->progress * 100.0, left);
 	else
 		snprintf(text, sizeof(text), "%.0f%%", _machine->progress * 100.0);
-	ImGui::ProgressBar(float(std::clamp(_machine->progress, 0.0, 1.0)), ImVec2(260.f * _scale, 0.f), text);
+	uiTheme::progressBar(float(std::clamp(_machine->progress, 0.0, 1.0)), ImVec2(260.f * _scale, 0.f), text);
 	if (state && (state->liquidIn > 1e-6 || state->liquidOut > 1e-6))
 		ImGui::Text("liquid: %.2f L/s in, %.2f L/s out", state->liquidIn, state->liquidOut);
 	if (_items)

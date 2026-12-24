@@ -51,6 +51,9 @@ namespace uiTheme
 	//before its End: its free edge, the bottom (or the top, if it is held by its bottom)
 	float freeEdge(const pin& _at);
 
+	//a progress bar (0 to 1) with text on it, which always shows as it is: it never types itself in (textDecode.h)
+	void progressBar(float _full, const ImVec2& _size, const char* _text);
+
 	//the font file, and its size in pixels for a GUI scale (1 = 1080p). VT323 is drawn from a grid of square pixels, so
 	//it is loaded at whole sizes without smoothing to stay crisp
 	const char* const fontFile = "fonts/VT323-Regular.ttf";

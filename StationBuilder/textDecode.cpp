@@ -29,6 +29,25 @@ namespace
 		_x ^= _x >> 16;
 		return _x;
 	}
+
+	//widgets whose text is left as it is, this frame
+	struct leftAlone
+	{
+		ImGuiID window = 0;
+		ImRect rect;
+	};
+	std::vector<leftAlone> leftAlones;
+	int leftAlonesFrame = -1;
+}
+
+void textDecode::leaveLastItem()
+{
+	//(a new frame's start afresh, whether or not apply ran on the last)
+	const int now = ImGui::GetFrameCount();
+	if (leftAlonesFrame != now)
+		leftAlones.clear();
+	leftAlonesFrame = now;
+	leftAlones.push_back({ ImGui::GetCurrentWindow()->ID, ImRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax()) });
 }
 
 void textDecode::buildLookup()
@@ -133,6 +152,11 @@ void textDecode::apply(ImDrawData* _data, float _seconds)
 			continue;
 		const ImGuiWindow* window = owner->second;
 		const bool quiet = quietWindow(window);
+		std::vector<ImRect> still;
+		if (leftAlonesFrame == g.FrameCount)
+			for (const leftAlone& l : leftAlones)
+				if (l.window == window->ID)
+					still.push_back(l.rect);
 		for (const ImDrawCmd& cmd : list->CmdBuffer)
 		{
 			if (cmd.UserCallback || cmd.GetTexID() != fontTexture)
@@ -155,6 +179,12 @@ void textDecode::apply(ImDrawData* _data, float _seconds)
 				if (found == byUv.end())
 					continue;   //not a whole glyph (one clipped at a window's edge)
 				step = 6;
+				const ImVec2 middle((q[0].pos.x + q[2].pos.x) * 0.5f, (q[0].pos.y + q[2].pos.y) * 0.5f);
+				bool leave = false;
+				for (const ImRect& r : still)
+					leave = leave || r.Contains(middle);
+				if (leave)
+					continue;
 				const ImFontGlyph& glyph = *found->second.glyph;
 				const float scale = glyph.X1 > glyph.X0 ? (q[1].pos.x - q[0].pos.x) / (glyph.X1 - glyph.X0) : 1.f;
 				const ImVec2 origin(q[0].pos.x - glyph.X0 * scale, q[0].pos.y - glyph.Y0 * scale);

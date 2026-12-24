@@ -25,6 +25,10 @@ public:
 
 	void apply(ImDrawData* _data, float _seconds);
 
+	//the text on the widget just drawn is left as it is this frame (a progress bar's slides along with its end, so it would
+	//always be new)
+	static void leaveLastItem();
+
 	//what the last frame did (for checking it): characters found in windows, new ones, hidden, flickering
 	struct counts { int glyphs = 0, fresh = 0, hidden = 0, flickering = 0; };
 	counts last;
