@@ -105,6 +105,7 @@ namespace lighting
 		sf::Vector2i tile;                      //the tile it is on (its room)
 		sf::Vector2i after;
 		std::vector<sf::Vector2i> over;
+		float stands = 0.f;                     //how far over the deck's floor its foot is (on a slope), px
 		//its torch, shining from a point over the floor (on the deck's own grid) along the floor, in a cone. off: reach 0
 		sf::Vector2f torchFloor;
 		float torchHeight = 0.f;                //px above the floor

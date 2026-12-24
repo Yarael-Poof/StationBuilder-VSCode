@@ -44,6 +44,11 @@ Decisions 2026-12-03 for 5c (levelling):
 - **5c built 2026-12-03** (levelling.h/.cpp, G tool, rockIn building rule, levelling_test): waiting for in-game testing.
 - **The cutaway, 2026-12-03 (user):** outdoors on terrain (the player on its ground, not in a cave) the whole stack is drawn: the ground uncut, and every built deck of the body and of the bodies beside it at its height. Cutting at the shown deck stays only inside ships, stations and buildings; in a cave only the cave's deck shows. (Inside a building = a floor on the deck above the player's tile: my rule.)
 
+**The haze stays by the ground (2026-12-24, reported by the user):** it is measured from the site itself, not from the shown
+deck, which changes at the top of a ramp. Each thing's height over the haze's level is in the blue of the lighting's rooms
+picture (0 is still a blank grid tile). `haze_render` compares the same land from two decks and from a ship, and fails if the
+haze moves.
+
 **Why:** the user wants non-flat planet surfaces with caves, for planetary exploration, and one system for asteroids.
 
 **How to apply:** follow the steps above; stop after each for in-game testing. Plan and progress:

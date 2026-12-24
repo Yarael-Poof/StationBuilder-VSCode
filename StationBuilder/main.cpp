@@ -2087,6 +2087,7 @@ int main()
                 youLit.tile = you.tile();
                 youLit.after = youFigure.after;
                 youLit.over = youFigure.over;
+                youLit.stands = lift.y;
                 youLit.torchFloor = yourDeck.tileCentreWorld(you.position + you.facing * player::radius) - lift;
                 youLit.torchHeight = playerArt::lensHeight;
                 const sf::Vector2f faces = turning::turned(you.facing, yourDeck.getHeading());

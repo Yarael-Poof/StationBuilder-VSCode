@@ -10,9 +10,9 @@ class isometricLevel;
 //(cliffs, the terrain's edges), in bands a half step high (the strata), dark where a cave is cut through. seen from the
 //deck on screen: the ground's heights are drawn from that deck's floor, where the deck view draws a deck.
 //its vertices are kept row by row of the body's grid (tiles 1..width of a row one after another), so a run of tiles in a
-//row is one draw, in among the decks' sprites as they are drawn row by row (a hill hides what is behind it). two sets:
-//the colours (over the grain picture), and the normals and heights for the lighting (the colours' shapes serve for the
-//passes drawn in one colour by a shader: rooms, the glow's black)
+//row is one draw, in among the decks' sprites as they are drawn row by row (a hill hides what is behind it). three
+//sets: the colours (over the grain picture), the normals and heights for the lighting, and how far under the shown deck's
+//floor it is (the colours' shapes, for the rooms' pass; the colours themselves serve for the glow's black)
 //the cutaway's deck when the view is uncut (Ins, or its button): above any ground, so nothing is cut
 namespace terrainCut
 {
@@ -48,7 +48,9 @@ public:
 	//by _amount, 0..1. only the colours change, so it is cheap to change every frame of a fade
 	void setFade(const std::vector<char>& _keep, float _amount);
 
-	enum class set { colours, normals };
+	enum class set { colours, normals, depths };
+	//the depths: a red step is this many px under the shown deck's floor (none at or over it: that is in the normals' heights)
+	static constexpr float depthStep = 2.f;
 	//tiles _x0.._x1 of row _y (from 1). the colours need the grain picture: it is set in _states here
 	void draw(sf::RenderTarget& _target, sf::RenderStates _states, set _set, int _y, int _x0, int _x1) const;
 	//the area a row covers on its own grid (before the deck is moved onto the screen's grid); or tiles _x0.._x1 of it
@@ -76,7 +78,7 @@ public:
 private:
 	struct row
 	{
-		std::vector<sf::Vertex> colours, normals;
+		std::vector<sf::Vertex> colours, normals, depths;
 		std::vector<sf::Color> plain;   //the colours as built, before any fade
 		bool built = false;             //(built when first asked for: a big site is mostly off screen)
 		std::vector<size_t> start;   //each tile's first vertex (w + 1 of them: the last is the row's end)
