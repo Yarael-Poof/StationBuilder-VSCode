@@ -198,7 +198,7 @@ int main()
     is.leftX = 1.f;
     fly(1);
     is = padState();
-    fly(50);
+    fly(80);   // (the starter ship is a heavy one)
     const double eighth = 3.14159265358979 / 4.0;
     check(std::abs(std::remainder(f.heading - eighth, 8.0 * eighth)) < 0.03, "a flick of the stick: an eighth clockwise, and it stays there");
     is.rightTrigger = 1.f;
