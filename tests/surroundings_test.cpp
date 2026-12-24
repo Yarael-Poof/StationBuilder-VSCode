@@ -145,6 +145,7 @@ int main()
     check(!any, "no shadows, and no air, in space");
     const int moon = w.addRegionOfKind(*findRegionKind("dusty_moon"), 4242, vec2(30.0, 0.0));
     w.jumpTo(ship, moon);
+    w.bringDown(ship);
     const vessel* site = w.surfaceOf(moon);
     f.position = site->flight.position;
     f.velocity = vec2(0.0, 0.0);

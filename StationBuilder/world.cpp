@@ -247,6 +247,12 @@ void world::tickHeights(double _dt)
 			v->climbing = 0.0;
 			continue;
 		}
+		if (v->aloft())
+		{
+			v->height = dockTuning::overGround;
+			v->climbing = 0.0;
+			continue;
+		}
 		//in space it stays as high as it is until it has somewhere to come level with
 		const vessel* site = surfaceOf(v->region);
 		const bool overPlanet = site && site->ground->width() > 64;
@@ -500,6 +506,23 @@ bool world::parkHere(vessel& _ship, std::string* _whyNot)
 		return refuse("it is travelling: call that off first");
 	if (_ship.onGrid)
 		return refuse("it is parked already");
+	if (_ship.aloft())
+	{
+		//from orbit: down to the site's middle, and on from there
+		if (_ship.orbit.phase != orbitPhase::orbit)
+			return refuse(_ship.orbit.phase == orbitPhase::up ? "it is going up to orbit" : "it is coming down already");
+		_ship.flight.update();
+		if (_ship.flight.status().helms == 0)
+			return refuse("it has no flight console");
+		if (!_ship.flight.status().helmPowered)
+			return refuse("its flight console has no power");
+		_ship.orbit.phase = orbitPhase::down;
+		_ship.orbit.down = 0.0;
+		_ship.orbit.note.clear();
+		_ship.flight.position = siteMiddle(_ship.region);
+		return true;
+	}
+	_ship.orbit = orbitPlan();   //(about to go up: not now)
 	if (const dockLink* link = linkOf(_ship); link && link->docked)
 		return refuse("it is docked: undock first");
 	sf::Vector2i offset = nearestGridOffset(_ship);
@@ -521,6 +544,135 @@ bool world::parkHere(vessel& _ship, std::string* _whyNot)
 	_ship.flight.update();
 	_ship.flight.dockAt(gridCorner(_ship.region) + vec2(offset.x, offset.y) * shipTuning::tileMetres + _ship.flight.gridCentreMetres(), 0.0, vec2(0.0, 0.0));
 	return true;
+}
+
+bool world::planetIn(int _region) const
+{
+	if (_region < 0 || _region >= regionCount())
+		return false;
+	if (const vessel* site = surfaceOf(_region))
+		return site->ground->width() > 64;
+	const region& r = regions[size_t(_region)];
+	const regionKindInfo* kind = r.generated ? nullptr : findRegionKind(r.kind);
+	return kind && kind->hasSurface;
+}
+
+vec2 world::siteMiddle(int _region)
+{
+	const vessel* site = surfaceOf(_region);
+	if (!site)
+		return regions[size_t(_region)].middle;
+	return gridCorner(_region) + (vec2(site->gridOffset.x, site->gridOffset.y) + vec2(site->ground->width(), site->ground->depth()) * 0.5) * shipTuning::tileMetres;
+}
+
+void world::holdInOrbit(vessel& _ship)
+{
+	_ship.orbit = orbitPlan();
+	_ship.orbit.phase = orbitPhase::orbit;
+	_ship.height = dockTuning::overGround;
+	_ship.climbing = 0.0;
+	flightSystem& f = _ship.flight;
+	f.manual = false;
+	f.order = flightOrder::none;
+	f.velocity = vec2(0.0, 0.0);
+	f.spin = 0.0;
+	f.docked = true;   //(held: nothing fires)
+	f.clearTrail();
+}
+
+bool world::goToOrbit(vessel& _ship, std::string* _whyNot)
+{
+	auto refuse = [&](const std::string& _why) {
+		if (_whyNot)
+			*_whyNot = _why;
+		return false;
+	};
+	if (!_ship.ship)
+		return refuse("only ships fly");
+	if (_ship.region < 0)
+		return refuse("it is in transit");
+	if (!planetIn(_ship.region) || !surfaceOf(_ship.region))
+		return refuse("there is no planet here to orbit");
+	if (_ship.aloft())
+		return refuse(_ship.orbit.phase == orbitPhase::orbit ? "it is in orbit already" : _ship.orbit.phase == orbitPhase::up ? "it is on its way up" : "it is coming down: let it finish");
+	if (const dockLink* link = linkOf(_ship); link && link->docked)
+		return refuse("it is docked: undock first");
+	_ship.flight.update();
+	const flightStatus& st = _ship.flight.status();
+	if (st.helms == 0)
+		return refuse("it has no flight console");
+	if (!st.helmPowered)
+		return refuse("its flight console has no power");
+	if (st.engines == 0)
+		return refuse("it has no main engine");
+	if (_ship.onGrid)
+		leaveGrid(_ship);
+	_ship.parking = false;
+	if (linkOf(_ship))
+		dropLinks(_ship);
+	if (_ship.travel.phase == 1)
+		_ship.travel = travelPlan();
+	_ship.orbit = orbitPlan();
+	_ship.orbit.phase = orbitPhase::lift;
+	_ship.flight.manual = false;
+	_ship.flight.holdHere();
+	return true;
+}
+
+void world::bringDown(vessel& _ship)
+{
+	if (!_ship.aloft())
+		return;
+	_ship.orbit = orbitPlan();
+	_ship.height = dockTuning::overGround;
+	_ship.flight.docked = false;
+	_ship.flight.position = siteMiddle(_ship.region);
+	_ship.flight.velocity = vec2(0.0, 0.0);
+	_ship.flight.holdHere();
+}
+
+void world::tickOrbits(double _dt)
+{
+	for (const std::unique_ptr<vessel>& v : vessels)
+	{
+		orbitPlan& o = v->orbit;
+		if (o.phase == orbitPhase::none || !v->ticking)
+			continue;
+		flightSystem& f = v->flight;
+		if (o.phase == orbitPhase::lift)
+		{
+			//still flying: another order calls it off. up at its height, and as good as still, it goes
+			if (v->onGrid || v->parking || f.manual || f.order != flightOrder::hold || linkOf(*v))
+				o = orbitPlan();
+			else if (v->height > dockTuning::overGround - 0.01 && std::sqrt(f.velocity.x * f.velocity.x + f.velocity.y * f.velocity.y) < 1.0)
+			{
+				holdInOrbit(*v);
+				o.phase = orbitPhase::up;
+				o.down = 1.0;
+			}
+			continue;
+		}
+		f.docked = true;
+		f.velocity = vec2(0.0, 0.0);
+		f.spin = 0.0;
+		if (o.phase == orbitPhase::up)
+		{
+			o.down -= _dt / orbitTuning::seconds;
+			if (o.down <= 0.0)
+				holdInOrbit(*v);
+		}
+		else if (o.phase == orbitPhase::down)
+		{
+			o.down += _dt / orbitTuning::seconds;
+			if (o.down < 1.0)
+				continue;
+			//over the site: it flies again, and lands. (nowhere to: it waits there, and says why)
+			bringDown(*v);
+			std::string why;
+			if (!parkHere(*v, &why))
+				o.note = why;
+		}
+	}
 }
 
 const vessel* world::surfaceOf(int _region) const
@@ -910,6 +1062,17 @@ bool world::travelTo(vessel& _ship, int _to, std::string* _whyNot)
 	t.phase = 1;
 	t.seconds = t.secondsLeft = q.seconds;
 	t.fuelKg = q.fuelKg;
+	//(from a planet it leaves from orbit: up there first)
+	if (planetIn(t.from))
+	{
+		if (_ship.orbit.phase == orbitPhase::none)
+		{
+			_ship.orbit.phase = orbitPhase::lift;
+			_ship.flight.manual = false;
+			_ship.flight.holdHere();
+		}
+		return true;
+	}
 	_ship.flight.goTo(edgeTowards(t.from, _to));
 	return true;
 }
@@ -920,6 +1083,9 @@ void world::cancelTravel(vessel& _ship)
 		return;
 	_ship.travel.phase = 0;
 	_ship.travel.note = "called off";
+	if (_ship.aloft())
+		return;   //(it goes on up, and stays in orbit)
+	_ship.orbit = orbitPlan();
 	_ship.flight.holdHere();
 }
 
@@ -938,6 +1104,7 @@ void world::jumpTo(vessel& _ship, int _to)
 	if (_ship.onGrid)
 		leaveGrid(_ship);
 	_ship.parking = false;
+	_ship.orbit = orbitPlan();
 	_ship.travel = travelPlan();
 	arrive(_ship, _to, from);
 }
@@ -951,8 +1118,7 @@ void world::arrive(vessel& _ship, int _to, int _from)
 	_ship.travel.phase = 0;
 	f.docked = false;
 	f.update();
-	const vessel* site = surfaceOf(_to);
-	_ship.height = site && site->ground->width() > 64 ? dockTuning::overGround : 0.0;
+	_ship.height = 0.0;
 	//on the edge facing the way it came, pointing in
 	f.position = edgeTowards(_to, _from >= 0 && _from != _to ? _from : -1);
 	f.velocity = vec2(0.0, 0.0);
@@ -963,6 +1129,11 @@ void world::arrive(vessel& _ship, int _to, int _from)
 		f.heading = std::atan2(in.y, in.x) - std::atan2(forwards.y, forwards.x);
 	f.clearTrail();
 	f.holdHere();
+	if (planetIn(_to) && surfaceOf(_to))
+	{
+		f.position = siteMiddle(_to);
+		holdInOrbit(_ship);
+	}
 	updateActive();
 }
 
@@ -1023,18 +1194,22 @@ void world::tickTravel(double _dt)
 		flightSystem& f = v.flight;
 		if (t.phase == 1)
 		{
+			const bool planet = planetIn(t.from);
+			//from a planet: once it is in orbit
+			if (planet && v.region == t.from && v.orbit.phase != orbitPhase::none && v.orbit.phase != orbitPhase::orbit)
+				continue;
 			//on its way to the edge: another order calls it off
 			const vec2 departure = edgeTowards(t.from, t.to);
-			if (v.region != t.from || f.manual || f.order != flightOrder::goTo || size(f.target - departure) > 1.0)
+			if (v.region != t.from || (planet ? !v.orbiting() : f.manual || f.order != flightOrder::goTo || size(f.target - departure) > 1.0))
 			{
 				t.phase = 0;
 				t.note = "called off";
 				continue;
 			}
 			//(straight out through it: it doesn't stop there, so it needn't turn round to brake)
-			f.passing = true;
+			f.passing = !planet;
 			const vec2 out = departure - regions[size_t(t.from)].middle, past = f.position - departure;
-			if (size(past) > travelTuning::atEdge && past.x * out.x + past.y * out.y < 0.0)
+			if (!planet && size(past) > travelTuning::atEdge && past.x * out.x + past.y * out.y < 0.0)
 				continue;
 			//at the edge: it pays its fuel, and goes
 			if (t.fuelKg > 0.0)
@@ -1043,8 +1218,9 @@ void world::tickTravel(double _dt)
 				if (f.status().fuelKg + 1e-6 < t.fuelKg)
 				{
 					t.phase = 0;
-					t.note = "not enough fuel left at the edge";
-					f.holdHere();
+					t.note = planet ? "not enough fuel left in orbit" : "not enough fuel left at the edge";
+					if (!planet)
+						f.holdHere();
 					continue;
 				}
 				f.burnFuel(t.fuelKg);
@@ -1054,6 +1230,7 @@ void world::tickTravel(double _dt)
 			t.secondsLeft = t.seconds;
 			t.note.clear();
 			v.region = -1;
+			v.orbit = orbitPlan();
 			f.docked = true;   //(held: nothing fires in transit)
 			f.order = flightOrder::none;
 			f.clearTrail();   //(it keeps its speed and its spin)
@@ -1732,6 +1909,9 @@ namespace worldFiles
 				out << "travel = { from = " << quoted(_world.regionAt(v.travel.from).name) << ", to = " << quoted(_world.regionAt(v.travel.to).name) <<
 					", phase = " << v.travel.phase << ", seconds = " << num(v.travel.seconds) << ", left = " << num(v.travel.secondsLeft) <<
 					", fuel_kg = " << num(v.travel.fuelKg) << " }\n";
+			if (v.region >= 0 && v.orbit.phase != orbitPhase::none)
+				out << "orbit = { phase = " << quoted(v.orbit.phase == orbitPhase::lift ? "lift" : v.orbit.phase == orbitPhase::up ? "up" : v.orbit.phase == orbitPhase::down ? "down" : "orbit") <<
+					", down = " << num(v.orbit.down) << " }\n";
 			out << "folder = " << quoted(folder) << "\n";
 			if (v.onGrid)
 			{
@@ -1966,6 +2146,14 @@ namespace worldFiles
 					f.dockAt(f.position, 0.0, vec2(0.0, 0.0));   //(its berth is set each tick, from its place on the grid)
 				if (v.travel.phase == 2)
 					f.docked = true;   //(held in transit)
+				if (const toml::table* orbit = (*t)["orbit"].as_table(); orbit && v.region >= 0)
+				{
+					const std::string phase = (*orbit)["phase"].value<std::string>().value_or("");
+					v.orbit.phase = phase == "lift" ? orbitPhase::lift : phase == "up" ? orbitPhase::up : phase == "down" ? orbitPhase::down :
+						phase == "orbit" ? orbitPhase::orbit : orbitPhase::none;
+					v.orbit.down = std::clamp((*orbit)["down"].value<double>().value_or(0.0), 0.0, 1.0);
+					f.docked = v.aloft();
+				}
 			}
 		}
 		//on their grid again, where they were
@@ -2082,6 +2270,8 @@ int world::debugLand(const regionKindInfo& _kind, std::string* _whyNot)
 		jumpTo(*ship, to);
 	else if (ship->onGrid)
 		leaveGrid(*ship);
+	bringDown(*ship);
+	ship->orbit = orbitPlan();
 	const vessel* site = surfaceOf(to);
 	if (!site)
 		return refuse("the landing site wasn't made");

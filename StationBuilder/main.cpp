@@ -36,6 +36,7 @@
 #include "navView.h"
 #include "shipView.h"
 #include "surroundings.h"
+#include "planetView.h"
 #include "helm.h"
 #include "controller.h"
 #include "controllerGlyphs.h"
@@ -597,6 +598,8 @@ int main()
     ImVec2 titleEnd;   // the bottom right of the name in the top left, as it was last drawn
     // the bodies round a ship under way that aren't on its grid, drawn apart (surroundings.h)
     surroundings::painter roundAbout;
+    // a planet, from orbit down to its landing site (planetView.h)
+    planetView::painter planets;
     // the ship flown by hand from its flight console (helm.h). taking the helm shows the ship from outside; letting go goes
     // back to the view there was
     helmControl helm;
@@ -624,6 +627,7 @@ int main()
     // how the ship on screen is turned (shipView.h), and which it was
     shipView::attitude turnedTo;
     const vessel* turnedVessel = nullptr;
+    bool turnsAlone = false;   // (nothing else in sight: it turns about the player)
     // and how it is drawn between two of the eight headings, about which tile
     lighting::swing swing;
     sf::Vector2f swingTile;
@@ -709,6 +713,7 @@ int main()
             const bool alone = !surroundings::anyWithin(universe, here, 400.0);
             const sf::Vector2<double> middle = here.flight.centreOnGrid();
             const bool onYou = !showExterior && you.placed && you.vessel == universe.viewedNumber() && HaxelPort.getCurrentLevel() == you.deck;
+            const sf::Vector2f swungAbout = swingTile;
             swingTile = onYou && alone ? you.position : sf::Vector2f(float(middle.x), float(middle.y));
             if (turnedTo.heading != HaxelPort.getHeading())
             {
@@ -720,9 +725,22 @@ int main()
                 window.setView(kept);
                 stars.viewMoved(by);
             }
+            const bool sameShip = turnedVessel == &here, wasAlone = turnsAlone;
             turnedVessel = &here;
+            turnsAlone = alone;
             swing.by = smooth ? float(turnedTo.past(here, (1.0 - simulation.tickFraction()) * simulationManager::tickLength)) : 0.f;
             swing.about = HaxelPort.getCurrentIsoLevel()->tileCentreWorld(swingTile);
+            if (sameShip && onYou && alone != wasAlone && swing.on())
+            {
+                // (turned about another place from now on, as a planet's ground comes near or goes: it stays where it was on the screen)
+                lighting::swing was = swing;
+                was.about = HaxelPort.getCurrentIsoLevel()->tileCentreWorld(swungAbout);
+                const sf::Vector2f by = swing.place(swing.about) - was.place(swing.about);
+                sf::View kept = window.getView();
+                kept.move(by);
+                window.setView(kept);
+                stars.viewMoved(by);
+            }
             if (shipView::turns(here))
                 lighting.prepareTurns(HaxelPort, textureMaster);
         }
@@ -1498,12 +1516,31 @@ int main()
         }
         ImGui::PopStyleVar(2);
 
+        // a planet in sight of the ship on screen: where it is this frame
+        const double lag = (1.0 - simulation.tickFraction()) * simulationManager::tickLength;
+        const bool planetDrawn = !showNav && lighting.options.enabled && planets.ready();
+        const planetView::look planet = planetDrawn ? planetView::lookOf(universe, here, lag) : planetView::look();
+        planetView::place planetAt;
+        if (planet.on)
+        {
+            planets.takePicture(window, universe, here, HaxelPort.getCurrentLevel(), planet, lighting.options);
+            planetAt = planets.placeOf(universe, here, HaxelPort.getCurrentLevel(), planet, window.getView(), window.getSize(), turnedTo.lean);
+        }
+        // (near a planet at the end of its way, its sun is on the ship already)
+        lighting::sunlight nearingSun;
+        if (here.region < 0 && planet.on)
+            nearingSun = planetView::sunOn(universe, planet);
         window.clear(sf::Color::Black);
         // the stars, behind everything (not from a cave, nor under a planet's sky)
-        const bool starry = !showNav && !cave.in && shipView::inSpace(universe, here);
+        const bool starry = !showNav && !cave.in && (here.aloft() || shipView::inSpace(universe, here));
         stars.update(shipView::motionOf(here, turnedTo.lean), simulation.isPaused() ? 0.f : frameTime.asSeconds() * float(simulation.getSpeed()), window.getView(), window.getSize());
         if (starry)
             stars.draw(window);
+        if (planet.on)
+        {
+            planets.drawGlobe(window, universe, planet, planetAt);
+            planets.drawMarker(universe, planet, planetAt, panelScale);
+        }
         lighting.overBackdrop = starry;
         HaxelPort.highlightAllTiles(sf::Color::White, here.ground != nullptr);
         // lights, heaters and other loads look as bright as the power they are getting (after the colour reset above,
@@ -1765,7 +1802,7 @@ int main()
         contentWindow.draw(&textureMaster, panelScale, fonts.panel);
         editor.draw(HaxelPort, textureMaster, contentWindow, panelScale, fonts.panel);
         // the sun of the region on screen (the panel can change it)
-        lighting.sun = universe.viewed().region >= 0 ? &universe.regionAt(universe.viewed().region).sun : nullptr;
+        lighting.sun = universe.viewed().region >= 0 ? &universe.regionAt(universe.viewed().region).sun : here.region < 0 && planet.on ? &nearingSun : nullptr;
         lighting.gameSeconds = simulation.getSimTime();
         lighting.air = universe.airOf(universe.viewed().region);
         lighting.drawPanel(showLightingPanel, panelScale, fonts.panel);
@@ -2045,8 +2082,8 @@ int main()
             if (here.region >= 0)
                 universe.clearGrounds(here.region);   // (no stones where something was just built, though time is stopped)
             // (and what is flying near it, or it is flying past: where it really is)
-            const surroundings::scene about = surroundings::around(universe, here, deck, wholeStack, roofed, fullView, window.getView(),
-                (1.0 - simulation.tickFraction()) * simulationManager::tickLength, lighting.options.enabled, swing.by);
+            const surroundings::scene about = surroundings::around(universe, here, deck, wholeStack, roofed, fullView,
+                planet.on ? planetAt.ground : window.getView(), lag, lighting.options.enabled, swing.by);
             const std::vector<exteriorView::stackDeck> stack = exteriorView::stackOf(here, deck, about.together, wholeStack, roofed);
             std::vector<lighting::deck> shown = exteriorView::toDraw(here, deck, stack, wholeStack, fullView);
             if (underWay)
@@ -2098,9 +2135,29 @@ int main()
             if (youHere)
                 shown[size_t(yourShown)].figures.push_back(&youLit);
             // (on a world with a day, the sun or the night lights the outside)
-            lighting.outside = showExterior && !(here.region >= 0 && universe.regionAt(here.region).sun.moves());
+            const bool ownDay = here.region >= 0 && universe.regionAt(here.region).sun.moves();
+            lighting.outside = showExterior && (!ownDay || here.aloft());
+            lighting.outsideShare = ownDay ? planetView::spaceShare(planet) : 1.f;
             const bool viewOn = !showExterior && (showPowerView || showHeatView || showLiquidView || showItemsView);
+            // (coming down to a planet its ground is still small, and its air comes with it)
+            const sf::View shipsView = window.getView();
+            if (planet.on)
+            {
+                window.setView(planetAt.ground);
+                if (here.aloft())
+                {
+                    const float share = planetView::painter::airShare(planet, planetAt);
+                    lighting.air.all *= share;
+                    lighting.air.low *= share;
+                    lighting.air.rain *= share;
+                }
+            }
             roundAbout.draw(window, about, false, lighting, frameTime.asSeconds(), simulation.isPaused());
+            if (planet.on)
+            {
+                window.setView(shipsView);
+                planets.drawLand(window, universe, here, planet, planetAt);
+            }
             lighting.casters = about.casters;
             lighting.overGround = about.overGround;
             lighting.floorOverGround = about.floorOverGround;
@@ -2110,17 +2167,20 @@ int main()
                 lighting.turn = swing;
             else if (swing.on())
                 swingRefused = HaxelPort.getRevision();
-            if (!lighting.draw(window, shown, frameTime.asSeconds(), simulation.isPaused(), viewOn))
+            const bool drawnLit = lighting.draw(window, shown, frameTime.asSeconds(), simulation.isPaused(), viewOn);
+            if (!drawnLit)
             {
                 std::vector<gridDeck> together;
                 for (size_t k = 0; k < shown.size(); k++)
                     together.push_back({ shown[k].level, shown[k].offset, shown[k].moved, shown[k].builtOnly, int(k) == yourShown ? &youFigure : nullptr, shown[k].ground });
                 drawDecksTogether(window, together);
             }
+            if (planet.on && drawnLit)
+                planets.drawHeat(window, universe, planet, lighting.covered());
             roundAbout.draw(window, about, true, lighting, frameTime.asSeconds(), simulation.isPaused());
         }
         // the mining lasers' beams, over the decks (this body's, and those beside it)
-        if (!showNav)
+        if (!showNav && !here.aloft())
         {
             const isometricLevel& shownLevel = *HaxelPort.getCurrentIsoLevel();
             const float beamTime = float(std::fmod(universe.gameSeconds(), 1000.0));

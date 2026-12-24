@@ -248,7 +248,7 @@ void navMap::drawSector(world& _world, float _scale, ImFont* _font)
 		const float ax = d > 0.f ? (sb.x - sa.x) / d : 0.f, ay = d > 0.f ? (sb.y - sa.y) / d : -1.f;
 		auto corner = [&](float _along, float _across) { return ImVec2(at.x + (ax * _along - ay * _across) * r, at.y + (ay * _along + ax * _across) * r); };
 		dl->AddTriangleFilled(corner(1.4f, 0.f), corner(-0.9f, 0.9f), corner(-0.9f, -0.9f), c);
-		std::string label = v.name + (v.travel.phase == 2 ? "  " + clockText(v.travel.secondsLeft) : "  to the edge");
+		std::string label = v.name + (v.travel.phase == 2 ? "  " + clockText(v.travel.secondsLeft) : _world.planetIn(v.travel.from) ? "  to orbit" : "  to the edge");
 		if (i == _world.character.vessel)
 			label += "  (you)";
 		dl->AddText(font, fontSize, ImVec2(at.x + r + 4.f, at.y - fontSize * 0.5f), c, label.c_str());
@@ -356,7 +356,7 @@ float navMap::drawSectorPanel(world& _world, const uiTheme::pin& _at, float _sca
 			ImGui::TextColored(uiTheme::info, "in transit to %s: %s left", _world.regionAt(t.to).name.c_str(), clockText(t.secondsLeft).c_str());
 		else if (t.phase == 1)
 		{
-			ImGui::TextColored(uiTheme::info, "to %s: flying to the edge of %s", _world.regionAt(t.to).name.c_str(), _world.regionAt(t.from).name.c_str());
+			ImGui::TextColored(uiTheme::info, _world.planetIn(t.from) ? "to %s: going up to orbit round %s" : "to %s: flying to the edge of %s", _world.regionAt(t.to).name.c_str(), _world.regionAt(t.from).name.c_str());
 			if (ImGui::Button("Call it off"))
 				_world.cancelTravel(ship);
 		}
@@ -565,8 +565,10 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 		vessel& v = _world.at(i);
 		const flightSystem& f = v.flight;
 		const bool isPicked = i == picked;
-		const ImVec2 middle = toScreen(f.position);
-		const float size = float(f.radius() * pixelsPerMetre);
+		//(one in orbit isn't over any place on the map: it is marked off the top of the landing site)
+		const bool aloft = v.aloft();
+		const ImVec2 middle = toScreen(aloft ? _world.regionAt(v.region).middle - vec2(0.0, _world.regionAt(v.region).radius * 0.4) : f.position);
+		const float size = aloft ? 0.f : float(f.radius() * pixelsPerMetre);
 		const ImVec4 tint = v.ship ? (isPicked ? uiTheme::bright() : uiTheme::text()) : uiTheme::mid();
 
 		//its trail and velocity, and the autopilot's target
@@ -705,7 +707,9 @@ void navMap::draw(world& _world, float _scale, ImFont* _font)
 		}
 		//its name, and its speed
 		char label[96];
-		if (v.ship)
+		if (aloft)
+			std::snprintf(label, sizeof(label), "%s  %s", v.name.c_str(), v.orbiting() ? "in orbit" : v.orbit.phase == orbitPhase::up ? "going up" : "coming down");
+		else if (v.ship)
 			std::snprintf(label, sizeof(label), "%s  %.1f m/s", v.name.c_str(), length(f.velocity));
 		else
 			std::snprintf(label, sizeof(label), "%s", v.name.c_str());
@@ -909,7 +913,10 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 		//how far out: from the station at home, else from the region's middle (and its edge, where travel leaves from)
 		const bool home = region == 0;
 		const double out = length(f.position - (home ? _world.home().flight.position : _world.regionAt(region).middle));
-		ImGui::Text("%.1f m/s   %s from %s", speed, metres(out).c_str(), home ? "the station" : "the middle");
+		if (v.aloft())
+			ImGui::Text("%s %s", v.orbiting() ? "in orbit round" : v.orbit.phase == orbitPhase::up ? "going up from" : "coming down to", _world.regionAt(region).name.c_str());
+		else
+			ImGui::Text("%.1f m/s   %s from %s", speed, metres(out).c_str(), home ? "the station" : "the middle");
 		//the way it faces, as a bearing: 0 up the map, clockwise
 		const vec2 facing = f.directionToArea(length(f.forwards()) > 0.0 ? f.forwards() : vec2(0.0, -1.0));
 		const double bearing = std::fmod(std::atan2(facing.x, -facing.y) * 180.0 / pi + 360.0, 360.0);
@@ -942,24 +949,66 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 			ImGui::TextColored(uiTheme::warning, "the engines push off its middle: more turn than the gyroscopes hold");
 
 		ImGui::Separator();
-		ImGui::Text("now: %s", st.state.c_str());
+		if (!v.aloft())
+			ImGui::Text("now: %s", st.state.c_str());
 		if (st.throttle > 0.0 || st.thrusterUse > 0.0 || st.turning != 0.0)
 			ImGui::TextDisabled("engines %.0f%%  thrusters %.0f%%  gyros %.0f%%", st.throttle * 100.0, st.thrusterUse * 100.0, std::abs(st.turning) * 100.0);
 		//travelling to another region (the sector map sends it)
 		if (v.travel.phase == 1)
 		{
-			ImGui::TextColored(uiTheme::info, "travelling to %s: flying to the edge", _world.regionAt(v.travel.to).name.c_str());
+			ImGui::TextColored(uiTheme::info, _world.planetIn(region) ? "travelling to %s: going up to orbit" : "travelling to %s: flying to the edge", _world.regionAt(v.travel.to).name.c_str());
 			if (ImGui::Button("Call it off"))
 				_world.cancelTravel(v);
 		}
 		else if (!v.travel.note.empty())
 			ImGui::TextColored(uiTheme::warning, "travel %s", v.travel.note.c_str());
+		//a planet: up into orbit round it, or down from there
+		auto orbitButton = [&]() {
+			if (!_world.planetIn(region))
+				return;
+			ImGui::SameLine();
+			if (ImGui::Button("Go to orbit"))
+			{
+				std::string why;
+				const bool going = _world.goToOrbit(v, &why);
+				parkMessage = going ? "" : why;
+				if (going)
+					sent = body;
+			}
+		};
 		//parked on the region grid: held there, square, beside what else is on it (drawn with it inside)
 		if (v.onGrid)
 		{
 			ImGui::TextColored(uiTheme::good, "parked at %d,%d", v.gridOffset.x, v.gridOffset.y);
 			if (ImGui::Button("Leave the grid"))
 				_world.leaveGrid(v);
+			orbitButton();
+			if (!parkMessage.empty())
+				ImGui::TextColored(uiTheme::warning, "%s", parkMessage.c_str());
+		}
+		else if (v.aloft())
+		{
+			ImGui::BeginDisabled(!v.orbiting() || v.travel.phase != 0);
+			if (ImGui::Button("Land"))
+			{
+				std::string why;
+				const bool going = _world.parkHere(v, &why);
+				parkMessage = going ? "" : why;
+				if (going)
+					sent = body;
+			}
+			ImGui::EndDisabled();
+			if (!parkMessage.empty())
+				ImGui::TextColored(uiTheme::warning, "%s", parkMessage.c_str());
+		}
+		else if (v.orbit.phase == orbitPhase::lift)
+		{
+			ImGui::TextColored(uiTheme::info, "lifting off, to orbit");
+			if (v.travel.phase == 0 && ImGui::Button("Stay here"))
+			{
+				v.orbit = orbitPlan();
+				f.holdHere();
+			}
 		}
 		else if (v.parking)
 		{
@@ -977,8 +1026,9 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 				if (going)
 					sent = body;
 			}
-			if (!parkMessage.empty())
-				ImGui::TextColored(uiTheme::warning, "%s", parkMessage.c_str());
+			orbitButton();
+			if (!parkMessage.empty() || !v.orbit.note.empty())
+				ImGui::TextColored(uiTheme::warning, "%s", (parkMessage.empty() ? "can't land: " + v.orbit.note : parkMessage).c_str());
 		}
 		//(no flying while docked or parked: Undock or Leave first)
 		ImGui::BeginDisabled(f.docked);
@@ -1008,7 +1058,7 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 		//docking
 		ImGui::Separator();
 		dockLink* link = _world.linkOf(v);
-		if (v.onGrid)
+		if (v.onGrid || v.aloft())
 			;   //(parked: it leaves the grid before it docks)
 		else if (link && link->docked)
 		{

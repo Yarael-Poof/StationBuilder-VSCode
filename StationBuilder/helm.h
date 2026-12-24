@@ -33,7 +33,8 @@ public:
 	//what the panel's buttons do. each says in the note why it can't
 	void leaveDock(world& _world);           //undocks, or leaves where it is parked or landed
 	void dockAtNearest(world& _world);       //the autopilot docks it at the nearest dock it fits
-	void parkHere(world& _world);           //the autopilot parks it, or lands it
+	void parkHere(world& _world);           //the autopilot parks it, or lands it (from orbit too)
+	void goToOrbit(world& _world);          //up from a planet
 	const std::string& lastNote() const { return note; }
 	const std::string& notAnswering() const { return trouble; }
 	//bottom middle: "E: take the helm" by a console, or the keys and buttons while it is held. _free: nothing else uses the

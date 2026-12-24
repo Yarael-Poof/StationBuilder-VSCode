@@ -1,5 +1,6 @@
 #include "shipView.h"
 #include "world.h"
+#include "planetView.h"
 #include "turning.h"
 #include "padMenu.h"
 #include "uiTheme.h"
@@ -43,7 +44,7 @@ namespace shipView
 	bool turns(const vessel& _body)
 	{
 		//(between regions the world holds it as a docked ship is held, but it is under way)
-		return _body.ship && !_body.ground && (_body.region < 0 || (!_body.onGrid && !_body.flight.docked));
+		return _body.ship && !_body.ground && (_body.region < 0 || _body.aloft() || (!_body.onGrid && !_body.flight.docked));
 	}
 
 	namespace
@@ -106,6 +107,9 @@ namespace shipView
 	{
 		if (_body.region < 0)
 			return true;
+		//(from orbit, until the ground itself shows)
+		if (_body.aloft())
+			return !planetView::groundShows(_body, 0.0);
 		//(a small test patch of terrain isn't a planet)
 		const vessel* site = _world.surfaceOf(_body.region);
 		return !site || site->ground->width() <= 64;
@@ -215,6 +219,20 @@ namespace shipView
 			n.doing = minutes(t.secondsLeft);
 			return n;
 		}
+		if (_ship.aloft())
+		{
+			const orbitPlan& o = _ship.orbit;
+			const std::string planet = _world.regionAt(_ship.region).name;
+			n.show = true;
+			if (t.phase == 1)
+				n.order = "up to orbit, for " + _world.regionAt(t.to).name;
+			else if (o.phase == orbitPhase::orbit)
+				n.order = "in orbit round " + planet;
+			else
+				n.order = o.phase == orbitPhase::up ? "going up to orbit" : "coming down to " + planet;
+			n.doing = planetView::altitude(o.phase == orbitPhase::orbit ? 0.0 : o.down) + " up";
+			return n;
+		}
 		if (_ship.onGrid || f.docked)
 			return n;
 		n.show = true;
@@ -243,7 +261,9 @@ namespace shipView
 			n.order = "stopping";
 			break;
 		case flightOrder::hold:
-			n.order = "holding here";
+			n.order = _ship.orbit.phase == orbitPhase::lift ? t.phase == 1 ? "lifting off, for " + _world.regionAt(t.to).name : "lifting off, to orbit" : "holding here";
+			if (!_ship.orbit.note.empty())
+				n.doing = "can't land: " + _ship.orbit.note;
 			break;
 		case flightOrder::none:
 			n.order = "drifting";
@@ -289,7 +309,7 @@ namespace shipView
 			else
 				ImGui::Text("%.0f m left", n.metresLeft);
 		}
-		if (_ship.region >= 0)
+		if (_ship.region >= 0 && !_ship.aloft())
 		{
 			const vec2 v = _ship.flight.velocity;
 			ImGui::SameLine();

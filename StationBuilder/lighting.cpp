@@ -2182,7 +2182,7 @@ namespace lighting
 		//---- the scene: the colours lit, the glow added ----
 		scene.setView(scene.getDefaultView());
 		{
-			const float a = std::max(options.ambient, _viewOn ? options.viewAmbient : outside ? options.outsideAmbient : 0.f);
+			const float a = std::max(options.ambient, _viewOn ? options.viewAmbient : outside ? options.outsideAmbient * outsideShare : 0.f);
 			composite.setUniform("texture", sf::Shader::CurrentTexture);
 			composite.setUniform("light", lightMap.getTexture());
 			composite.setUniform("glow", glows.getTexture());

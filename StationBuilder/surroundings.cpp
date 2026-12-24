@@ -113,7 +113,8 @@ namespace surroundings
 	{
 		scene s;
 		s.together = _world.beside(_here);
-		if (_here.region < 0)
+		//(high over a planet nothing of its ground is drawn as it is: planetView.h)
+		if (_here.region < 0 || (_here.aloft() && shipView::inSpace(_world, _here)))
 			return s;
 		const placing place{ _world, _here, _shown, _lag };
 		const bool flying = shipView::turns(_here);
@@ -182,7 +183,7 @@ namespace surroundings
 			for (int i = 0; s.overGround && i < _world.count(); i++)
 			{
 				vessel& v = _world.at(i);
-				if (v.region != _here.region || !shipView::turns(v) || v.layout.getLayerListSize() == 0)
+				if (v.region != _here.region || (v.aloft() && &v != &_here) || !shipView::turns(v) || v.layout.getLayerListSize() == 0)
 					continue;
 				lighting::shadowCaster c;
 				c.of = &v.layout;
@@ -205,7 +206,7 @@ namespace surroundings
 		for (int i = 0; i < _world.count(); i++)
 		{
 			vessel& v = _world.at(i);
-			if (&v == &_here || v.region != _here.region || v.layout.getLayerListSize() == 0)
+			if (&v == &_here || v.region != _here.region || v.aloft() || v.layout.getLayerListSize() == 0)
 				continue;
 			const bool moves = shipView::turns(v);
 			//(at rest beside one at rest: there already)
@@ -302,11 +303,13 @@ namespace surroundings
 			return false;
 		if (!shipView::inSpace(_world, _here))
 			return true;
+		if (_here.aloft())
+			return false;
 		for (int i = 0; i < _world.count(); i++)
 		{
 			const vessel& v = _world.at(i);
 			const vec2 d = v.flight.position - _here.flight.position;
-			if (&v != &_here && v.region == _here.region && d.x * d.x + d.y * d.y < _metres * _metres)
+			if (&v != &_here && v.region == _here.region && !v.aloft() && d.x * d.x + d.y * d.y < _metres * _metres)
 				return true;
 		}
 		return false;
@@ -337,6 +340,7 @@ namespace surroundings
 				own.air = _like.air;
 				own.gameSeconds = _like.gameSeconds;
 				own.outside = _like.outside;
+				own.outsideShare = _like.outsideShare;
 				own.overBackdrop = true;
 				own.turn = lighting::swing();
 				if (g.past != 0.f)

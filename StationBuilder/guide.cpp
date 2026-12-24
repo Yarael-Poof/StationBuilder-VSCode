@@ -104,8 +104,12 @@ namespace guide
 				{ "Sector map", {
 					{ "M", "open it, or go back to the nav map", "[rb] [lb]" },
 					{ "left click", "pick a region", "[ls] [a]" },
-					{ "", "A travelling ship flies to the edge of its region, pays its fuel there, then goes." },
+					{ "", "A travelling ship flies to the edge of its region, pays its fuel there, then goes. From a planet it goes up to orbit first." },
 					{ "", "* by a region: something of yours is there, so time passes in it." },
+				} },
+				{ "Planets", {
+					{ "", "A ship that travels to a planet arrives in orbit. Land: it comes down to the landing site, and sets down on flat ground." },
+					{ "", "Go to orbit: up again, from the ground or from flying over it. Both are at the helm and on the nav map." },
 				} },
 				{ "Parking and docking", {
 					{ "", "Park here: the autopilot squares the ship up beside what is there. Over a planet it lands on flat ground." },

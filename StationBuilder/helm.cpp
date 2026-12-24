@@ -118,7 +118,9 @@ bool helmControl::update(world& _world, const player& _player, const manualContr
 	}
 	if (anyKey(keys) && !f.manual)
 	{
-		if (v.region < 0)
+		if (v.aloft())
+			note = v.orbiting() ? "in orbit: land first, or travel on from the sector map" : "the autopilot has it until it is there";
+		else if (v.region < 0)
 			note = "nothing to steer by between regions";
 		else if (atRest(_world, v))
 			note = v.onGrid ? "it is parked: leave first" : "it is docked: undock first";
@@ -200,6 +202,15 @@ void helmControl::dockAtNearest(world& _world)
 	}
 }
 
+void helmControl::goToOrbit(world& _world)
+{
+	if (!held() || ship >= _world.count())
+		return;
+	vessel& v = _world.at(ship);
+	note.clear();
+	_world.goToOrbit(v, &note);
+}
+
 void helmControl::parkHere(world& _world)
 {
 	if (!held() || ship >= _world.count())
@@ -244,6 +255,21 @@ bool helmControl::drawPanel(world& _world, const player& _player, bool _free, fl
 			ImGui::SameLine();
 			if (ImGui::Button(v.onGrid ? _world.surfaceOf(v.region) ? "Lift off" : "Leave" : "Undock"))
 				leaveDock(_world);
+			if (v.onGrid && _world.planetIn(v.region))
+			{
+				ImGui::SameLine();
+				if (ImGui::Button("Go to orbit"))
+					goToOrbit(_world);
+			}
+		}
+		else if (v.aloft())
+		{
+			if (v.orbiting())
+			{
+				ImGui::SameLine();
+				if (ImGui::Button("Land"))
+					parkHere(_world);
+			}
 		}
 		else if (v.region >= 0)
 		{
@@ -257,6 +283,12 @@ bool helmControl::drawPanel(world& _world, const player& _player, bool _free, fl
 			ImGui::SameLine();
 			if (ImGui::Button(_world.surfaceOf(v.region) ? "Land here" : "Park here"))
 				parkHere(_world);
+			if (_world.planetIn(v.region) && v.orbit.phase == orbitPhase::none)
+			{
+				ImGui::SameLine();
+				if (ImGui::Button("Go to orbit"))
+					goToOrbit(_world);
+			}
 		}
 		ImGui::SameLine();
 		const bool go = ImGui::Button("Let go");

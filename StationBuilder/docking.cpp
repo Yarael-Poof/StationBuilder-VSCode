@@ -177,6 +177,12 @@ void world::dropLinks(const vessel& _vessel)
 
 bool world::startDocking(vessel& _ship, const dockPoint& _dock, std::string* _whyNot)
 {
+	if (_ship.aloft())
+	{
+		if (_whyNot)
+			*_whyNot = "it is in orbit: land first";
+		return false;
+	}
 	dockPoint own;
 	if (!_ship.ship || !fittingDock(_ship, _dock, own, _whyNot))
 		return false;
@@ -213,6 +219,12 @@ bool world::startDocking(vessel& _ship, const dockPoint& _dock, std::string* _wh
 
 bool world::dockNow(vessel& _ship, const dockPoint& _dock, std::string* _whyNot)
 {
+	if (_ship.aloft())
+	{
+		if (_whyNot)
+			*_whyNot = "it is in orbit: land first";
+		return false;
+	}
 	dockPoint own;
 	if (!_ship.ship || !fittingDock(_ship, _dock, own, _whyNot))
 		return false;
@@ -486,6 +498,7 @@ void world::tickDocking(double _dt)
 {
 	//ships travelling between regions; then the bodies at rest on their region grid: the station, asteroids, parked ships
 	//(docked ones are held to them)
+	tickOrbits(_dt);
 	tickTravel(_dt);
 	tickHeights(_dt);
 	holdGrounded();

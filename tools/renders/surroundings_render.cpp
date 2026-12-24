@@ -95,6 +95,7 @@ int main(int argc, char** argv)
     if (!dusty) return 4;
     const int moon = w.addRegionOfKind(*dusty, 4242, vec2(30.0, 0.0));
     w.jumpTo(ship, moon);
+    w.bringDown(ship);
     const vessel* site = w.surfaceOf(moon);
     if (!site) return 5;
     lit.sun = &w.regionAt(moon).sun;
@@ -124,6 +125,7 @@ int main(int argc, char** argv)
     {
         const int region = w.addRegionOfKind(*green, 4242, vec2(30.0, 60.0));
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         if (const vessel* land = w.surfaceOf(region))
         {
             lit.sun = &w.regionAt(region).sun;
@@ -152,6 +154,7 @@ int main(int argc, char** argv)
     {
         const int region = w.addRegionOfKind(*wet, 91, vec2(30.0, 40.0));
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         if (const vessel* land = w.surfaceOf(region))
         {
             w.placeOnGrid(ship, land->gridOffset + sf::Vector2i(123, 123), 0);

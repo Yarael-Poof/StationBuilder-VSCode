@@ -65,7 +65,19 @@ float localMap::draw(world& _world, float _top, float _scale, ImFont* _font)
 		dl->AddCircle(middle, inner * ring / 6.f, colour(uiTheme::faint(), 0.45f), 64);
 	dl->AddLine(ImVec2(lo.x, middle.y), ImVec2(hi.x, middle.y), colour(uiTheme::faint(), 0.3f));
 	dl->AddLine(ImVec2(middle.x, lo.y), ImVec2(middle.x, hi.y), colour(uiTheme::faint(), 0.3f));
-	if (on.region >= 0)
+	if (on.aloft())
+	{
+		//in orbit: the planet, and the ship over it
+		const float r = inner * 0.24f, out = on.orbiting() ? inner * 0.38f : r + (inner * 0.38f - r) * float(1.0 - on.orbit.down);
+		dl->AddCircleFilled(middle, r, colour(uiTheme::mid(), 0.25f), 48);
+		dl->AddCircle(middle, r, colour(uiTheme::mid()), 48, 1.5f);
+		dl->AddCircle(middle, inner * 0.38f, colour(uiTheme::faint()), 64);
+		dl->AddCircleFilled(ImVec2(middle.x, middle.y - out), 4.f * s, colour(uiTheme::bright()), 12);
+		const char* text = on.orbiting() ? "in orbit" : on.orbit.phase == orbitPhase::up ? "going up" : "coming down";
+		const ImVec2 size = ImGui::CalcTextSize(text);
+		dl->AddText(ImVec2(middle.x - size.x * 0.5f, middle.y - size.y * 0.5f), colour(uiTheme::text()), text);
+	}
+	else if (on.region >= 0)
 	{
 		const vec2 centre = surroundingsOf::place(_world);
 		const double pixels = inner * 0.5 / range;
@@ -76,6 +88,8 @@ float localMap::draw(world& _world, float _top, float _scale, ImFont* _font)
 		for (int i : _world.bodiesIn(on.region))
 		{
 			vessel& v = _world.at(i);
+			if (v.aloft())
+				continue;
 			v.flight.update();
 			const flightSystem& f = v.flight;
 			const ImVec2 m = at(f.position);

@@ -34,6 +34,7 @@ int main(int argc, char** argv)
         const int region = w.addRegionOfKind(*findRegionKind(kind), 91, vec2(0.0, 40.0));
         vessel& ship = w.newShip();
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         vessel& site = *const_cast<vessel*>(w.surfaceOf(region));
         const terrain& land = *site.ground;
         // a slope up over a deck's height, near water: the lowest such

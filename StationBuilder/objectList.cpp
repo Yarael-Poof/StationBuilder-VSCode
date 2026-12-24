@@ -54,7 +54,9 @@ namespace
 			return _world.character.placed && _world.character.vessel == _on ? "you are here" : "in view";
 		const std::string far = metres(distance(v.flight.position, _from));
 		if (!v.ship)
-			return far;
+			return _world.at(_on).aloft() ? "below" : far;
+		if (v.aloft())
+			return v.orbiting() ? "in orbit" : v.orbit.phase == orbitPhase::up ? "going up" : "coming down";
 		return (v.flight.docked ? "docked, " : v.onGrid ? _world.surfaceOf(v.region) ? "landed, " : "parked, " : "flying, ") + far;
 	}
 

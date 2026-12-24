@@ -189,7 +189,10 @@ namespace lighting
 		//deck's floor over the ground's lowest deck, in decks
 		bool overGround = false;
 		float floorOverGround = 0.f;
+		//what the last draw covered of the window: its alpha
+		const sf::Texture& covered() const { return colours.getTexture(); }
 		bool outside = false;         //the exterior view in space is shown (outsideAmbient)
+		float outsideShare = 1.f;     //how much of outsideAmbient: less and less on the way down to a planet with a day
 		bool overBackdrop = false;    //what is in the window already (the stars) shows where no deck is drawn; else black
 
 		//shaders and render textures work here

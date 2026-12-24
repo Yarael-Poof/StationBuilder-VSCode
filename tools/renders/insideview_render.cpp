@@ -176,6 +176,7 @@ int main(int argc, char** argv)
         const int region = w.addRegionOfKind(*k, 4242, vec2(20.0, 20.0));
         w.leaveGrid(ship);
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         for (int i = 0; i < w.count(); i++)
             if (w.at(i).region == region && w.at(i).ground)
             {
@@ -194,6 +195,7 @@ int main(int argc, char** argv)
             const int region = w.addRegionOfKind(*k, 4242, vec2(30.0, 60.0));
             if (ship.onGrid) w.leaveGrid(ship);
             w.jumpTo(ship, region);
+            w.bringDown(ship);
             vessel* site = const_cast<vessel*>(w.surfaceOf(region));
             if (!site) return 3;
             lit.sun = &w.regionAt(region).sun;

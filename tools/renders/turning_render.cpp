@@ -165,6 +165,7 @@ int main(int argc, char** argv)
     {
         const int region = w.addRegionOfKind(*green, 4242, vec2(30.0, 60.0));
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         const vessel* land = w.surfaceOf(region);
         if (!land) return 3;
         lit.sun = &w.regionAt(region).sun;

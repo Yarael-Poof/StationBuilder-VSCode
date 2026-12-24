@@ -47,6 +47,7 @@ int main(int argc, char** argv)
         const int region = w.addRegionOfKind(*findRegionKind(_kind), 91, vec2(0.0, 40.0));
         vessel& ship = w.newShip();
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         vessel& site = *const_cast<vessel*>(w.surfaceOf(region));
         const int deck = -site.deckOffset;
         isometricLevel& level = *site.layout.getIsoLevel(float(deck));

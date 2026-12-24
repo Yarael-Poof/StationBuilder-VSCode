@@ -49,6 +49,19 @@ deck, which changes at the top of a ramp. Each thing's height over the haze's le
 picture (0 is still a blank grid tile). `haze_render` compares the same land from two decks and from a ship, and fails if the
 haze moves.
 
+**Planets from space, orbit and the descent (2026-12-24, asked for by the user; built from draft clips they liked):**
+- A ship that travels to a region with a landing site arrives in orbit (`vessel::orbit`, `orbitPhase` in world.h), held by the
+  world. "Land" (`parkHere`) brings it down in 11 game seconds and it lands by itself; "Go to orbit" (`goToOrbit`), at the
+  helm and on the nav map, takes it up. Travel from a planet goes up to orbit first. In orbit nothing fires and it can't
+  dock or be flown by hand.
+- `planetView.h/.cpp` draws it: a globe by a shader, in the tiles' own 30 degree view with no perspective, so it grows into
+  the site. It comes from the region's `surface`, `haze`, `rain` and sun; there are no new content fields.
+- On the way down: made-up ground, then a picture of the real site with more like it round it, then the site itself. The
+  same land lies round the site while a ship flies over it, so its square edge never shows.
+- With the lighting off (F9) there is no planet, only the stars.
+- Suites and renders that `jumpTo` a planet call `bringDown` after it to be over the site at once.
+- Checks: `orbit_test`; `planet_render` (stills for every world; "smooth <kind>" fails if the picture jumps).
+
 **Why:** the user wants non-flat planet surfaces with caves, for planetary exploration, and one system for asteroids.
 
 **How to apply:** follow the steps above; stop after each for in-game testing. Plan and progress:

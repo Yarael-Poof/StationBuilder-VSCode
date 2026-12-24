@@ -140,6 +140,7 @@ int main()
     check(!w.regionAt(moon).generated && std::abs(w.regionAt(moon).sun.strength - dusty->sunStrength) < 1e-6 && !w.surfaceOf(moon),
         "charted with its kind's sun; nothing made yet");
     w.jumpTo(ship, moon);
+    w.bringDown(ship);
     const vessel* siteBody = w.surfaceOf(moon);
     check(siteBody && siteBody->kind == bodyKind::surface && siteBody->ground && siteBody->onGrid && !siteBody->owned &&
         const_cast<vessel*>(siteBody)->layout.getLayerListSize() == (siteBody->ground->height() + 1) / 2, "made as the ship arrived: its surface, on the grid, decks up through it");

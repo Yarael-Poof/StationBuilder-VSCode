@@ -129,6 +129,7 @@ int main(int argc, char** argv)
     const int moon = w.addRegionOfKind(*dusty, 4242, vec2(30.0, 0.0));
     auto t0 = std::chrono::steady_clock::now();
     w.jumpTo(ship, moon);
+    w.bringDown(ship);
     std::cout << "made the site in " << msSince(t0) << " ms" << std::endl;
     const vessel* siteBody = w.surfaceOf(moon);
     if (!siteBody) { std::cout << "no site" << std::endl; return 5; }
@@ -281,6 +282,7 @@ int main(int argc, char** argv)
     const int ice = w.addRegionOfKind(*icy, 777, vec2(-30.0, 0.0));
     t0 = std::chrono::steady_clock::now();
     w.jumpTo(ship, ice);
+    w.bringDown(ship);
     std::cout << "made the ice site in " << msSince(t0) << " ms" << std::endl;
     if (const vessel* iceSite = w.surfaceOf(ice))
     {
@@ -296,6 +298,7 @@ int main(int argc, char** argv)
     {
         const int region = w.addRegionOfKind(*mild, 91, vec2(0.0, 40.0));
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         vessel& site = *const_cast<vessel*>(w.surfaceOf(region));
         const int deck = -site.deckOffset;
         w.placeOnGrid(ship, site.gridOffset + sf::Vector2i(119, 119), 0);
@@ -337,6 +340,7 @@ int main(int argc, char** argv)
         const std::string name = std::string("mild_") + (k == 0 ? "coast" : k == 1 ? "isles" : "wetland");
         const int region = w.addRegionOfKind(*kind, 91, vec2(10.0 + k * 10.0, 40.0));
         w.jumpTo(ship, region);
+        w.bringDown(ship);
         const vessel* at = w.surfaceOf(region);
         if (!at)
             continue;

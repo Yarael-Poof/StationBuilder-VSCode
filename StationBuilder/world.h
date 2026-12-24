@@ -43,7 +43,7 @@ namespace regionTuning
 
 //travel between regions: a placeholder until the ships' own drives (slip travel) are designed. a ship flies to its
 //region's edge on the side facing where it is going, pays its fuel there, is in transit (in no region) for a time that
-//grows with the distance, and arrives on the far region's edge facing in. it goes through the edge without stopping,
+//grows with the distance, and arrives on the far region's edge facing in (from and to a planet: its orbit). it goes through the edge without stopping,
 //speeds up from there, and slows to a stop where it arrives, turning smoothly all the way
 namespace travelTuning
 {
@@ -72,6 +72,28 @@ struct travelPlan
 	double fuelKg = 0.0;        //what it pays at the edge
 	double push = 0.0;          //in transit: how far its push has built up, 0..1
 	std::string note;           //why it stopped (not enough fuel at the edge...), for its panel
+};
+
+//a planet (a region with a landing site) and a ship: a ship from another region arrives in orbit round it, and leaves from
+//there. going down to its site, or up from it, takes a while (planetView.h draws it). aloft, a ship is in the planet's region
+//but not over its ground: the world holds it, nothing fires, and it takes only the orders to land, or to travel on
+namespace orbitTuning
+{
+	const double seconds = 11.0;     //game seconds between orbit and flying over the site
+}
+enum class orbitPhase
+{
+	none,
+	lift,     //told to go up: climbing to the height it flies at over the ground, still in its own flight
+	up,
+	orbit,
+	down,
+};
+struct orbitPlan
+{
+	orbitPhase phase = orbitPhase::none;
+	double down = 0.0;       //up and down: 0 in orbit .. 1 over the site
+	std::string note;        //why it didn't land, once it is down
 };
 
 //what a body is: the station, a ship, a derelict (someone else's, wrecked), an asteroid, a surface (a planet's ground,
@@ -191,6 +213,10 @@ struct vessel
 	int parkDeck = 0;            //the grid's deck it parks at (landing on a planet's surface: the deck of the ground there)
 	bool ticking = false;        //its simulations are on the clock (its region is active)
 	travelPlan travel;           //on its way to another region (region is -1 while in transit)
+	orbitPlan orbit;             //in orbit round its region's planet, or on its way up or down
+	//held by the world over a planet: in orbit, going up or coming down
+	bool aloft() const { return region >= 0 && int(orbit.phase) >= int(orbitPhase::up); }
+	bool orbiting() const { return region >= 0 && orbit.phase == orbitPhase::orbit; }
 	station layout;              //its decks
 	electricalNetwork power;
 	fluidNetwork liquid;
@@ -270,13 +296,19 @@ public:
 	sf::Vector2i nearestGridOffset(const vessel& _body);
 	//sends a ship to park at the nearest place on the grid to it (the autopilot flies it in square, as docking does). false
 	//and why if it can't (another body is there, it is docked). in a region with a planet's surface it lands: the nearest
-	//place where the ground under the whole ship is flat at one deck (landingPlace)
+	//place where the ground under the whole ship is flat at one deck (landingPlace). in orbit it comes down first
 	bool parkHere(vessel& _ship, std::string* _whyNot = nullptr);
 	//(landing) the nearest place to _near on the grid where a ship fits on flat ground: under every tile of its lowest deck
 	//the surface flat at the same whole deck, nothing in its way. its offset and deck offset; false if none within reach
 	bool landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach = 80) const;
 	//the region's planet surface (a body of kind surface with terrain), or nullptr
 	const vessel* surfaceOf(int _region) const;
+	//it has a planet to orbit: a landing site (its kind has one, if it isn't made yet; a small test patch of terrain isn't one)
+	bool planetIn(int _region) const;
+	//sends a ship up into orbit round its region's planet, from the ground or from flying over it. false and why if it can't
+	bool goToOrbit(vessel& _ship, std::string* _whyNot = nullptr);
+	//(testing) straight down from orbit, still, at the height it flies at over the site's middle
+	void bringDown(vessel& _ship);
 	//the haze in a region's air (its kind's), lying at its site's water, or its flat ground if it has none
 	static float rainAt(const regionKindInfo& _kind, std::uint32_t _seed, double _seconds);   //how hard it rains, 0..1: showers that come and go
 	lighting::haze airOf(int _region) const;
@@ -446,6 +478,12 @@ private:
 	void tickHeights(double _dt);
 	//each tick: ships on their way to the edge, in transit, arriving
 	void tickTravel(double _dt);
+	//each tick: ships going up into orbit, or coming down from it
+	void tickOrbits(double _dt);
+	//into orbit round its region's planet, held there
+	void holdInOrbit(vessel& _ship);
+	//the middle of a region's landing site, an area point
+	vec2 siteMiddle(int _region);
 	//in transit: its nose comes round to the way from one region to the other, and it speeds up along it, then slows down
 	//(its velocity is only for the stars: it is in no region, so it has no place to move from)
 	void flyTransit(vessel& _ship, double _dt);
