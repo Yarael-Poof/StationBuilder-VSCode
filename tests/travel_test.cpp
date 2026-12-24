@@ -2,11 +2,12 @@
 // SB_WORK_DIR a folder in the build tree for the files a test writes
 // travel between regions: a new game's regions (charted, unexplored, the nearest with asteroids); the quote (time and fuel by distance and
 // mass) and what stops a ship going (docked, its fuel); flying to the edge, paying its fuel there, transit (in no
-// region, still ticking), saved and loaded mid-transit, arriving on the far edge facing in (the region waking up, the
+// region, still ticking), its nose coming round to its course and the screen drawing it so, saved and loaded mid-transit, arriving on the far edge facing in (the region waking up, the
 // player aboard with it, the region made as it arrives); the debug jump (at once, free); calling it off; a test region
 #include <iostream>
 #include <filesystem>
 #include <cmath>
+#include <algorithm>
 #include "small_ship.h"
 #include "gameManager.h"
 #include "tileCatalogue.h"
@@ -15,6 +16,8 @@
 #include "simulation.h"
 #include "world.h"
 #include "player.h"
+#include "shipView.h"
+#include "turning.h"
 
 static int failures = 0;
 static void check(bool _ok, const std::string& _what)
@@ -28,6 +31,35 @@ namespace fs = std::filesystem;
 static const std::string game = SB_GAME_DIR;
 static const std::string cases = SB_WORK_DIR "/travel_cases";
 static textureManager tm;
+
+// a whole trip, tick by tick: the most its heading, its spin and its speed change from one tick to the next
+struct tripLook { double turned = 0.0, spun = 0.0, jolt = 0.0, fastest = 0.0, offAtEdge = 0.0, offAtEnd = 0.0, leftAt = 0.0, endedAt = 0.0; bool arrived = false; };
+static tripLook tripOf(world& _w, simulationManager& _sim, vessel& _ship, int _to)
+{
+    tripLook look;
+    const vec2 course = _w.regionAt(_to).sector - _w.regionAt(_ship.region).sector;
+    auto off = [&]() {
+        const vec2 nose = _ship.flight.directionToArea(_ship.flight.forwards());
+        return std::acos(std::clamp((nose.x * course.x + nose.y * course.y) / (len(nose) * len(course)), -1.0, 1.0)) * 180.0 / 3.14159265358979;
+    };
+    if (!_w.travelTo(_ship, _to))
+        return look;
+    for (int i = 0; i < 12000 && _ship.travel.phase != 0; i++)
+    {
+        const double heading = _ship.flight.heading, spin = _ship.flight.spin;
+        const vec2 velocity = _ship.flight.velocity;
+        const int phase = _ship.travel.phase;
+        _sim.step();
+        const flightSystem& f = _ship.flight;
+        look.turned = std::max(look.turned, std::abs(std::remainder(f.heading - heading, 2.0 * 3.14159265358979)));
+        look.spun = std::max(look.spun, std::abs(f.spin - spin));
+        look.jolt = std::max(look.jolt, len(f.velocity - velocity));
+        if (phase == 1 && _ship.travel.phase == 2) { look.offAtEdge = off(); look.leftAt = len(velocity); }
+        if (phase == 2 && _ship.travel.phase == 2) look.fastest = std::max(look.fastest, len(f.velocity));
+        if (phase == 2 && _ship.travel.phase == 0) { look.offAtEnd = off(); look.endedAt = len(velocity); look.arrived = _ship.region == _to; }
+    }
+    return look;
+}
 
 static vessel* named(world& _w, const std::string& _name)
 {
@@ -83,6 +115,36 @@ int main()
     w.character.position = { 10.f, 11.f };
     w.updateActive();
 
+    // the ship points the way it is going, on the screen too
+    const vec2 course = w.regionAt(field).sector - w.regionAt(0).sector;
+    auto offCourse = [&](const vec2& _course) {
+        const vec2 nose = ship.flight.directionToArea(ship.flight.forwards());
+        return std::acos(std::clamp((nose.x * _course.x + nose.y * _course.y) / len(_course), -1.0, 1.0)) * 180.0 / 3.14159265358979;
+    };
+    const double atEdge = offCourse(course);
+    int swinging = 0;
+    while (offCourse(course) > 0.5 && ship.travel.phase == 2 && swinging < 300) { sim.step(); swinging++; }
+    for (int i = 0; i < 40 && ship.travel.phase == 2; i++) sim.step();
+    check(ship.travel.phase == 2 && offCourse(course) < 0.01 && ship.flight.spin == 0.0, "its nose is on its course " + f(swinging * 0.1) + " s into the transit (" + f(atEdge, 0) + " degrees off at the edge)");
+    const double steady = ship.flight.heading;
+    const vec2 going = ship.flight.velocity;
+    bool drawnSo = shipView::turns(ship);
+    for (int h = 0; h < 8; h++)
+    {
+        ship.flight.heading = h * 3.14159265358979 / 4.0;
+        ship.flight.velocity = ship.flight.directionToArea(ship.flight.forwards()) * len(going);
+        shipView::attitude at;
+        at.update(ship, false, 0.f, true);
+        // (its nose as its deck is drawn, against the way the stars say it goes)
+        const vec2 own = ship.flight.forwards();
+        const sf::Vector2f nose = turning::turned(sf::Vector2f(float(own.x), float(own.y)), at.heading);
+        const sf::Vector2f shown((nose.x - nose.y) * 32.f, (nose.x + nose.y) * 16.f), way = shipView::motionOf(ship, at.lean).way;
+        drawnSo = drawnSo && at.heading == h && (shown.x * way.x + shown.y * way.y) / (std::hypot(shown.x, shown.y) * std::hypot(way.x, way.y)) > 0.999f;
+    }
+    check(drawnSo, "in transit it is drawn turned to its heading, at each of the eight: the stars go straight back past it");
+    ship.flight.heading = steady;
+    ship.flight.velocity = going;
+
     // saved and loaded mid-transit
     fs::create_directories(cases);
     fs::current_path(cases);
@@ -95,6 +157,26 @@ int main()
         again->travel.to == w.regionNamed(fieldName) && again->ticking && !w.regionAt(w.regionNamed(fieldName)).generated, "still in transit, " + f(leftSaved, 0) + " s left; its destination still unexplored");
     check(w.character.vessel == w.numberOf(*again), "the player still aboard");
     fs::current_path(game);
+
+    // smooth from end to end: a small ship, then the starter ship
+    {
+        simulationManager sim2;
+        world w2(tm, sim2);
+        vessel& home2 = w2.add("travelTest2", false);
+        decks::derelictStation(home2.layout);
+        w2.startingRegions(12345);
+        for (const bool small : { true, false })
+        {
+            vessel& s = small ? w2.newShip(smallShip::layout) : w2.newShip();
+            for (int i = 0; i < 10; i++) sim2.step();
+            const tripLook l = tripOf(w2, sim2, s, 1);
+            const std::string which = small ? "the small ship" : "the starter ship";
+            check(l.arrived && l.offAtEdge < 25.0 && l.leftAt > 5.0, which + " leaves nose first and moving: " + f(l.offAtEdge) + " degrees off its course, " + f(l.leftAt) + " m/s");
+            check(l.turned < 0.13 && l.spun < 0.25, which + " never snaps round: " + f(l.turned * 180.0 / 3.14159265358979) + " degrees in a tick at most (its spin by " + f(l.spun, 2) + " rad/s)");
+            check(l.jolt < 4.0 && l.fastest > travelTuning::cruise * 0.95 && l.endedAt < 1.0, which + " speeds up to " + f(l.fastest, 0) + " m/s and slows to " + f(l.endedAt, 2) + ", " + f(l.jolt, 2) + " m/s in a tick at most");
+            check(l.offAtEnd < 0.5, which + " arrives facing the way it flew");
+        }
+    }
 
     // arriving
     steps = 0;

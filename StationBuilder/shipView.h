@@ -16,7 +16,8 @@ namespace shipView
 	struct motion
 	{
 		sf::Vector2f way;
-		bool transit = false;   //between regions: long streaks (a placeholder, as travel itself is)
+		bool transit = false;   //between regions
+		float rush = 0.f;       //0..1 from as fast as ships usually fly to as fast as they go between regions: longer streaks
 	};
 	//how a ship is turned on the screen: to the nearest of the eight headings (turning.h). it steps to the next a few degrees
 	//past half way, so it doesn't flicker between two
@@ -38,7 +39,7 @@ namespace shipView
 	};
 	//the same for a ship that isn't the one on screen, at a heading
 	double pastHeading(const vessel& _body, int _heading, double _lag);
-	//a body that turns on the screen: a ship under way (parked, landed and docked ones stand square on their grid)
+	//a body that turns on the screen: a ship under way, in transit too (parked, landed and docked ones stand square on their grid)
 	bool turns(const vessel& _body);
 	//its real speed, not the way its nose points: a ship that drifts sideways sees the stars go sideways
 	motion motionOf(const vessel& _body, double _lean = 0.0);
@@ -73,7 +74,7 @@ namespace shipView
 	private:
 		std::vector<layer> list;
 		sf::Vector2f speed;               //screen px/s
-		bool streaks = false;
+		float rush = 0.f;
 		sf::Vector2f lastCentre;
 		bool centreKnown = false;
 	};

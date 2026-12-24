@@ -946,6 +946,7 @@ void world::arrive(vessel& _ship, int _to, int _from)
 {
 	generateRegion(_to);
 	flightSystem& f = _ship.flight;
+	const bool flown = _ship.travel.phase == 2;   //(it faces the way it came already)
 	_ship.region = _to;
 	_ship.travel.phase = 0;
 	f.docked = false;
@@ -958,11 +959,56 @@ void world::arrive(vessel& _ship, int _to, int _from)
 	f.spin = 0.0;
 	const vec2 in = regions[size_t(_to)].middle - f.position;
 	const vec2 forwards = f.forwards();
-	if ((forwards.x != 0.0 || forwards.y != 0.0) && size(in) > 1e-9)
+	if (!flown && (forwards.x != 0.0 || forwards.y != 0.0) && size(in) > 1e-9)
 		f.heading = std::atan2(in.y, in.x) - std::atan2(forwards.y, forwards.x);
 	f.clearTrail();
 	f.holdHere();
 	updateActive();
+}
+
+void world::flyTransit(vessel& _ship, double _dt)
+{
+	flightSystem& f = _ship.flight;
+	travelPlan& t = _ship.travel;
+	if (t.from < 0 || t.to < 0 || t.from >= regionCount() || t.to >= regionCount() || _dt <= 0.0)
+		return;
+	const vec2 way = regions[size_t(t.to)].sector - regions[size_t(t.from)].sector, forwards = f.forwards();
+	if (size(way) < 1e-9)
+		return;
+	const vec2 course = way / size(way);
+	double off = 0.0;
+	if (size(forwards) > 1e-9)
+	{
+		const double wanted = std::atan2(course.y, course.x) - std::atan2(forwards.y, forwards.x);
+		off = std::remainder(wanted - f.heading, 2.0 * 3.14159265358979);
+		if (std::abs(off) < 0.002 && std::abs(f.spin) < 0.01)
+		{
+			f.heading += off;
+			f.spin = 0.0;
+		}
+		else
+		{
+			const double spin = std::clamp(off * 0.7, -travelTuning::turnSpin, travelTuning::turnSpin);
+			const double most = travelTuning::turnAcceleration * _dt;
+			f.spin += std::clamp(spin - f.spin, -most, most);
+			f.heading += f.spin * _dt;
+		}
+	}
+	//it coasts until it points the right way
+	if (std::abs(off) < travelTuning::onCourse)
+	{
+		t.push = std::min(t.push + _dt / travelTuning::easeIn, 1.0);
+		vec2 by = (course * travelTuning::cruise - f.velocity) * 0.5;
+		const double most = travelTuning::acceleration * t.push;
+		if (size(by) > most)
+			by *= most / size(by);
+		f.velocity += by * _dt;
+	}
+	//no faster than leaves it at rest as it arrives
+	const double left = std::clamp((t.secondsLeft - _dt) / travelTuning::slowDown, 0.0, 1.0);
+	const double limit = travelTuning::cruise * left * left * (3.0 - 2.0 * left);
+	if (const double speed = size(f.velocity); left < 1.0 && speed > limit)
+		f.velocity *= limit / speed;
 }
 
 void world::tickTravel(double _dt)
@@ -985,7 +1031,10 @@ void world::tickTravel(double _dt)
 				t.note = "called off";
 				continue;
 			}
-			if (size(f.position - departure) > travelTuning::atEdge)
+			//(straight out through it: it doesn't stop there, so it needn't turn round to brake)
+			f.passing = true;
+			const vec2 out = departure - regions[size_t(t.from)].middle, past = f.position - departure;
+			if (size(past) > travelTuning::atEdge && past.x * out.x + past.y * out.y < 0.0)
 				continue;
 			//at the edge: it pays its fuel, and goes
 			if (t.fuelKg > 0.0)
@@ -1001,18 +1050,18 @@ void world::tickTravel(double _dt)
 				f.burnFuel(t.fuelKg);
 			}
 			t.phase = 2;
+			t.push = 0.0;
 			t.secondsLeft = t.seconds;
 			t.note.clear();
 			v.region = -1;
 			f.docked = true;   //(held: nothing fires in transit)
 			f.order = flightOrder::none;
-			f.velocity = vec2(0.0, 0.0);
-			f.spin = 0.0;
-			f.clearTrail();
+			f.clearTrail();   //(it keeps its speed and its spin)
 			updateActive();
 			continue;
 		}
 		//in transit
+		flyTransit(v, _dt);
 		t.secondsLeft -= _dt;
 		if (t.secondsLeft <= 0.0)
 			arrive(v, t.to, t.from);

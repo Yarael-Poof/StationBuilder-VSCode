@@ -62,6 +62,16 @@ int main(int argc, char** argv)
             ship.travel.from = 0;
             ship.travel.to = 1;
             ship.travel.secondsLeft = 42.0;
+            // (a quarter turn round, and drawn so)
+            f.docked = true;
+            f.heading = 3.14159265358979 / 2.0;
+            const vec2 nose = f.directionToArea(f.forwards());
+            f.velocity = nose * travelTuning::cruise;
+            shipView::attitude at;
+            at.update(ship, false, 0.f, true);
+            ship.layout.turnTo(at.heading);
+            lineArt::update(ship.layout, tm);
+            view.setCenter(ship.layout.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(float(middle.x), float(middle.y))));
         }
         window.setView(view);
         window.clear(sf::Color::Black);
@@ -97,6 +107,9 @@ int main(int argc, char** argv)
     {
         ship.region = 0;
         ship.travel.phase = 0;
+        f.docked = false;
+        f.heading = 0.0;
+        ship.layout.turnTo(0);
         f.velocity = vec2(3.0, 0.0);
         f.position = home.flight.position + vec2(80.0, 0.0);
         player you;

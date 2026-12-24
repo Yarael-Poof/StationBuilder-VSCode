@@ -364,6 +364,7 @@ void flightSystem::goTo(vec2 _target)
 	order = flightOrder::goTo;
 	target = _target;
 	headingHeld = false;
+	passing = false;
 }
 
 void flightSystem::stopHere()
@@ -371,6 +372,7 @@ void flightSystem::stopHere()
 	manual = false;
 	order = flightOrder::stop;
 	headingHeld = false;
+	passing = false;
 }
 
 void flightSystem::holdHere()
@@ -379,6 +381,7 @@ void flightSystem::holdHere()
 	order = flightOrder::hold;
 	target = position;
 	headingHeld = false;
+	passing = false;
 }
 
 void flightSystem::dockAt(vec2 _berth, double _heading, vec2 _outwards)
@@ -391,6 +394,7 @@ void flightSystem::dockAt(vec2 _berth, double _heading, vec2 _outwards)
 	dockPhase = 0;
 	squaring = false;
 	headingHeld = false;
+	passing = false;
 }
 
 bool flightSystem::readyToLatch() const
@@ -492,7 +496,7 @@ void flightSystem::autopilot(vec2& _wanted, double& _heading, bool& _turnOnly, b
 			speed = -brake * turnTime + std::sqrt(brake * brake * turnTime * turnTime + 2.0 * brake * room);
 		if (aThrusters > 0.0)
 			speed = std::max(speed, std::sqrt(2.0 * aThrusters * shipTuning::brakeShare * room));
-		speed = std::min(speed, limit);
+		speed = passing && order == flightOrder::goTo ? limit : std::min(speed, limit);
 		const vec2 wantedVelocity = distance > 1e-6 ? toTarget / distance * speed : vec2(0.0, 0.0);
 		_wanted = (wantedVelocity - velocity) / shipTuning::velocityTime;
 		stat.arrived = distance < shipTuning::arriveRadius && length(velocity) < shipTuning::arriveSpeed;

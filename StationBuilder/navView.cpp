@@ -244,7 +244,10 @@ void navMap::drawSector(world& _world, float _scale, ImFont* _font)
 		const double done = v.travel.phase == 2 && v.travel.seconds > 0.0 ? 1.0 - v.travel.secondsLeft / v.travel.seconds : 0.0;
 		const ImVec2 at = toSectorScreen(a + (b - a) * done);
 		const float r = 6.f * _scale;
-		dl->AddTriangleFilled(ImVec2(at.x, at.y - r), ImVec2(at.x + r, at.y + r), ImVec2(at.x - r, at.y + r), c);
+		//(pointing along the line, the way it goes)
+		const float ax = d > 0.f ? (sb.x - sa.x) / d : 0.f, ay = d > 0.f ? (sb.y - sa.y) / d : -1.f;
+		auto corner = [&](float _along, float _across) { return ImVec2(at.x + (ax * _along - ay * _across) * r, at.y + (ay * _along + ax * _across) * r); };
+		dl->AddTriangleFilled(corner(1.4f, 0.f), corner(-0.9f, 0.9f), corner(-0.9f, -0.9f), c);
 		std::string label = v.name + (v.travel.phase == 2 ? "  " + clockText(v.travel.secondsLeft) : "  to the edge");
 		if (i == _world.character.vessel)
 			label += "  (you)";

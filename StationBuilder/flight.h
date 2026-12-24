@@ -122,6 +122,7 @@ public:
 	manualControls controls;
 	flightOrder order = flightOrder::none;
 	vec2 target;            //goTo, hold
+	bool passing = false;   //goTo: through the target without slowing down for it (any new order clears it)
 	double maxSpeed = shipTuning::defaultMaxSpeed;
 	void goTo(vec2 _target);
 	void stopHere();        //stop: take the speed off

@@ -43,13 +43,22 @@ namespace regionTuning
 
 //travel between regions: a placeholder until the ships' own drives (slip travel) are designed. a ship flies to its
 //region's edge on the side facing where it is going, pays its fuel there, is in transit (in no region) for a time that
-//grows with the distance, and arrives on the far region's edge facing in
+//grows with the distance, and arrives on the far region's edge facing in. it goes through the edge without stopping,
+//speeds up from there, and slows to a stop where it arrives, turning smoothly all the way
 namespace travelTuning
 {
 	const double secondsPerMm = 6.0;        //game seconds in transit for each megametre between the regions
 	const double fuelPerTonneMm = 0.4;      //kg of fuel for each tonne of ship and megametre
 	const double edgeMargin = 30.0;         //m inside the edge: where it leaves from, and arrives at
 	const double atEdge = 12.0;             //m from its departure point: close enough to go
+	//in transit (still slower than light): it speeds up from the speed it left at, and slows to a stop where it arrives
+	const double cruise = 200.0;            //m/s the stars pass at
+	const double acceleration = 25.0;       //m/s2 at most, speeding up
+	const double easeIn = 3.0;              //s for its push to build up to that
+	const double slowDown = 12.0;           //s before it arrives: it begins to slow down
+	const double turnSpin = 0.5;            //rad/s at most, as it comes round to face where it is going
+	const double turnAcceleration = 0.4;    //rad/s2, starting and ending that
+	const double onCourse = 0.17;           //rad: it speeds up once it points this close
 }
 
 //a ship's travel to another region: on its way to its region's edge (phase 1), or in transit (phase 2)
@@ -61,6 +70,7 @@ struct travelPlan
 	double secondsLeft = 0.0;
 	double seconds = 0.0;       //the whole transit
 	double fuelKg = 0.0;        //what it pays at the edge
+	double push = 0.0;          //in transit: how far its push has built up, 0..1
 	std::string note;           //why it stopped (not enough fuel at the edge...), for its panel
 };
 
@@ -436,6 +446,9 @@ private:
 	void tickHeights(double _dt);
 	//each tick: ships on their way to the edge, in transit, arriving
 	void tickTravel(double _dt);
+	//in transit: its nose comes round to the way from one region to the other, and it speeds up along it, then slows down
+	//(its velocity is only for the stars: it is in no region, so it has no place to move from)
+	void flyTransit(vessel& _ship, double _dt);
 	//a ship arriving in a region, on its edge facing in from where it came (the region made first, if it isn't yet)
 	void arrive(vessel& _ship, int _to, int _from);
 	//puts a body on its region's grid at the nearest place to _aim (an area point) clear of everything, _gap tiles

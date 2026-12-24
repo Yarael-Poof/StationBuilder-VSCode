@@ -11,7 +11,6 @@
 
 namespace
 {
-	const float transitSpeed = 80.f;      //m/s the stars pass at between regions
 	const float trailSeconds = 0.16f;      //a trail is as long as its star goes in this time
 	const float longestTrail = 90.f, longestStreak = 300.f;   //screen px
 	const float dragShare = 0.3f;          //of a layer's depth it moves by as the view is dragged
@@ -41,7 +40,11 @@ namespace shipView
 		return turning::wrap(int(std::lround(_heading / eighth)));
 	}
 
-	bool turns(const vessel& _body) { return _body.ship && !_body.onGrid && !_body.flight.docked && !_body.ground; }
+	bool turns(const vessel& _body)
+	{
+		//(between regions the world holds it as a docked ship is held, but it is under way)
+		return _body.ship && !_body.ground && (_body.region < 0 || (!_body.onGrid && !_body.flight.docked));
+	}
 
 	namespace
 	{
@@ -75,7 +78,7 @@ namespace shipView
 		if (_first)
 			settled = 1.0;
 		settled = std::clamp(settled + (nearlySquare(_body, truly(_body, heading, 0.0)) ? 1.0 : -1.0) * double(_seconds) / 0.4, 0.0, 1.0);
-		if (_body.ground || _body.onGrid || _body.flight.docked)
+		if (!turns(_body))
 		{
 			lean = 0.0;
 			return;
@@ -88,16 +91,10 @@ namespace shipView
 	{
 		motion m;
 		const flightSystem& f = _body.flight;
-		vec2 space;   //m/s in the region's frame
-		if (_body.region < 0)
-		{
-			m.transit = true;
-			//(its nose's way is in its own frame)
-			const vec2 nose = f.forwards() * double(transitSpeed);
-			space = vec2(nose.x * std::cos(f.heading) - nose.y * std::sin(f.heading), nose.x * std::sin(f.heading) + nose.y * std::cos(f.heading));
-		}
-		else
-			space = f.velocity;
+		const vec2 space = f.velocity;   //m/s in the region's frame (between regions: as if in one)
+		m.transit = _body.region < 0;
+		m.rush = float(std::clamp((std::sqrt(space.x * space.x + space.y * space.y) - shipTuning::defaultMaxSpeed) /
+			(travelTuning::cruise - shipTuning::defaultMaxSpeed), 0.0, 1.0));
 		const double c = std::cos(_lean), s = std::sin(_lean);
 		vec2 local(space.x * c - space.y * s, space.x * s + space.y * c);
 		local /= shipTuning::tileMetres;
@@ -143,7 +140,7 @@ namespace shipView
 		//as big as the ship is drawn, within reason
 		const float scale = std::clamp(float(_window.x) / std::max(_view.getSize().x, 1.f), 0.35f, 1.5f);
 		speed = _motion.way * scale;
-		streaks = _motion.transit;
+		rush = _motion.rush;
 		//dragging the view moves the near ones a little (a jump to somewhere else doesn't)
 		sf::Vector2f dragged;
 		if (centreKnown)
@@ -161,8 +158,8 @@ namespace shipView
 
 	sf::Vector2f starfield::trail(const layer& _layer) const
 	{
-		sf::Vector2f t = speed * (_layer.depth * trailSeconds * (streaks ? 2.5f : 1.f));
-		const float length = std::sqrt(t.x * t.x + t.y * t.y), most = streaks ? longestStreak : longestTrail;
+		sf::Vector2f t = speed * (_layer.depth * trailSeconds * (1.f + 1.5f * rush));
+		const float length = std::sqrt(t.x * t.x + t.y * t.y), most = longestTrail + (longestStreak - longestTrail) * rush;
 		return length > most ? t * (most / length) : t;
 	}
 

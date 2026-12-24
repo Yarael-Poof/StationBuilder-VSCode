@@ -138,3 +138,12 @@ Each step gets tests, and steps 1 to 4 get a hidden render to look at.
    follow later. It changes walking across, cargo and overlap checks.
 3. Flying by hand: stand at the flight console and take the helm; W, A, S and D fly the ship until you let go. *Assumed; Mike can
    change it.*
+
+## In and out of transit (24 Dec 2026)
+
+- A ship in transit is drawn turned along its course. It used to be drawn square, as a docked ship is, while the stars
+  went past along its real heading.
+- It flies through its region's edge without braking, so it no longer turns round there. It keeps its speed and spin
+  into transit, comes round to its course, then speeds up to `travelTuning::cruise`. It slows to a stop over the last
+  12 seconds and arrives facing the way it flew. The time a trip takes is unchanged.
+- The ship's marker on the sector map points along its route.
