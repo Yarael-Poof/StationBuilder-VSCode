@@ -133,12 +133,13 @@ int main()
     vessel& ship = w.newShip(smallShip::layout);
     for (int i = 0; i < 10; i++) sim.step();
     std::string why;
+    const double pointed = ship.flight.heading;
     const bool ordered = w.parkHere(ship, &why);
     check(ordered && ship.parking, "Park here: the autopilot takes it in (" + why + ")");
     int steps = 0;
     while (!ship.onGrid && steps < 9000) { sim.step(); steps++; }
-    check(ship.onGrid && ship.flight.docked && std::abs(ship.flight.heading) < 1e-9 && !w.overlapping(ship, ship.gridOffset, 0),
-        "parked in " + f(steps * 0.1, 0) + " s: square on the grid at " + std::to_string(ship.gridOffset.x) + "," + std::to_string(ship.gridOffset.y));
+    check(ship.onGrid && ship.flight.docked && ship.gridTurn == turning::nearest(pointed) && std::abs(ship.flight.heading - ship.gridTurn * turning::eighth) < 1e-9 && !w.overlapping(ship, ship.gridOffset, 0, 0, false, ship.gridTurn),
+        "parked in " + f(steps * 0.1, 0) + " s: as it pointed, on the grid at " + std::to_string(ship.gridOffset.x) + "," + std::to_string(ship.gridOffset.y));
     check(besideHas(w, home, ship) && besideHas(w, ship, rock), "beside the station and the asteroid");
     std::string twice;
     check(!w.parkHere(ship, &twice) && !twice.empty(), "Park here again: refused (" + twice + ")");

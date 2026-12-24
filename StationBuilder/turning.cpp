@@ -1,4 +1,5 @@
 #include "turning.h"
+#include <cmath>
 
 namespace
 {
@@ -11,6 +12,15 @@ namespace
 namespace turning
 {
 	int wrap(int _eighths) { return ((_eighths % count) + count) % count; }
+	int nearest(double _radians) { return wrap(int(std::lround(std::remainder(_radians, count * eighth) / eighth))); }
+
+	sf::Vector2<double> turnedPlace(sf::Vector2<double> _at, int _heading)
+	{
+		static const double half = std::sqrt(0.5);
+		static const double cosine[8] = { 1.0, half, 0.0, -half, -1.0, -half, 0.0, half };
+		const double c = cosine[wrap(_heading)], s = cosine[wrap(_heading - 2)];
+		return sf::Vector2<double>(_at.x * c - _at.y * s, _at.x * s + _at.y * c);
+	}
 
 	sf::Vector2f turned(sf::Vector2f _way, int _heading)
 	{

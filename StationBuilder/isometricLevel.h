@@ -15,6 +15,8 @@ struct deckFigure
 	const sf::Drawable* drawable = nullptr;
 	sf::Vector2i after;
 	std::vector<sf::Vector2i> over;
+	sf::Vector2f foot;          //where it stands on the deck's floor, on the deck's own picture (for what is before a turned ship)
+	bool footKnown = false;
 };
 
 class isometricLevel;
@@ -32,6 +34,42 @@ struct gridDeck
 	bool builtOnly = false;
 	const deckFigure* figure = nullptr;
 	const terrainMesh* ground = nullptr;
+	int grid = 0;        //decks turned another way than the others are on a grid of their own (paintParts)
+	float lift = 0.f;    //its floor over the shown deck's, px
+};
+//the drawing order of decks on several grids (ships parked turned, beside what is square to the region's grid). the decks of
+//a grid are drawn row by row of it together. a turned ship is drawn whole, between what of the unturned grid is behind it and
+//what is in front: that grid is drawn in slices, one more than there are turned ships. with one grid there is one part, all of it
+class paintParts
+{
+public:
+	struct item { const isometricLevel* level; sf::Vector2i offset; const sf::Transform* moved; int grid; float lift; };
+	paintParts(const std::vector<item>& _decks);
+	struct part
+	{
+		std::vector<size_t> decks;   //of those given, in their order
+		int slice = -1;              //only these tiles of its grid (sliceOf); -1: all of them
+	};
+	const std::vector<part>& list() const { return parts; }
+	//which slice a tile of the unturned grid is in: what stands on it, or (_ground) its terrain, which is behind a ship unless
+	//it is clear of it (it lies under a ship landed on it). along a row it never goes down
+	int sliceOf(int _x, int _y, bool _ground = false) const;
+	//of a row, the tiles from _left to _right that are in a slice (_from > _to: none)
+	void rowOf(int _slice, int _y, int _left, int _right, int& _from, int& _to, bool _ground = false) const;
+	//which one somebody standing at a place on the screen is in (at the shown deck's floor)
+	int sliceAt(sf::Vector2f _at, bool _ground = false) const;
+private:
+	//a turned ship on the screen: down its middle (or its near edge), from its left end to its right, what is above is
+	//behind it
+	struct line
+	{
+		sf::Vector2f corners[4];
+		float left = 0.f, right = 0.f, middle = 0.f;
+		float at(float _x, bool _nearEdge) const;
+	};
+	std::vector<line> ships;         //the farthest first
+	sf::Vector2f corner;             //where the unturned grid's tile (0,0) is on the screen
+	std::vector<part> parts;
 };
 //draws decks together, row by row of the grid they share, so their sprites overlap as one deck's do
 void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks);

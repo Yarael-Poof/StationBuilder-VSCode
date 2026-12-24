@@ -319,6 +319,55 @@ namespace
 	}
 }
 
+namespace
+{
+	//what a body turned from this one makes of a point of this deck: it has something there that can be walked on (1) or
+	//can't (-1), or nothing (0)
+	int turnedAt(const walking::ground& _ground, const walking::ground::turnedBeside& _body, sf::Vector2f _at)
+	{
+		const sf::Vector2f at = _body.toOther(_at);
+		const sf::Vector2i t = nearestTile(at);
+		if (_body.land)
+		{
+			double floor = 0.0;
+			return _body.land->floorNear(t.x, t.y, at.x, at.y, _ground.height + _body.heightOffset, floor) ? 1 : 0;
+		}
+		if (walkableOn(*_body.deck, t))
+			return !_ground.land || deckBesideFromLand(_ground, t) ? 1 : -1;
+		return takenOn(*_body.deck, t) ? -1 : 0;
+	}
+	//a point can be stood on, whichever body has it
+	bool standableAt(const walking::ground& _ground, sf::Vector2f _at)
+	{
+		const sf::Vector2i t = nearestTile(_at);
+		//(on terrain, what stands on it decides first; else this deck does)
+		if (!_ground.land && walking::walkableAt(_ground, t, _at))
+			return true;
+		if (!_ground.land && takenOn(*_ground.own, t))
+			return false;
+		for (const walking::ground::turnedBeside& b : _ground.turned)
+			if (const int there = turnedAt(_ground, b, _at))
+				return there > 0;
+		return _ground.land && walking::walkableAt(_ground, t, _at);
+	}
+	//a wall on a deck within reach of a point of it
+	bool wallNear(const isometricLevel& _level, sf::Vector2f _at, float _reach2)
+	{
+		const sf::Vector2i centre = nearestTile(_at);
+		for (int dy = -1; dy <= 1; dy++)
+			for (int dx = -1; dx <= 1; dx++)
+				for (int side = 0; side < 4; side++)
+				{
+					const sf::Vector2i t(centre.x + dx, centre.y + dy);
+					sf::Vector2f a, b;
+					edgeOf(t, side, a, b);
+					if (segmentDistance2(_at, a, b) < _reach2 && wallOnLevel(_level, t, side))
+						return true;
+				}
+		return false;
+	}
+}
+
 namespace walking
 {
 	double heightAt(const ground& _ground, sf::Vector2f _at)
@@ -401,6 +450,17 @@ namespace walking
 		return wallOn(_ground, _tile, _side) || wallOn(_ground, _tile + footprint::step(_side), connections::opposite(_side));
 	}
 
+	namespace
+	{
+		int turnedUnder(const ground& _ground, sf::Vector2f _at)
+		{
+			for (size_t i = 0; i < _ground.turned.size(); i++)
+				if (const int there = turnedAt(_ground, _ground.turned[i], _at))
+					return there > 0 ? int(_ground.beside.size() + _ground.besideLand.size() + i) : -1;
+			return -1;
+		}
+	}
+
 	int deckUnder(const ground& _ground, sf::Vector2f _at)
 	{
 		const sf::Vector2i t = nearestTile(_at);
@@ -410,7 +470,7 @@ namespace walking
 			for (size_t i = 0; i < _ground.beside.size(); i++)
 				if (takenOn(*_ground.beside[i].first, t - _ground.beside[i].second))
 					return deckBesideFromLand(_ground, t) && walkableOn(*_ground.beside[i].first, t - _ground.beside[i].second) ? int(i) : -1;
-			return -1;
+			return turnedUnder(_ground, _at);
 		}
 		if (walkableOn(*_ground.own, t) || takenOn(*_ground.own, t))
 			return -1;
@@ -418,13 +478,29 @@ namespace walking
 			if (walkableOn(*_ground.beside[i].first, t - _ground.beside[i].second))
 				return int(i);
 		const int land = landBesideAt(_ground, t, _at);
-		return land >= 0 ? int(_ground.beside.size()) + land : -1;
+		return land >= 0 ? int(_ground.beside.size()) + land : turnedUnder(_ground, _at);
 	}
 
 	bool fits(const ground& _ground, sf::Vector2f _at, float _radius)
 	{
 		const sf::Vector2i centre = nearestTile(_at);
 		const float r2 = _radius * _radius - 1e-6f;
+		//by a body turned another way the tiles don't meet edge to edge: points round the circle instead, each on whichever
+		//body has it
+		if (!_ground.turned.empty())
+		{
+			if (!standableAt(_ground, _at))
+				return false;
+			for (int k = 0; k < 24; k++)
+			{
+				const float way = float(k) * 0.26179939f;
+				if (!standableAt(_ground, _at + sf::Vector2f(std::cos(way), std::sin(way)) * (_radius - 0.001f)))
+					return false;
+			}
+			for (const ground::turnedBeside& b : _ground.turned)
+				if (b.deck && wallNear(*b.deck, b.toOther(_at), r2))
+					return false;
+		}
 		for (int dy = -1; dy <= 1; dy++)
 			for (int dx = -1; dx <= 1; dx++)
 			{
@@ -433,7 +509,7 @@ namespace walking
 				const float nx = std::clamp(_at.x, t.x - 0.5f, t.x + 0.5f), ny = std::clamp(_at.y, t.y - 0.5f, t.y + 0.5f);
 				const float near2 = (_at.x - nx) * (_at.x - nx) + (_at.y - ny) * (_at.y - ny);
 				//(on terrain, a floor near its height where it would be over the tile)
-				if (near2 < r2 && !walkableAt(_ground, t, sf::Vector2f(nx, ny)))
+				if (near2 < r2 && _ground.turned.empty() && !walkableAt(_ground, t, sf::Vector2f(nx, ny)))
 					return false;
 				//a wall on one of its edges within reach
 				for (int side = 0; side < 4; side++)

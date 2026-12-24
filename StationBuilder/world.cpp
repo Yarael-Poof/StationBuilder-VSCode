@@ -117,12 +117,18 @@ vessel& world::add(const std::string& _name, bool _ship)
 			return false;
 		for (const besideVessel& b : beside(*body))
 			if (b.other->kind == bodyKind::asteroid && b.other->ground)
-				_list.push_back({ b.other->ground.get(), b.other->name, b.offset, b.deckOffset });
+				_list.push_back({ b.other->ground.get(), b.other->name, b.corner, b.turn, b.deckOffset });
 		return true;
 	});
 	//what they cut flies off as loose pieces, and floats a little over the ground near by
-	v.mining.setLoose([this, body](const miningTarget& _from, sf::Vector2i _tile, int _top, const std::vector<std::pair<std::string, double>>& _yields) {
-		const sf::Vector2i on = _tile + _from.offset + body->gridOffset;
+	auto onRegionGrid = [this, body](const miningTarget& _at, sf::Vector2i _tile) {
+		gridSpot spot;
+		spotOf(*body, spot);
+		const vec2 on = spot.toGrid(_at.toShip(vec2(_tile.x, _tile.y)));
+		return sf::Vector2i(int(std::lround(on.x)), int(std::lround(on.y)));
+	};
+	v.mining.setLoose([this, body, onRegionGrid](const miningTarget& _from, sf::Vector2i _tile, int _top, const std::vector<std::pair<std::string, double>>& _yields) {
+		const sf::Vector2i on = onRegionGrid(_from, _tile);
 		const double top = double(_top + (_from.deckOffset + body->deckOffset) * terrainTuning::stepsPerDeck);
 		int k = int(pieces.all().size());
 		for (const auto& [material, kg] : _yields)
@@ -144,8 +150,8 @@ vessel& world::add(const std::string& _name, bool _ship)
 				pieces.add(p);
 			}
 		}
-	}, [this, body](const miningTarget& _at, sf::Vector2i _tile) {
-		const sf::Vector2i on = _tile + _at.offset + body->gridOffset;
+	}, [this, body, onRegionGrid](const miningTarget& _at, sf::Vector2i _tile) {
+		const sf::Vector2i on = onRegionGrid(_at, _tile);
 		return pieces.countNear(body->region, sf::Vector2<double>(on.x, on.y), limpetTuning::pileRadius);
 	});
 	v.limpets.setWorld(this);
@@ -202,6 +208,85 @@ void world::updateActive()
 		setTicking(*v, v->region < 0 ? v->owned : v->region < regionCount() && regions[size_t(v->region)].active);
 }
 
+world::step world::walkPlayer(sf::Vector2f _way, float _seconds)
+{
+	step done;
+	player& you = character;
+	if (!you.placed || you.vessel < 0 || you.vessel >= count())
+		return done;
+	vessel& here = at(you.vessel);
+	if (you.deck < 0 || you.deck >= here.layout.getLayerListSize())
+		return done;
+	//what it walks on: its deck, and the decks of the bodies beside it on the region grid at its height
+	walking::ground under(*here.layout.getIsoLevel(float(you.deck)));
+	//on a body with terrain, the player walks on its surface, and the deck goes with the height
+	under.land = here.ground.get();
+	under.decks = here.layout.getLayerListSize();
+	//(off terrain, its height is its deck's floor)
+	if (!here.ground)
+		you.height = double(you.deck * terrainTuning::stepsPerDeck);
+	under.height = you.height;
+	std::vector<besideVessel> nextTo, nextToLand, turned;
+	for (const besideVessel& b : beside(here))
+	{
+		//a body with terrain beside it (the ground a ship has landed on): its floors, at its heights
+		const bool ontoGround = b.other->ground && !here.ground;
+		const double heightOffset = -double(b.deckOffset * terrainTuning::stepsPerDeck);
+		const int theirDeck = you.deck - b.deckOffset;
+		if (!ontoGround && (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize()))
+			continue;
+		const isometricLevel* deck = ontoGround ? nullptr : b.other->layout.getIsoLevel(float(theirDeck));
+		if (b.apart)
+		{
+			//(only those the player is by)
+			const vec2 on = b.toOther(vec2(you.position));
+			if (deck && (on.x < -2.0 || on.y < -2.0 || on.x > deck->getSizeW() + 3.0 || on.y > deck->getSizeH() + 3.0))
+				continue;
+			under.turned.push_back({ deck, ontoGround ? b.other->ground.get() : nullptr, b.corner, b.turn, heightOffset });
+			turned.push_back(b);
+		}
+		else if (ontoGround)
+		{
+			under.besideLand.push_back({ b.other->ground.get(), b.offset, heightOffset });
+			nextToLand.push_back(b);
+		}
+		else
+		{
+			under.beside.push_back({ deck, b.offset });
+			nextTo.push_back(b);
+		}
+	}
+	done.moved = you.walk(under, _way, _seconds);
+	//stepped onto a body beside it: it is on that one now
+	const int onto = walking::deckUnder(under, you.position);
+	if (onto < 0)
+		return done;
+	std::vector<besideVessel> all = nextTo;
+	all.insert(all.end(), nextToLand.begin(), nextToLand.end());
+	all.insert(all.end(), turned.begin(), turned.end());
+	const besideVessel& b = all[size_t(onto)];
+	done.onto = b;
+	you.position = sf::Vector2f(b.toOther(vec2(you.position)));
+	you.facing = sf::Vector2f(turning::turnedPlace(vec2(you.facing), -b.turn));
+	you.deck -= b.deckOffset;
+	//its height in the other body's heights: onto terrain, the floor it stepped onto there; onto decks, the deck's floor
+	you.height -= double(b.deckOffset * terrainTuning::stepsPerDeck);
+	if (b.other->ground && !here.ground)
+	{
+		walking::ground there(*b.other->layout.getIsoLevel(0.f));
+		there.land = b.other->ground.get();
+		there.decks = b.other->layout.getLayerListSize();
+		there.height = you.height;
+		you.height = walking::heightAt(there, you.position);
+		you.deck = you.deckAt(there);
+	}
+	else
+		you.height = double(you.deck * terrainTuning::stepsPerDeck);
+	you.vessel = numberOf(*b.other);
+	updateActive();
+	return done;
+}
+
 //---- the region grid ----
 
 bool world::gridPlace(const vessel& _body, sf::Vector2i& _offset, int& _deckOffset) const
@@ -225,6 +310,50 @@ bool world::gridPlace(const vessel& _body, sf::Vector2i& _offset, int& _deckOffs
 		}
 	}
 	return false;
+}
+
+namespace
+{
+	//two tiles meet (more than touch), or come within _gap tiles: the middle of one among the other's, and how it is turned
+	bool tilesMeet(vec2 _off, int _turn, double _gap = 0.0)
+	{
+		const bool slanting = (_turn & 1) != 0;
+		const double half = std::sqrt(0.5), reach = (slanting ? 0.5 + half : 1.0) + _gap - 0.02;
+		if (std::abs(_off.x) >= reach || std::abs(_off.y) >= reach)
+			return false;
+		return !slanting || (std::abs(_off.x + _off.y) * half < reach && std::abs(_off.x - _off.y) * half < reach);
+	}
+}
+
+bool gridSpot::over(sf::Vector2i _own, sf::Vector2i _grid) const
+{
+	return tilesMeet(toGrid(vec2(_own.x, _own.y)) - vec2(_grid.x, _grid.y), turn);
+}
+
+gridSpot world::spotAt(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _turn)
+{
+	gridSpot spot;
+	spot.offset = _offset;
+	spot.deckOffset = _deckOffset;
+	spot.turn = turning::wrap(_turn);
+	station& decks = const_cast<station&>(_body.layout);
+	if (decks.getLayerListSize() > 0)
+	{
+		const isometricLevel& low = *decks.getIsoLevel(0.f);
+		spot.pivot = sf::Vector2i((int(low.getSizeW()) + 1) / 2, (int(low.getSizeH()) + 1) / 2);
+	}
+	return spot;
+}
+
+bool world::spotOf(const vessel& _body, gridSpot& _spot) const
+{
+	sf::Vector2i offset;
+	int decks = 0;
+	if (!gridPlace(_body, offset, decks))
+		return false;
+	//(docked, it is as square as what it is docked to)
+	_spot = spotAt(_body, offset, decks, _body.onGrid ? _body.gridTurn : 0);
+	return true;
 }
 
 double world::heightOf(const vessel& _body) const
@@ -273,6 +402,11 @@ void world::tickHeights(double _dt)
 	}
 }
 
+vec2 world::middleAt(const vessel& _body, const gridSpot& _spot)
+{
+	return (_spot.toGrid(_body.flight.centreOnGrid()) - vec2(0.5, 0.5)) * shipTuning::tileMetres;
+}
+
 vec2 world::gridCorner(int _region)
 {
 	region& r = regions[size_t(_region)];
@@ -285,7 +419,7 @@ vec2 world::gridCorner(int _region)
 			if (v->region != _region || !v->onGrid)
 				continue;
 			v->flight.update();
-			r.gridCorner = v->flight.position - v->flight.gridCentreMetres() - vec2(v->gridOffset.x, v->gridOffset.y) * shipTuning::tileMetres;
+			r.gridCorner = v->flight.position - middleAt(*v, spotAt(*v, v->gridOffset, v->deckOffset, v->gridTurn));
 			break;
 		}
 		r.gridSet = true;
@@ -293,18 +427,19 @@ vec2 world::gridCorner(int _region)
 	return r.gridCorner;
 }
 
-void world::placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset)
+void world::placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset, int _turn)
 {
 	const vec2 corner = gridCorner(_body.region);
 	_body.onGrid = true;
 	_body.gridOffset = _offset;
+	_body.gridTurn = turning::wrap(_turn);
 	_body.deckOffset = _deckOffset;
 	_body.parking = false;
 	flightSystem& f = _body.flight;
 	f.update();
-	f.position = corner + vec2(_offset.x, _offset.y) * shipTuning::tileMetres + f.gridCentreMetres();
+	f.position = corner + middleAt(_body, spotAt(_body, _offset, _deckOffset, _turn));
 	f.velocity = vec2(0.0, 0.0);
-	f.heading = 0.0;
+	f.heading = _body.gridTurn * turning::eighth;
 	f.spin = 0.0;
 	if (_body.ship)
 	{
@@ -329,32 +464,40 @@ void world::clearGround(vessel& _body)
 	const std::vector<besideVessel> others = beside(_body);
 	std::vector<std::uint64_t> now = { _body.ground->revision(), _body.layout.getRevision() };
 	for (const besideVessel& b : others)
-		for (std::uint64_t v : { b.other->layout.getRevision(), std::uint64_t(b.offset.x), std::uint64_t(b.offset.y), std::uint64_t(b.deckOffset) })
+		for (std::uint64_t v : { b.other->layout.getRevision(), std::uint64_t(b.gridOffset.x), std::uint64_t(b.gridOffset.y), std::uint64_t(b.heading), std::uint64_t(b.deckOffset) })
 			now.push_back(v);
 	if (now == _body.clearedFor)
 		return;
 	_body.clearedFor = now;
 	terrain& ground = *_body.ground;
-	auto under = [&](station& _decks, sf::Vector2i _offset, int _deckOffset) {
+	auto under = [&](station& _decks, const besideVessel* _beside, int _deckOffset) {
 		for (int k = 0; k < _decks.getLayerListSize(); k++)
 		{
 			const isometricLevel& level = *_decks.getIsoLevel(float(k));
 			const int floor = (k + _deckOffset) * terrainTuning::stepsPerDeck, across = int(level.getSizeW());
 			for (int i : level.builtTiles())
 			{
-				const sf::Vector2i t = sf::Vector2i(i % across + 1, i / across + 1) + _offset;
-				if (!ground.inside(t.x, t.y) || ground.detailCleared(t.x, t.y))
-					continue;
-				//(a deck well over the ground, or down in a cave under it, leaves it be)
-				const std::array<int, 4> top = ground.topOf(t.x, t.y);
-				if (std::abs(*std::max_element(top.begin(), top.end()) - floor) <= terrainTuning::stepsPerDeck)
-					ground.clearDetail(t.x, t.y);
+				const vec2 own(i % across + 1, i / across + 1), at = _beside ? _beside->toViewed(own) : own;
+				const sf::Vector2i middle(int(std::lround(at.x)), int(std::lround(at.y)));
+				//(a turned ship's tile lies over parts of several)
+				const int round = _beside && _beside->apart ? 1 : 0;
+				for (int dy = -round; dy <= round; dy++)
+					for (int dx = -round; dx <= round; dx++)
+					{
+						const sf::Vector2i t = middle + sf::Vector2i(dx, dy);
+						if (!ground.inside(t.x, t.y) || ground.detailCleared(t.x, t.y) || (round && !tilesMeet(at - vec2(t.x, t.y), _beside->turn)))
+							continue;
+						//(a deck well over the ground, or down in a cave under it, leaves it be)
+						const std::array<int, 4> top = ground.topOf(t.x, t.y);
+						if (std::abs(*std::max_element(top.begin(), top.end()) - floor) <= terrainTuning::stepsPerDeck)
+							ground.clearDetail(t.x, t.y);
+					}
 			}
 		}
 	};
-	under(_body.layout, sf::Vector2i(0, 0), 0);
+	under(_body.layout, nullptr, 0);
 	for (const besideVessel& b : others)
-		under(b.other->layout, b.offset, b.deckOffset);
+		under(b.other->layout, &b, b.deckOffset);
 }
 
 void world::holdGrounded()
@@ -366,12 +509,12 @@ void world::holdGrounded()
 		flightSystem& f = v->flight;
 		if (v->onGrid)
 		{
-			//at its place on the grid: square, still (its centre of mass moves as it is built on; its grid doesn't)
+			//at its place on the grid, still (its centre of mass moves as it is built on; its grid doesn't)
 			const vec2 corner = gridCorner(v->region);
 			f.update();
-			f.position = corner + vec2(v->gridOffset.x, v->gridOffset.y) * shipTuning::tileMetres + f.gridCentreMetres();
+			f.position = corner + middleAt(*v, spotAt(*v, v->gridOffset, v->deckOffset, v->gridTurn));
 			f.velocity = vec2(0.0, 0.0);
-			f.heading = 0.0;
+			f.heading = v->gridTurn * turning::eighth;
 			f.spin = 0.0;
 			if (v->ship)
 				f.docked = true;
@@ -385,26 +528,30 @@ void world::holdGrounded()
 				continue;
 			}
 			const vec2 corner = gridCorner(v->region);
-			f.berth = corner + vec2(v->parkOffset.x, v->parkOffset.y) * shipTuning::tileMetres + f.gridCentreMetres();
-			f.berthHeading = 0.0;
+			f.berth = corner + middleAt(*v, spotAt(*v, v->parkOffset, v->parkDeck, v->parkTurn));
+			f.berthHeading = v->parkTurn * turning::eighth;
 			f.berthOutwards = vec2(0.0, 0.0);
 			if (f.readyToLatch() && std::abs(v->height - v->parkDeck) < 0.01)   //(come down to it)
-				placeOnGrid(*v, v->parkOffset, v->parkDeck);
+				placeOnGrid(*v, v->parkOffset, v->parkDeck, v->parkTurn);
 		}
 	}
 }
 
-vessel* world::overlapping(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _gap, bool _wholeAreas) const
+vessel* world::overlapping(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _gap, bool _wholeAreas, int _turn) const
 {
 	station& mine = const_cast<station&>(_body.layout);
+	const gridSpot here = spotAt(_body, _offset, _deckOffset, _turn);
 	for (const std::unique_ptr<vessel>& other : vessels)
 	{
 		if (other.get() == &_body || other->region != _body.region)
 			continue;
-		sf::Vector2i theirOffset;
-		int theirDecks = 0;
-		if (!gridPlace(*other, theirOffset, theirDecks))
+		gridSpot there;
+		if (!spotOf(*other, there))
 			continue;
+		const int theirDecks = there.deckOffset, turnedBy = here.turn - there.turn;
+		//(square to each other, their tiles lie on each other's)
+		const bool square = here.turn == 0 && there.turn == 0;
+		const int round = square ? _gap : _gap + 1;
 		station& theirs = other->layout;
 		for (int deck = 0; deck < mine.getLayerListSize(); deck++)
 		{
@@ -420,12 +567,13 @@ vessel* world::overlapping(const vessel& _body, sf::Vector2i _offset, int _deckO
 					if (!a.inArea({ x, y }) || !takenAt(_body, deck, { x, y }))
 						continue;
 					//its tile on their grid, and round it by the gap
-					const sf::Vector2i at = sf::Vector2i(x, y) + _offset - theirOffset;
-					for (int dy = -_gap; dy <= _gap; dy++)
-						for (int dx = -_gap; dx <= _gap; dx++)
+					const vec2 on = there.toOwn(here.toGrid(vec2(x, y)));
+					const sf::Vector2i at(int(std::lround(on.x)), int(std::lround(on.y)));
+					for (int dy = -round; dy <= round; dy++)
+						for (int dx = -round; dx <= round; dx++)
 						{
 							const sf::Vector2i t(at.x + dx, at.y + dy);
-							if (b.isInLevel(t) && b.inArea(t) && (_wholeAreas || takenAt(*other, theirDeck, t)))
+							if ((square || tilesMeet(on - vec2(t.x, t.y), turnedBy, _gap)) && b.isInLevel(t) && b.inArea(t) && (_wholeAreas || takenAt(*other, theirDeck, t)))
 								return other.get();
 						}
 				}
@@ -448,16 +596,15 @@ bool world::takenAt(const vessel& _body, int _deck, sf::Vector2i _tile)
 
 double world::topAt(int _region, sf::Vector2<double> _at) const
 {
-	const sf::Vector2i on(int(std::lround(_at.x)), int(std::lround(_at.y)));
 	double top = -1e6;
 	for (const std::unique_ptr<vessel>& v : vessels)
 	{
-		sf::Vector2i offset;
-		int deckOffset = 0;
-		if (v->region != _region || !gridPlace(*v, offset, deckOffset))
+		gridSpot spot;
+		if (v->region != _region || !spotOf(*v, spot))
 			continue;
-		const sf::Vector2i tile = on - offset;
-		const double base = double(deckOffset * terrainTuning::stepsPerDeck);
+		const vec2 at = spot.toOwn(_at);
+		const sf::Vector2i tile(int(std::lround(at.x)), int(std::lround(at.y)));
+		const double base = double(spot.deckOffset * terrainTuning::stepsPerDeck);
 		if (v->ground && v->ground->inside(tile.x, tile.y) && v->ground->hasGround(tile.x, tile.y))
 			top = std::max(top, base + v->ground->columnTop(tile.x, tile.y));
 		for (int lv = v->layout.getLayerListSize() - 1; lv >= 0; lv--)
@@ -485,11 +632,11 @@ double world::groundUnder(const vessel& _body) const
 	return heightOf(*site) + site->ground->surfaceAt(x, y) / terrainTuning::stepsPerDeck;
 }
 
-sf::Vector2i world::nearestGridOffset(const vessel& _body)
+sf::Vector2i world::nearestGridOffset(const vessel& _body, int _turn)
 {
 	const vec2 corner = gridCorner(_body.region);
 	const_cast<vessel&>(_body).flight.update();
-	const vec2 at = (_body.flight.position - _body.flight.gridCentreMetres() - corner) / shipTuning::tileMetres;
+	const vec2 at = (_body.flight.position - middleAt(_body, spotAt(_body, sf::Vector2i(), 0, _turn)) - corner) / shipTuning::tileMetres;
 	return sf::Vector2i(int(std::lround(at.x)), int(std::lround(at.y)));
 }
 
@@ -525,24 +672,35 @@ bool world::parkHere(vessel& _ship, std::string* _whyNot)
 	_ship.orbit = orbitPlan();   //(about to go up: not now)
 	if (const dockLink* link = linkOf(_ship); link && link->docked)
 		return refuse("it is docked: undock first");
-	sf::Vector2i offset = nearestGridOffset(_ship);
+	//as it points now, to the nearest of the eight headings
+	const int pointing = turning::nearest(_ship.flight.heading);
+	int turn = pointing;
+	sf::Vector2i offset = nearestGridOffset(_ship, turn);
 	int deck = 0;
 	if (surfaceOf(_ship.region))
 	{
-		//a planet's surface: down onto the nearest flat ground
-		if (!landingPlace(_ship, offset, offset, deck))
+		//a planet's surface: down onto the nearest flat ground. where it fits no other way, turned as little as it can be
+		bool found = false;
+		for (const int by : { 0, 1, -1, 2, -2, 3, -3, 4 })
+		{
+			turn = turning::wrap(pointing + by);
+			if ((found = landingPlace(_ship, nearestGridOffset(_ship, turn), offset, deck, 80, turn)))
+				break;
+		}
+		if (!found)
 			return refuse("no flat ground near enough to land on: fly over flatter ground, or level some");
 	}
 	//(it may park flush against something, touching: the player can walk across where their floors meet)
-	else if (const vessel* in = overlapping(_ship, offset, 0, 0))
+	else if (const vessel* in = overlapping(_ship, offset, 0, 0, false, turn))
 		return refuse("it would overlap " + in->name + ": fly it clear first");
 	if (const dockLink* link = linkOf(_ship))
 		dropLinks(_ship);   //(on its way to a dock: that is off)
 	_ship.parking = true;
 	_ship.parkOffset = offset;
 	_ship.parkDeck = deck;
+	_ship.parkTurn = turn;
 	_ship.flight.update();
-	_ship.flight.dockAt(gridCorner(_ship.region) + vec2(offset.x, offset.y) * shipTuning::tileMetres + _ship.flight.gridCentreMetres(), 0.0, vec2(0.0, 0.0));
+	_ship.flight.dockAt(gridCorner(_ship.region) + middleAt(_ship, spotAt(_ship, offset, deck, turn)), turn * turning::eighth, vec2(0.0, 0.0));
 	return true;
 }
 
@@ -711,7 +869,7 @@ lighting::haze world::airOf(int _region) const
 	return air;
 }
 
-bool world::landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach) const
+bool world::landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach, int _turn) const
 {
 	const vessel* site = surfaceOf(_ship.region);
 	if (!site || const_cast<station&>(_ship.layout).getLayerListSize() == 0)
@@ -720,11 +878,24 @@ bool world::landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& 
 	//its footprint: the tiles of its lowest deck with something on them
 	station& decks = const_cast<station&>(_ship.layout);
 	const isometricLevel& low = *decks.getIsoLevel(0.f);
+	//(turned, every tile of the grid any of those lies over: moving it by whole tiles moves them with it)
+	const gridSpot spot = spotAt(_ship, sf::Vector2i(), 0, _turn);
 	std::vector<sf::Vector2i> feet;
 	for (int y = 1; y <= int(low.getSizeH()); y++)
 		for (int x = 1; x <= int(low.getSizeW()); x++)
-			if (low.levelTiles[size_t(low.coords2TileIndex(x, y))].hasAnything())
-				feet.push_back({ x, y });
+		{
+			if (!low.levelTiles[size_t(low.coords2TileIndex(x, y))].hasAnything())
+				continue;
+			const vec2 at = spot.toGrid(vec2(x, y));
+			const sf::Vector2i middle(int(std::lround(at.x)), int(std::lround(at.y)));
+			for (int dy = -1; dy <= 1; dy++)
+				for (int dx = -1; dx <= 1; dx++)
+					if (spot.over({ x, y }, middle + sf::Vector2i(dx, dy)))
+						feet.push_back(middle + sf::Vector2i(dx, dy));
+		}
+	auto rowByRow = [](sf::Vector2i _a, sf::Vector2i _b) { return _a.y != _b.y ? _a.y < _b.y : _a.x < _b.x; };
+	std::sort(feet.begin(), feet.end(), rowByRow);
+	feet.erase(std::unique(feet.begin(), feet.end()), feet.end());
 	if (feet.empty())
 		return false;
 	//would it stand at this offset: every foot over the site's ground, flat at one whole deck. that deck, or -1
@@ -753,7 +924,7 @@ bool world::landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& 
 				if (height < 0)
 					continue;
 				const int deck = height / terrainTuning::stepsPerDeck + site->deckOffset;
-				if (overlapping(_ship, at, deck, 0))
+				if (overlapping(_ship, at, deck, 0, false, _turn))
 					continue;
 				_offset = at;
 				_deckOffset = deck;
@@ -1917,11 +2088,13 @@ namespace worldFiles
 			{
 				out << "grid_offset = [" << v.gridOffset.x << ", " << v.gridOffset.y << "]\n";
 				out << "deck_offset = " << v.deckOffset << "\n";
+				if (v.gridTurn != 0)
+					out << "grid_turn = " << v.gridTurn << "\n";
 			}
 			else if (v.ship)
 				out << "height = " << num(v.height) << "\n";
 			if (v.parking)
-				out << "parking_at = [" << v.parkOffset.x << ", " << v.parkOffset.y << "]\nparking_deck = " << v.parkDeck << "\n";
+				out << "parking_at = [" << v.parkOffset.x << ", " << v.parkOffset.y << "]\nparking_deck = " << v.parkDeck << "\nparking_turn = " << v.parkTurn << "\n";
 			writeMarks(v);
 			out << "position = [" << num(f.position.x) << ", " << num(f.position.y) << "]\n";
 			out << "velocity = [" << num(f.velocity.x) << ", " << num(f.velocity.y) << "]\n";
@@ -2056,7 +2229,7 @@ namespace worldFiles
 			}
 		}
 		//the bodies: [[body]] tables, and an older save's [[ship]] tables (ships, in the home region)
-		struct grounded { vessel* body; sf::Vector2i offset; int decks; };
+		struct grounded { vessel* body; sf::Vector2i offset; int decks; int turn; };
 		std::vector<grounded> onGrid;
 		std::vector<std::pair<vessel*, const toml::table*>> marks;   //(what each had marked, marked again once all are in place)
 		if (const toml::table* h = table["home"].as_table())
@@ -2117,12 +2290,13 @@ namespace worldFiles
 				marks.push_back({ &v, t });
 				if (const toml::array* g = (*t)["grid_offset"].as_array(); g && g->size() == 2)
 					onGrid.push_back({ &v, sf::Vector2i(int((*g)[0].value<int64_t>().value_or(0)), int((*g)[1].value<int64_t>().value_or(0))),
-						int((*t)["deck_offset"].value<int64_t>().value_or(0)) });
+						int((*t)["deck_offset"].value<int64_t>().value_or(0)), int((*t)["grid_turn"].value<int64_t>().value_or(0)) });
 				if (const toml::array* g = (*t)["parking_at"].as_array(); g && g->size() == 2)
 				{
 					v.parking = true;
 					v.parkOffset = sf::Vector2i(int((*g)[0].value<int64_t>().value_or(0)), int((*g)[1].value<int64_t>().value_or(0)));
 					v.parkDeck = int((*t)["parking_deck"].value<int64_t>().value_or(0));
+					v.parkTurn = turning::wrap(int((*t)["parking_turn"].value<int64_t>().value_or(0)));
 				}
 				flightSystem& f = v.flight;
 				f.update();
@@ -2143,7 +2317,7 @@ namespace worldFiles
 				if (!d.host.empty() && triple(*t, "host_dock", d.hostDock) && triple(*t, "ship_dock", d.shipDock))
 					docked.push_back(d);
 				if (v.parking)
-					f.dockAt(f.position, 0.0, vec2(0.0, 0.0));   //(its berth is set each tick, from its place on the grid)
+					f.dockAt(f.position, v.parkTurn * turning::eighth, vec2(0.0, 0.0));   //(its berth is set each tick, from its place on the grid)
 				if (v.travel.phase == 2)
 					f.docked = true;   //(held in transit)
 				if (const toml::table* orbit = (*t)["orbit"].as_table(); orbit && v.region >= 0)
@@ -2158,7 +2332,7 @@ namespace worldFiles
 		}
 		//on their grid again, where they were
 		for (const grounded& g : onGrid)
-			_world.placeOnGrid(*g.body, g.offset, g.decks);
+			_world.placeOnGrid(*g.body, g.offset, g.decks, g.turn);
 		//what was marked for repair (deck, tile) and for levelling (tile, and what a started job had moved), marked again
 		for (const auto& [v, t] : marks)
 		{

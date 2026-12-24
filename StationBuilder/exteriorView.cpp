@@ -42,26 +42,45 @@ namespace exteriorView
 			for (int k = 0; k < _here.layout.getLayerListSize(); k++)
 				if (k != _shown && !_here.layout.getIsoLevel(float(k))->builtTiles().empty())
 					stack.push_back({ &_here, k, sf::Vector2i(), _shown - k, false, deckPart });
+		int grids = 1;
 		for (const besideVessel& b : _beside)
 		{
 			const int decks = b.other->layout.getLayerListSize();
 			const int level = _shown - b.deckOffset;
+			const size_t first = stack.size();
 			if (!_whole)
 			{
 				if (level >= 0 && level < decks)
 					stack.push_back({ b.other, level, b.offset, 0, b.other->ground != nullptr, deckPart, nullptr, b.nudge });
-				continue;
 			}
-			//its terrain goes with the deck level with the shown one, or its nearest to that
-			const int carries = b.other->ground && decks > 0 ? std::clamp(level, 0, decks - 1) : -1;
-			for (int k = 0; k < decks; k++)
-				if (k == carries || !b.other->layout.getIsoLevel(float(k))->builtTiles().empty())
-					stack.push_back({ b.other, k, b.offset, level - k, k == carries, deckPart, nullptr, b.nudge });
+			else
+			{
+				//its terrain goes with the deck level with the shown one, or its nearest to that
+				const int carries = b.other->ground && decks > 0 ? std::clamp(level, 0, decks - 1) : -1;
+				for (int k = 0; k < decks; k++)
+					if (k == carries || !b.other->layout.getIsoLevel(float(k))->builtTiles().empty())
+						stack.push_back({ b.other, k, b.offset, level - k, k == carries, deckPart, nullptr, b.nudge });
+			}
+			if (!b.apart)
+				continue;
+			//(the bodies square to the region's grid share that one; each turned ship has its own)
+			const int grid = b.heading == 0 ? 1 : ++grids;
+			for (size_t i = first; i < stack.size(); i++)
+			{
+				stackDeck& s = stack[i];
+				s.apart = true;
+				s.corner = b.corner;
+				s.turn = b.turn;
+				s.grid = grid;
+				s.offset = b.heading == 0 ? b.gridOffset : sf::Vector2i();
+			}
 		}
 		for (stackDeck& s : stack)
 		{
 			s.level = s.body->layout.getIsoLevel(float(s.deck));
 			s.cut = !_roofs;
+			if (!s.apart)
+				s.corner = vec2(s.offset);
 		}
 		if (_roofs)
 			for (size_t i = 0, decks = stack.size(); i < decks; i++)
@@ -71,10 +90,21 @@ namespace exteriorView
 					continue;
 				under.body->roofs.update(under.body->layout, *under.body->art, under.body->ground != nullptr);
 				roofing::deckRoof& roof = under.body->roofs.of(under.deck);
+				auto add = [&](stackDeck::part _what, int _below, isometricLevel& _level) {
+					stackDeck s = under;
+					s.offset += roof.at;
+					s.corner += turning::turnedPlace(vec2(roof.at.x, roof.at.y), s.turn);
+					s.below = _below;
+					s.ground = false;
+					s.what = _what;
+					s.level = &_level;
+					s.cut = false;
+					stack.push_back(s);
+				};
 				if (roof.anyPlates)
-					stack.push_back({ under.body, under.deck, under.offset + roof.at, under.below - 1, false, stackDeck::part::roof, &roof.plates, under.nudge });
+					add(stackDeck::part::roof, under.below - 1, roof.plates);
 				if (roof.anyEdges)
-					stack.push_back({ under.body, under.deck, under.offset + roof.at, under.below, false, stackDeck::part::edges, &roof.edges, under.nudge });
+					add(stackDeck::part::edges, under.below, roof.edges);
 			}
 		//(level with each other: a roof under what stands on it, the shown deck before those beside it, then the edges)
 		std::stable_sort(stack.begin(), stack.end(), [](const stackDeck& _a, const stackDeck& _b) {
@@ -102,10 +132,11 @@ namespace exteriorView
 			d.noHull = s.cut && s.below < 0;
 			d.of = &s.body->layout;
 			d.lift = -float(s.below) * deckHeight;
+			d.grid = s.grid;
 			if (!own)
 			{
 				//(to the nearest pixel: on a turned deck tiles aren't whole pixels apart)
-				const sf::Vector2f by = shown.tileCentreWorld(sf::Vector2f(float(1 + s.offset.x), float(1 + s.offset.y))) - level->tileCentreWorld(sf::Vector2f(1.f, 1.f));
+				const sf::Vector2f by = shown.tileCentreWorld(sf::Vector2f(s.corner + turning::turnedPlace(vec2(1.0, 1.0), s.turn))) - level->tileCentreWorld(sf::Vector2f(1.f, 1.f));
 				d.moved.translate(std::round(by.x + s.nudge.x), std::round(by.y + s.nudge.y) + drop(s.below));
 			}
 			//(on terrain never the blank tiles: the ground is there)
@@ -135,7 +166,10 @@ namespace exteriorView
 			if (s.what == stackDeck::part::edges)
 				continue;
 			const isometricLevel& level = *s.level;
-			const sf::Vector2i at = shown.tileAtWorld(_mouseWorld - sf::Vector2f(0.f, drop(s.below))) - s.offset;
+			const sf::Vector2f on = _mouseWorld - sf::Vector2f(0.f, drop(s.below));
+			//(turned from it: by its own tiles, from where its first one is)
+			const sf::Vector2i at = s.apart ? level.tileAtWorld(on + level.tileCentreWorld(sf::Vector2f(1.f, 1.f)) -
+				shown.tileCentreWorld(sf::Vector2f(s.corner + turning::turnedPlace(vec2(1.0, 1.0), s.turn)))) : shown.tileAtWorld(on) - s.offset;
 			if (level.isInLevel(at) && level.inArea(at) && level.levelTiles[size_t(level.coords2TileIndex(at.x, at.y))].hasAnything())
 			{
 				if (s.what == stackDeck::part::deck)
@@ -144,6 +178,7 @@ namespace exteriorView
 				const sf::Vector2i on = at + s.body->roofs.of(s.deck).at;
 				stackDeck under = s;
 				under.offset = s.offset - s.body->roofs.of(s.deck).at;
+				under.corner = s.corner - turning::turnedPlace(vec2(s.body->roofs.of(s.deck).at), s.turn);
 				under.below++;
 				under.what = stackDeck::part::deck;
 				under.level = s.body->layout.getIsoLevel(float(s.deck));

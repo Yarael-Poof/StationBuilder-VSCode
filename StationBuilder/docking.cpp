@@ -320,22 +320,25 @@ std::vector<besideVessel> world::beside(vessel& _vessel)
 {
 	std::vector<besideVessel> list;
 	//on the region grid: everything else on it in its region (the station, asteroids, parked and docked ships)
-	sf::Vector2i mine;
-	int myDecks = 0;
-	if (gridPlace(_vessel, mine, myDecks))
+	gridSpot mine;
+	if (spotOf(_vessel, mine))
 	{
 		for (const std::unique_ptr<vessel>& v : vessels)
 		{
-			sf::Vector2i theirs;
-			int theirDecks = 0;
-			if (v.get() == &_vessel || v->region != _vessel.region || !gridPlace(*v, theirs, theirDecks))
+			gridSpot theirs;
+			if (v.get() == &_vessel || v->region != _vessel.region || !spotOf(*v, theirs))
 				continue;
 			besideVessel b;
 			b.other = v.get();
-			b.offset = theirs - mine;
-			b.deckOffset = theirDecks - myDecks;
-			const sf::Vector2<double> middle = v->flight.centreOnGrid();
-			b.dockTile = sf::Vector2i(int(middle.x), int(middle.y)) + b.offset;
+			b.apart = mine.turn != 0 || theirs.turn != 0;
+			b.offset = b.apart ? sf::Vector2i() : theirs.offset - mine.offset;
+			b.corner = mine.toOwn(theirs.toGrid(vec2(0.0, 0.0)));
+			b.turn = turning::wrap(theirs.turn - mine.turn);
+			b.heading = theirs.turn;
+			b.gridOffset = theirs.offset;
+			b.deckOffset = theirs.deckOffset - mine.deckOffset;
+			const vec2 middle = b.toViewed(v->flight.centreOnGrid());
+			b.dockTile = sf::Vector2i(int(middle.x), int(middle.y));
 			list.push_back(b);
 		}
 		return list;
@@ -361,6 +364,7 @@ std::vector<besideVessel> world::beside(vessel& _vessel)
 		}
 		else
 			continue;
+		b.corner = vec2(b.offset.x, b.offset.y);
 		list.push_back(b);
 	}
 	return list;

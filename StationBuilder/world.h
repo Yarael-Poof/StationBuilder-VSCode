@@ -15,6 +15,7 @@
 #include "tileCatalogue.h"
 #include "terrain.h"
 #include "terrainView.h"
+#include "turning.h"
 #include "lighting.h"
 #include <SFML/Graphics/View.hpp>
 #include <memory>
@@ -105,8 +106,9 @@ bodyKind bodyKindFrom(const std::string& _name, bodyKind _otherwise);
 //a region: an area of space the game takes place in (the station's, an asteroid field, an old station's...), seen one
 //at a time on the screen and the nav map. its bodies are the world's vessels that are in it (vessel::region). it ticks
 //while anything of the player's is in it (the player, its station, its ships), and is frozen otherwise.
-//the region grid: bodies at rest there (the station, asteroids, parked ships) sit square on it at whole tiles and decks,
-//so they are drawn together and can touch
+//the region grid: bodies at rest there (the station, asteroids, parked ships) sit on it at whole tiles and decks, so they
+//are drawn together and can touch. all are square to it but the parked ships, which keep whichever of the eight headings
+//they came in at (gridSpot)
 struct region
 {
 	std::string name;
@@ -182,6 +184,32 @@ struct besideVessel
 	int deckOffset = 0;
 	sf::Vector2i dockTile;
 	sf::Vector2f nudge;         //and so many px more on the screen (one of them is flying: it isn't on whole tiles)
+	//how it is turned from the viewed one (eighths, clockwise), and where its tile (0,0) is among the viewed vessel's
+	int turn = 0;
+	vec2 corner;
+	//one of them is parked turned: their tiles don't lie on each other's, and offset means nothing. how it is turned on the
+	//region's grid, and its offset there
+	bool apart = false;
+	int heading = 0;
+	sf::Vector2i gridOffset;
+	//a place among its tiles as one among the viewed vessel's, and back
+	vec2 toViewed(vec2 _at) const { return corner + turning::turnedPlace(_at, turn); }
+	vec2 toOther(vec2 _at) const { return turning::turnedPlace(_at - corner, -turn); }
+};
+
+//where a body at rest is on its region's grid: how many eighths of a turn it is turned (clockwise from above) about its
+//pivot, the tile in the middle of its grid, and where that is
+struct gridSpot
+{
+	sf::Vector2i offset;
+	int turn = 0;
+	int deckOffset = 0;
+	sf::Vector2i pivot;
+	//a place among its tiles as one on the region's grid, and back
+	vec2 toGrid(vec2 _at) const { const vec2 p(pivot.x, pivot.y); return vec2(offset.x, offset.y) + p + turning::turnedPlace(_at - p, turn); }
+	vec2 toOwn(vec2 _at) const { const vec2 p(pivot.x, pivot.y); return p + turning::turnedPlace(_at - vec2(offset.x, offset.y) - p, -turn); }
+	//does its tile _own lie over a tile of the grid (more than touching it)
+	bool over(sf::Vector2i _own, sf::Vector2i _grid) const;
 };
 
 //something with decks in the local area: the station, or a ship. its decks, its own simulations (wired the way the
@@ -198,10 +226,12 @@ struct vessel
 	bool owned = true;           //the player's: its region ticks while it is there
 	int region = 0;              //which of the world's regions it is in
 	std::string folder;          //where its decks are saved ("" until it is first saved)
-	//on the region grid (at rest, square to it): its tile + gridOffset is the grid's tile, its deck + deckOffset the
-	//grid's height. a docked ship is on it through its host (world::gridPlace)
+	//on the region grid (at rest): its tile + gridOffset is the grid's tile, its deck + deckOffset the grid's height. a ship
+	//parked turned is turned about the middle of its grid from there: only world::spotOf says where its tiles are. a docked
+	//ship is on it through its host
 	bool onGrid = false;
 	sf::Vector2i gridOffset;
+	int gridTurn = 0;            //eighths of a turn, clockwise
 	int deckOffset = 0;
 	//under way: how high it flies, in decks over the grid's deck 0 (heightOf has it for any body). only for drawing, and to
 	//come in level: it goes up or down to its dock's or parking place's deck as it nears it, and flies high over a planet
@@ -210,6 +240,7 @@ struct vessel
 	//flying to a place on the grid to park there (the dock autopilot, with a berth on the grid)
 	bool parking = false;
 	sf::Vector2i parkOffset;
+	int parkTurn = 0;            //the heading it parks at: the one of the eight nearest the way it pointed when told to
 	int parkDeck = 0;            //the grid's deck it parks at (landing on a planet's surface: the deck of the ground there)
 	bool ticking = false;        //its simulations are on the clock (its region is active)
 	travelPlan travel;           //on its way to another region (region is -1 while in transit)
@@ -279,28 +310,41 @@ public:
 	//how high what lies under a body in flight is, in decks over the grid's deck 0 (heightOf)
 	double groundUnder(const vessel& _body) const;
 
+	//the player walks for _seconds the way _way points on the screen (as its body's decks are turned): on its own deck, and
+	//onto the bodies beside it where their floors meet, turned or not. moved: it did; onto: it has stepped onto another
+	//body, and is on that one now (onto.other, as it lies beside the one it left)
+	struct step { bool moved = false; besideVessel onto; };
+	step walkPlayer(sf::Vector2f _way, float _seconds);
+
 	//---- the region grid ----
 	//where a body sits on its region's grid, if it does: at rest there, or docked to something that is. false if not
+	//(a ship parked turned too: _offset is then where it would be unturned. spotOf has all of it)
 	bool gridPlace(const vessel& _body, sf::Vector2i& _offset, int& _deckOffset) const;
+	bool spotOf(const vessel& _body, gridSpot& _spot) const;
+	//its centre of mass at a place on the grid, in metres from the region's grid corner
+	static vec2 middleAt(const vessel& _body, const gridSpot& _spot);
+	//the place on the grid a body has or would have there, turned so
+	static gridSpot spotAt(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _turn);
 	//how high a body's deck 0 is over the grid's deck 0, in decks: at rest its deck offset, under way its height
 	double heightOf(const vessel& _body) const;
-	//puts a body at rest on its region's grid (square, still; the first one there sets where the grid is)
-	void placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset);
+	//puts a body at rest on its region's grid (still; the first one there sets where the grid is), turned so many eighths
+	void placeOnGrid(vessel& _body, sf::Vector2i _offset, int _deckOffset, int _turn = 0);
 	//the region's grid: where its tile 1,1's corner is (set from the station, or the region's middle)
 	vec2 gridCorner(int _region);
 	//would a body at this place on the grid overlap another body there (a tile with something on it of each)? the one it
 	//would overlap, or nullptr. _gap: tiles to keep between them; _wholeAreas: the others' whole decks' areas count, built
 	//on or not (so something new keeps out of where the station can grow)
-	vessel* overlapping(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _gap = 0, bool _wholeAreas = false) const;
+	vessel* overlapping(const vessel& _body, sf::Vector2i _offset, int _deckOffset, int _gap = 0, bool _wholeAreas = false, int _turn = 0) const;
 	//the nearest whole place on the grid to where a body is now
-	sf::Vector2i nearestGridOffset(const vessel& _body);
-	//sends a ship to park at the nearest place on the grid to it (the autopilot flies it in square, as docking does). false
-	//and why if it can't (another body is there, it is docked). in a region with a planet's surface it lands: the nearest
-	//place where the ground under the whole ship is flat at one deck (landingPlace). in orbit it comes down first
+	sf::Vector2i nearestGridOffset(const vessel& _body, int _turn = 0);
+	//sends a ship to park at the nearest place on the grid to it, pointing as it does now, to the nearest of the eight
+	//headings (the autopilot flies it in, as docking does). false and why if it can't (another body is there, it is docked).
+	//in a region with a planet's surface it lands: the nearest place where the ground under the whole ship is flat at one
+	//deck (landingPlace), turned another way only if there is none as it points. in orbit it comes down first
 	bool parkHere(vessel& _ship, std::string* _whyNot = nullptr);
 	//(landing) the nearest place to _near on the grid where a ship fits on flat ground: under every tile of its lowest deck
 	//the surface flat at the same whole deck, nothing in its way. its offset and deck offset; false if none within reach
-	bool landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach = 80) const;
+	bool landingPlace(const vessel& _ship, sf::Vector2i _near, sf::Vector2i& _offset, int& _deckOffset, int _reach = 80, int _turn = 0) const;
 	//the region's planet surface (a body of kind surface with terrain), or nullptr
 	const vessel* surfaceOf(int _region) const;
 	//it has a planet to orbit: a landing site (its kind has one, if it isn't made yet; a small test patch of terrain isn't one)

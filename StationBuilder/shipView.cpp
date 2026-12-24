@@ -73,7 +73,7 @@ namespace shipView
 	{
 		const double eighth = 3.14159265358979 / 4.0;
 		if (!turns(_body))
-			heading = 0;
+			heading = _body.onGrid ? _body.gridTurn : 0;   //(parked as it came in; docked, square)
 		else if (_first || !_hold)
 			heading = headingFor(_body.flight.heading, _first ? int(std::lround(_body.flight.heading / eighth)) : heading);
 		if (_first)

@@ -29,6 +29,12 @@ namespace exteriorView
 		enum class part { roof, deck, edges } what = part::deck;
 		isometricLevel* level = nullptr;
 		sf::Vector2f nudge;    //(besideVessel's)
+		//where its tile (0,0) is among _here's, and how it is turned from it. apart: one of the two is parked turned
+		//(besideVessel's), and grid says which of the grids drawn together it is on (paintParts), offset being on that one
+		bool apart = false;
+		vec2 corner;
+		int turn = 0;
+		int grid = 0;
 		bool cut = false;      //no roofs on: the hull round it is cut low (isometricLevel::cutLow)
 	};
 	//the decks to draw round _here, seen from its deck _shown, lowest first (so on a tile a deck is drawn before the one

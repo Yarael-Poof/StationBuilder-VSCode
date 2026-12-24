@@ -1282,16 +1282,11 @@ namespace lighting
 		//of the tiles it is over again (in front of it)
 		//(the decks share one grid, each moved onto it by its offset: they are drawn row by row of it together, so a body
 		//beside the deck on screen overlaps it as its own sprites do)
-		int gridLeft = 1, gridTop = 1, gridRight = 0, gridBottom = 0;
-		for (size_t k = 0; k < _decks.size(); k++)
-		{
-			const deck& d = _decks[k];
-			const int left = 1 + d.offset.x, top = 1 + d.offset.y, right = int(d.level->getSizeW()) + d.offset.x, bottom = int(d.level->getSizeH()) + d.offset.y;
-			if (k == 0 || left < gridLeft) gridLeft = left;
-			if (k == 0 || top < gridTop) gridTop = top;
-			if (k == 0 || right > gridRight) gridRight = right;
-			if (k == 0 || bottom > gridBottom) gridBottom = bottom;
-		}
+		//(a ship parked turned has a grid of its own: paintParts)
+		std::vector<paintParts::item> onGrids;
+		for (const deck& d : _decks)
+			onGrids.push_back({ d.level, d.offset, &d.moved, d.grid, d.lift });
+		const paintParts paintOrder(onGrids);
 		//(the terrain: a row's in runs, each tile's before anything on that tile of the row; _visitGround(deck, row, from x,
 		//to x) in the deck's own tiles)
 		auto shutIn = [&](size_t _k, sf::Vector2i _tile) {
@@ -1299,19 +1294,31 @@ namespace lighting
 			const size_t room = size_t(s.rooms[size_t(_decks[_k].level->coords2TileIndex(_tile.x, _tile.y))]);
 			return _decks[_k].level->hasFloor(_tile) && room < s.openSided.size() && !s.openSided[room];
 		};
-		auto eachThing = [&](auto&& _visit, auto&& _visitFigure, auto&& _visitGround, const sf::FloatRect& _within, bool _withFigures) {
+		auto eachThingOf = [&](const paintParts::part& _part, auto&& _visit, auto&& _visitFigure, auto&& _visitGround, const sf::FloatRect& _within, bool _withFigures) {
+			const std::vector<size_t>& those = _part.decks;
+			int left = 1, top = 1, right = 0, bottom = 0;
+			for (const size_t k : those)
+			{
+				const deck& d = _decks[k];
+				const int l = 1 + d.offset.x, t = 1 + d.offset.y, r = int(d.level->getSizeW()) + d.offset.x, b = int(d.level->getSizeH()) + d.offset.y;
+				const bool first = k == those.front();
+				left = first ? l : std::min(left, l);
+				top = first ? t : std::min(top, t);
+				right = first ? r : std::max(right, r);
+				bottom = first ? b : std::max(bottom, b);
+			}
 			//only the tiles that can show in _within (a big site's grid is mostly off it)
-			int left = gridLeft, top = gridTop, right = gridRight, bottom = gridBottom;
 			{
 				int sl = 0, st = 0, sr = -1, sb = -1;
-				for (size_t k = 0; k < _decks.size(); k++)
+				for (const size_t k : those)
 				{
+					const bool first = k == those.front();
 					int l, t, r, b;
 					tilesSeen(*_decks[k].level, _decks[k].moved, _decks[k].offset, _within, drawMargin + (_decks[k].ground ? _decks[k].ground->reachPx() : 0.f), l, t, r, b);
-					sl = k == 0 ? l : std::min(sl, l);
-					st = k == 0 ? t : std::min(st, t);
-					sr = k == 0 ? r : std::max(sr, r);
-					sb = k == 0 ? b : std::max(sb, b);
+					sl = first ? l : std::min(sl, l);
+					st = first ? t : std::min(st, t);
+					sr = first ? r : std::max(sr, r);
+					sb = first ? b : std::max(sb, b);
 				}
 				left = std::max(left, sl);
 				top = std::max(top, st);
@@ -1324,15 +1331,15 @@ namespace lighting
 			struct stop { int y, x; size_t deck; };
 			std::vector<stop> stops;
 			bool onlyStops = false;
-			for (const deck& d : _decks)
-				onlyStops = onlyStops || d.ground;
-			for (const deck& d : _decks)
-				onlyStops = onlyStops && turning::wrap(d.level->getHeading()) == 0;
+			for (const size_t k : those)
+				onlyStops = onlyStops || _decks[k].ground;
+			for (const size_t k : those)
+				onlyStops = onlyStops && turning::wrap(_decks[k].level->getHeading()) == 0;
 			std::vector<size_t> entire;   //those gone all over
 			int entireLeft = right + 1, entireRight = left - 1;
 			if (onlyStops)
 			{
-				for (size_t k = 0; k < _decks.size(); k++)
+				for (const size_t k : those)
 				{
 					const deck& d = _decks[k];
 					const int wide = int(d.level->getSizeW());
@@ -1362,19 +1369,26 @@ namespace lighting
 			size_t nextStop = 0;
 			std::vector<int> groundDone(_decks.size(), 0);
 			//(decks drawn together are all turned the same way; one with terrain never is, so there a row is one of the grid's)
-			const turning::order order{ _decks.front().level->getHeading(), left, top, right, bottom };
+			const turning::order order{ _decks[those.front()].level->getHeading(), left, top, right, bottom };
 			for (int row = 0; left <= right && top <= bottom && row < order.rows(); row++)
 			{
 				const int gy = top + row;
-				for (size_t k = 0; k < _decks.size(); k++)
-					groundDone[k] = left - 1 - _decks[k].offset.x;
+				//(of a grid with a turned ship in it, only what is behind that, or in front: this row's from fromX to toX)
+				int fromX = left, toX = right;
+				if (_part.slice >= 0)
+					paintOrder.rowOf(_part.slice, gy, left, right, fromX, toX);
+				int groundFrom = left, groundTo = right;
+				if (_part.slice >= 0)
+					paintOrder.rowOf(_part.slice, gy, left, right, groundFrom, groundTo, true);
+				for (const size_t k : those)
+					groundDone[k] = groundFrom - 1 - _decks[k].offset.x;
 				auto groundUpTo = [&](int _gx) {
-					for (size_t k = 0; k < _decks.size(); k++)
+					for (const size_t k : those)
 					{
 						const deck& d = _decks[k];
 						if (!d.ground)
 							continue;
-						const int y = gy - d.offset.y, x1 = std::min(_gx - d.offset.x, d.ground->width());
+						const int y = gy - d.offset.y, x1 = std::min(std::min(_gx, groundTo) - d.offset.x, d.ground->width());
 						if (y < 1 || y > d.ground->depth() || x1 <= groundDone[k])
 							continue;
 						if (d.ground->anything(y, groundDone[k] + 1, x1) && d.moved.transformRect(d.ground->rowBounds(y, groundDone[k] + 1, x1)).intersects(_within))
@@ -1386,12 +1400,13 @@ namespace lighting
 						const deck& d = _decks[k];
 						isometricLevel& level = *d.level;
 						const int gx = onGrid.x, x = onGrid.x - d.offset.x, y = onGrid.y - d.offset.y;
+						const bool shows = _part.slice < 0 || (gx >= fromX && gx <= toX);
 						if (!level.isInLevel(sf::Vector2i(x, y)) || !level.inArea(sf::Vector2i(x, y)))
 							return;
 						tile& t = level.levelTiles[size_t(level.coords2TileIndex(x, y))];
 						//(a bare tile of a deck drawn built-only has nothing to draw, but whoever stands there still is: the
 						//player out on open ground)
-						if (!d.builtOnly || t.hasAnything())
+						if (shows && (!d.builtOnly || t.hasAnything()))
 						level.eachOnTile(sf::Vector2i(x, y), [&](tileObject* _o) {
 							//(what runs under the floor is hidden by it)
 							if (!_o->getTexture() || _o->isPart() || (d.builtOnly && _o->layer == tileLayer::background) || subfloor::under(*_o))
@@ -1410,6 +1425,10 @@ namespace lighting
 							return;
 						for (const figure* f : d.figures)
 						{
+							//(by where it stands: close by a turned ship, the tile may be under it)
+							if (_part.slice >= 0 && f->sprite &&
+								paintOrder.sliceAt(d.moved.transformPoint(f->sprite->getPosition()) + sf::Vector2f(0.f, d.lift + f->stands)) != _part.slice)
+								continue;
 							if (!f->sprite || f->after != sf::Vector2i(x, y) || !d.moved.transformRect(f->sprite->getGlobalBounds()).intersects(_within))
 								continue;
 							groundUpTo(gx);
@@ -1445,10 +1464,14 @@ namespace lighting
 				}
 				else
 					for (int column = 0; column < order.columns(); column++)
-						for (size_t k = 0; k < _decks.size(); k++)
+						for (const size_t k : those)
 							visitTile(k, order.at(row, column));
 				groundUpTo(right);
 			}
+		};
+		auto eachThing = [&](auto&& _visit, auto&& _visitFigure, auto&& _visitGround, const sf::FloatRect& _within, bool _withFigures) {
+			for (const paintParts::part& p : paintOrder.list())
+				eachThingOf(p, _visit, _visitFigure, _visitGround, _within, _withFigures);
 		};
 		auto noGround = [](size_t, int, int, int) {};
 		auto eachSprite = [&](auto&& _visit, auto&& _visitFigure, const sf::FloatRect& _within, bool _withFigures) {

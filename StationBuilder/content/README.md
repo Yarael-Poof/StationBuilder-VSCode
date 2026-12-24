@@ -427,11 +427,13 @@ a few more charted on the sector map, made from the kinds of region below.
 
 - **The nav map (N)** shows the region the screen is in: its bodies, and its edge.
 - **What ticks:** a region ticks while the player, the station or a ship of yours is in it. The others are frozen.
-- **The region grid:** bodies at rest sit square on it at whole tiles: the station, asteroids, parked ships, and ships
-  docked to the station. The deck view draws them all together, so you see what is beside you. Click a tile of another
+- **The region grid:** bodies at rest sit on it at whole tiles: the station, asteroids, parked ships, and ships docked to
+  the station. All are square to it but parked ships, which can be turned. The deck view draws them all together, so you see what is beside you. Click a tile of another
   body to go to it; the player walks across where the floors of two bodies touch.
-- **Parking:** the nav panel's Park here flies a ship onto the grid where it is, square to it, as docking does. It is
-  refused if the ship would overlap something. Leave the grid lets it go again.
+- **Parking:** the nav panel's Park here brings a ship to rest where it is, facing the way it points, to the nearest of the
+  eight headings. It is refused if the ship would overlap something. Leave the grid lets it go again. Landing on a planet
+  is the same: the ship turns another way only if there is no flat ground near by that it fits on as it points. Docking
+  still lines a ship up with the dock.
 - **Asteroids:** lumps of rock: floors with `solid = true` (in `terrain.toml`: `rock`, `ironRock`, `iceRock`), each
   a block filling its tile, with no air, not part of any hull, with nothing built on it, and not walked on. Regions make
   them (below); the nav panel's "Add asteroid (test)" adds one of plain rock.

@@ -147,3 +147,11 @@ Each step gets tests, and steps 1 to 4 get a hidden render to look at.
   into transit, comes round to its course, then speeds up to `travelTuning::cruise`. It slows to a stop over the last
   12 seconds and arrives facing the way it flew. The time a trip takes is unchanged.
 - The ship's marker on the sector map points along its route.
+
+## Parking and landing the way the ship points (24 Dec 2026)
+
+Mike asked for this. It replaces the answer to question 2 for parking and landing; docking still ends square.
+
+- Park here and Land here keep the nearest of the eight headings to the way the ship points.
+- It works turned: walking out and back, mining lasers and limpets, clicking on it from outside, saving and loading.
+- If no flat ground near by takes the ship as it points, it lands turned as little as it can be.

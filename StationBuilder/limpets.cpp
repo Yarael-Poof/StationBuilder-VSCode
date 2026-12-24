@@ -239,9 +239,8 @@ void limpetSystem::tick(double _dt)
 	update();
 	if (list.empty() || !universe || _dt <= 0.0)
 		return;
-	sf::Vector2i offset;
-	int deckOffset = 0;
-	const bool parked = body->region >= 0 && universe->gridPlace(*body, offset, deckOffset);
+	gridSpot spot;
+	const bool parked = body->region >= 0 && universe->spotOf(*body, spot);
 	for (limpet& l : list)
 	{
 		const tileTypeInfo& type = *l.bay->type;
@@ -254,8 +253,8 @@ void limpetSystem::tick(double _dt)
 		while (!l.dust.empty() && l.dust.front().age > 2.0)
 			l.dust.pop_front();
 
-		const place home(double(l.tile.x + offset.x), double(l.tile.y + offset.y));
-		const double homeHeight = double((l.level + deckOffset) * terrainTuning::stepsPerDeck) + limpetTuning::bayTop;
+		const place home = spot.toGrid(place(l.tile.x, l.tile.y));
+		const double homeHeight = double((l.level + spot.deckOffset) * terrainTuning::stepsPerDeck) + limpetTuning::bayTop;
 		if (!parked)
 		{
 			//its ship is leaving: what it carries stays, and it is back on its bay
@@ -351,19 +350,18 @@ namespace miningView
 
 	void drawLoose(sf::RenderTarget& _target, textureManager& _textures, world& _world, vessel& _viewed, int _shownDeck, bool _uncut, float _fraction, bool _dim)
 	{
-		sf::Vector2i offset;
-		int deckOffset = 0;
-		if (_viewed.region < 0 || !_world.gridPlace(_viewed, offset, deckOffset) || !_textures.hasTexture("limpet") || !_textures.hasTexture("orePiece"))
+		gridSpot spot;
+		if (_viewed.region < 0 || !_world.spotOf(_viewed, spot) || !_textures.hasTexture("limpet") || !_textures.hasTexture("orePiece"))
 			return;
 		const isometricLevel& shown = *_viewed.layout.getIsoLevel(float(_shownDeck));
-		const int region = _viewed.region;
+		const int region = _viewed.region, deckOffset = spot.deckOffset;
 		const double floor = double((_shownDeck + deckOffset) * terrainTuning::stepsPerDeck);
 		const double cut = floor + terrainTuning::stepsPerDeck;   //(what is above the shown deck isn't drawn)
 		const double now = _world.gameSeconds() + _fraction * simulationManager::tickLength;
 		const float light = _dim ? 0.72f : 1.f;
 		auto topAt = [&](place _at) { return _uncut ? _world.topAt(region, _at) : std::min(_world.topAt(region, _at), cut); };
 		auto screen = [&](place _at, double _height) {
-			return shown.tileCentreWorld(sf::Vector2f(float(_at.x - offset.x), float(_at.y - offset.y))) - sf::Vector2f(0.f, float(_height - floor) * terrainTuning::stepPx);
+			return shown.tileCentreWorld(sf::Vector2f(spot.toOwn(_at))) - sf::Vector2f(0.f, float(_height - floor) * terrainTuning::stepPx);
 		};
 		auto shade = [&](sf::Color _c, float _by, float _alpha) {
 			return sf::Color(sf::Uint8(_c.r * _by), sf::Uint8(_c.g * _by), sf::Uint8(_c.b * _by), sf::Uint8(255.f * _alpha));

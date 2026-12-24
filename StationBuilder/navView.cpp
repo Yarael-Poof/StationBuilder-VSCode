@@ -979,7 +979,7 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 		//parked on the region grid: held there, square, beside what else is on it (drawn with it inside)
 		if (v.onGrid)
 		{
-			ImGui::TextColored(uiTheme::good, "parked at %d,%d", v.gridOffset.x, v.gridOffset.y);
+			ImGui::TextColored(uiTheme::good, "parked at %d,%d, facing %03.0f deg", v.gridOffset.x, v.gridOffset.y, bearing);
 			if (ImGui::Button("Leave the grid"))
 				_world.leaveGrid(v);
 			orbitButton();
@@ -1012,7 +1012,7 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 		}
 		else if (v.parking)
 		{
-			ImGui::TextColored(uiTheme::info, "parking: squaring up at %d,%d", v.parkOffset.x, v.parkOffset.y);
+			ImGui::TextColored(uiTheme::info, "parking: coming in at %d,%d", v.parkOffset.x, v.parkOffset.y);
 			if (ImGui::Button("Cancel parking"))
 				f.holdHere();
 		}

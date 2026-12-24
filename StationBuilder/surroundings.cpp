@@ -80,6 +80,7 @@ namespace
 			b.other = &_body;
 			const vec2 off = (corner(_body) - corner(_of)) / shipTuning::tileMetres;
 			b.offset = sf::Vector2i(int(std::lround(off.x)), int(std::lround(off.y)));
+			b.corner = vec2(b.offset.x, b.offset.y);
 			const double higher = high(_body) - high(_of);
 			b.deckOffset = int(std::lround(higher));
 			b.nudge = onScreen(vec2(off.x - b.offset.x, off.y - b.offset.y) * shipTuning::tileMetres) +
@@ -113,6 +114,8 @@ namespace surroundings
 	{
 		scene s;
 		s.together = _world.beside(_here);
+		for (const besideVessel& b : s.together)
+			turnTo(*b.other, b.heading);
 		//(high over a planet nothing of its ground is drawn as it is: planetView.h)
 		if (_here.region < 0 || (_here.aloft() && shipView::inSpace(_world, _here)))
 			return s;
@@ -212,7 +215,7 @@ namespace surroundings
 			//(at rest beside one at rest: there already)
 			if ((!flying && !moves) || !place.boxOf(v).intersects(screen))
 				continue;
-			turnTo(v, moves ? shipView::headingFor(v.flight.heading, v.layout.getHeading()) : 0);
+			turnTo(v, moves ? shipView::headingFor(v.flight.heading, v.layout.getHeading()) : v.onGrid ? v.gridTurn : 0);
 			if (v.layout.getHeading() != 0 || (moves && pastOf(v) != 0.f))
 				turned.push_back(&v);
 			else if (joins && (!flying || place.boxOf(v).intersects(mine)))
@@ -359,7 +362,7 @@ namespace surroundings
 			{
 				std::vector<gridDeck> plain;
 				for (const lighting::deck& d : g.decks)
-					plain.push_back({ d.level, d.offset, d.moved, d.builtOnly, nullptr, d.ground });
+					plain.push_back({ d.level, d.offset, d.moved, d.builtOnly, nullptr, d.ground, d.grid, d.lift });
 				drawDecksTogether(_window, plain);
 			}
 		}

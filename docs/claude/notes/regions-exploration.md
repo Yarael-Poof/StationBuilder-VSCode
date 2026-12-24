@@ -37,3 +37,14 @@ Agreed 2026-11-28, before any code: the game grows from one local area (`world`)
 
 **How to apply:** build in steps (regions in code -> region grid -> sector map and travel -> generated regions from
 content -> ship mining), stopping for in-game testing. See [[player]], [[simulation-roadmap]], [[damage-system]].
+
+Parking the way a ship points (2026-12-24, asked by Mike; replaces "parks and lands at heading 0"):
+- A parked or landed ship keeps the nearest of the eight headings (`vessel::gridTurn`; saved as `grid_turn`, older saves are 0).
+  Docking is still square. Everything else at rest is still square.
+- `gridOffset` alone no longer says where a parked ship's tiles are. Use `world::spotOf` (`gridSpot::toGrid`, `toOwn`), or
+  `besideVessel::toViewed` and `toOther`; `besideVessel::apart` means the two bodies' tiles don't line up, and `offset` is unused.
+- Drawing: each turned ship is on a grid of its own, drawn whole between what is behind it and what is in front (`paintParts` in
+  isometricLevel.h), in the same lit picture as the rest.
+- Walking across: `world::walkPlayer`; by a turned body the player's circle is tried point by point (`walking::ground::turned`).
+- Landing looks for flat ground under every tile the ship lies over as it points, and tries other headings only if there is none.
+- Checks: parking_test. Pictures: parking_render.

@@ -39,7 +39,7 @@ namespace shipView
 	};
 	//the same for a ship that isn't the one on screen, at a heading
 	double pastHeading(const vessel& _body, int _heading, double _lag);
-	//a body that turns on the screen: a ship under way, in transit too (parked, landed and docked ones stand square on their grid)
+	//a body that turns on the screen: a ship under way, in transit too (parked, landed and docked ones stand still, at one of the eight)
 	bool turns(const vessel& _body);
 	//its real speed, not the way its nose points: a ship that drifts sideways sees the stars go sideways
 	motion motionOf(const vessel& _body, double _lean = 0.0);

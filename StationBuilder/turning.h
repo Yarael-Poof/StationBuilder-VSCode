@@ -8,6 +8,10 @@ namespace turning
 {
 	const int count = 8;
 	int wrap(int _eighths);
+	const double eighth = 0.78539816339744831;   //rad
+	int nearest(double _radians);                //the heading nearest an angle
+	//a place on a grid turned about its corner (clockwise as seen from above), whole tiles staying whole on quarter turns
+	sf::Vector2<double> turnedPlace(sf::Vector2<double> _at, int _heading);
 	//a way on the grid as it lies on the screen at a heading, and back: both as a way on an unturned grid
 	sf::Vector2f turned(sf::Vector2f _way, int _heading);
 	sf::Vector2f unturned(sf::Vector2f _way, int _heading);

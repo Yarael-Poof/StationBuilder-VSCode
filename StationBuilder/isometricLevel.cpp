@@ -686,10 +686,131 @@ void tilesSeen(const isometricLevel& _level, const sf::Transform& _moved, sf::Ve
 	_bottom = 1 + int(std::ceil(v1)) + 1 + _offset.y;
 }
 
-void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks)
+float paintParts::line::at(float _x, bool _nearEdge) const
 {
-	if (_decks.empty())
+	//its near edge, or halfway between that and the far one; past its ends, as at them
+	const float x = std::clamp(_x, left + 0.5f, std::max(right - 0.5f, left + 0.5f));
+	float top = 1e9f, bottom = -1e9f;
+	for (int i = 0; i < 4; i++)
+	{
+		const sf::Vector2f a = corners[i], b = corners[(i + 1) % 4];
+		if (std::abs(b.x - a.x) < 1e-3f || x < std::min(a.x, b.x) || x > std::max(a.x, b.x))
+			continue;
+		const float y = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x);
+		top = std::min(top, y);
+		bottom = std::max(bottom, y);
+	}
+	return bottom < top ? middle : _nearEdge ? bottom : (top + bottom) * 0.5f;
+}
+
+paintParts::paintParts(const std::vector<item>& _decks)
+{
+	std::vector<int> grids;
+	for (const item& d : _decks)
+		if (std::find(grids.begin(), grids.end(), d.grid) == grids.end())
+			grids.push_back(d.grid);
+	auto decksOf = [&](int _grid) {
+		std::vector<size_t> list;
+		for (size_t k = 0; k < _decks.size(); k++)
+			if (_decks[k].grid == _grid)
+				list.push_back(k);
+		return list;
+	};
+	if (grids.size() < 2)
+	{
+		if (!grids.empty())
+			parts.push_back({ decksOf(grids.front()), -1 });
 		return;
+	}
+	//a place on a deck's grid, on the screen, at the shown deck's floor
+	auto onScreen = [](const item& _d, sf::Vector2f _at) {
+		return _d.moved->transformPoint(_d.level->tileCentreWorld(_at - sf::Vector2f(_d.offset))) + sf::Vector2f(0.f, _d.lift);
+	};
+	std::vector<size_t> square;
+	std::vector<std::pair<line, std::vector<size_t>>> turned;
+	for (const int grid : grids)
+	{
+		const std::vector<size_t> decks = decksOf(grid);
+		const item& any = _decks[decks.front()];
+		if (any.level->getHeading() == 0)
+		{
+			square = decks;
+			corner = onScreen(any, sf::Vector2f(0.f, 0.f));
+			continue;
+		}
+		//the box round what is built of it
+		sf::Vector2i first(1 << 20, 1 << 20), last(-(1 << 20), -(1 << 20));
+		for (const size_t k : decks)
+		{
+			const int wide = int(_decks[k].level->getSizeW());
+			for (const int i : _decks[k].level->builtTiles())
+			{
+				const sf::Vector2i t = sf::Vector2i(i % wide + 1, i / wide + 1) + _decks[k].offset;
+				first = sf::Vector2i(std::min(first.x, t.x), std::min(first.y, t.y));
+				last = sf::Vector2i(std::max(last.x, t.x), std::max(last.y, t.y));
+			}
+		}
+		if (last.x < first.x)
+			first = last = any.offset + sf::Vector2i(1, 1);
+		const float l = float(first.x) - 0.5f, t = float(first.y) - 0.5f, r = float(last.x) + 0.5f, b = float(last.y) + 0.5f;
+		const sf::Vector2f round[4] = { { l, t }, { r, t }, { r, b }, { l, b } };
+		line ship;
+		for (int i = 0; i < 4; i++)
+		{
+			ship.corners[i] = onScreen(any, round[i]);
+			ship.left = i == 0 ? ship.corners[i].x : std::min(ship.left, ship.corners[i].x);
+			ship.right = i == 0 ? ship.corners[i].x : std::max(ship.right, ship.corners[i].x);
+			ship.middle += ship.corners[i].y * 0.25f;
+		}
+		turned.push_back({ ship, decks });
+	}
+	std::stable_sort(turned.begin(), turned.end(), [](const auto& _a, const auto& _b) { return _a.first.middle < _b.first.middle; });
+	for (const auto& [ship, decks] : turned)
+	{
+		if (!square.empty())
+			parts.push_back({ square, int(ships.size()) });
+		parts.push_back({ decks, -1 });
+		ships.push_back(ship);
+	}
+	if (!square.empty())
+		parts.push_back({ square, int(ships.size()) });
+}
+
+int paintParts::sliceOf(int _x, int _y, bool _ground) const
+{
+	return sliceAt(corner + sf::Vector2f(float(_x - _y) * 32.f, float(_x + _y) * 16.f), _ground);
+}
+
+int paintParts::sliceAt(sf::Vector2f _at, bool _ground) const
+{
+	//(a tile of the ground is clear of a ship when all of its diamond is past the near edge)
+	for (int i = int(ships.size()); i > 0; i--)
+		if (_at.y - (_ground ? 15.f : 0.f) > ships[size_t(i - 1)].at(_at.x, _ground))
+			return i;
+	return 0;
+}
+
+void paintParts::rowOf(int _slice, int _y, int _left, int _right, int& _from, int& _to, bool _ground) const
+{
+	//the first tile of the row in that slice or a later one
+	auto firstFrom = [&](int _s) {
+		int low = _left, high = _right + 1;
+		while (low < high)
+		{
+			const int middle = low + (high - low) / 2;
+			if (sliceOf(middle, _y, _ground) >= _s)
+				high = middle;
+			else
+				low = middle + 1;
+		}
+		return low;
+	};
+	_from = _slice < 0 ? _left : firstFrom(_slice);
+	_to = _slice < 0 ? _right : firstFrom(_slice + 1) - 1;
+}
+
+static void drawOnePart(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks, const paintParts& _parts, int _slice)
+{
 	int left = 0, top = 0, right = -1, bottom = -1;
 	for (size_t k = 0; k < _decks.size(); k++)
 	{
@@ -726,8 +847,12 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 	for (int row = 0; left <= right && row < order.rows(); row++)
 	{
 		const int gy = top + row;
+		int first = left, last = right;
+		_parts.rowOf(_slice, gy, left, right, first, last);
+		int groundFirst = left, groundLast = right;
+		_parts.rowOf(_slice, gy, left, right, groundFirst, groundLast, true);
 		for (size_t k = 0; k < _decks.size(); k++)
-			groundDone[k] = left - 1 - _decks[k].offset.x;
+			groundDone[k] = groundFirst - 1 - _decks[k].offset.x;
 		//every deck's terrain in this row up to the grid's column _gx (each tile's before anything on that tile)
 		auto groundUpTo = [&](int _gx) {
 			for (size_t k = 0; k < _decks.size(); k++)
@@ -735,7 +860,7 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 				const gridDeck& d = _decks[k];
 				if (!d.ground)
 					continue;
-				const int y = gy - d.offset.y, x1 = std::min(_gx - d.offset.x, d.ground->width());
+				const int y = gy - d.offset.y, x1 = std::min(std::min(_gx, groundLast) - d.offset.x, d.ground->width());
 				if (y < 1 || y > d.ground->depth() || x1 <= groundDone[k])
 					continue;
 				d.ground->draw(_window, sf::RenderStates(d.moved), terrainMesh::set::colours, y, groundDone[k] + 1, x1);
@@ -750,11 +875,12 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 				const int gx = onGrid.x;
 				if (!level.isInLevel(at) || !level.inArea(at))
 					continue;
+				const bool shows = _slice < 0 || (gx >= first && gx <= last);
 				tile& t = level.levelTiles[size_t(level.coords2TileIndex(at.x, at.y))];
 				const sf::RenderStates states(d.moved);
-				if (d.builtOnly)
+				if (d.builtOnly || !shows)
 				{
-					if (t.hasAnything())
+					if (shows && t.hasAnything())
 					{
 						groundUpTo(gx);
 						level.drawTile(_window, at, states, true);
@@ -767,7 +893,8 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 				}
 				//the player, after the last tile it is over, and the front walls of the tiles it is over again, in front of it
 				const deckFigure* f = d.figure;
-				if (f && f->drawable && f->after == at)
+				if (f && f->drawable && f->after == at && (_slice < 0 || (f->footKnown ?
+					_parts.sliceAt(d.moved.transformPoint(f->foot) + sf::Vector2f(0.f, d.lift)) == _slice : shows)))
 				{
 					groundUpTo(gx);
 					_window.draw(*f->drawable, states);
@@ -780,6 +907,20 @@ void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _
 	}
 }
 
+void drawDecksTogether(sf::RenderWindow& _window, const std::vector<gridDeck>& _decks)
+{
+	std::vector<paintParts::item> items;
+	for (const gridDeck& d : _decks)
+		items.push_back({ d.level, d.offset, &d.moved, d.grid, d.lift });
+	const paintParts order(items);
+	for (const paintParts::part& p : order.list())
+	{
+		std::vector<gridDeck> own;
+		for (const size_t k : p.decks)
+			own.push_back(_decks[k]);
+		drawOnePart(_window, own, order, p.slice);
+	}
+}
 void isometricLevel::drawBuilt(sf::RenderWindow& _window, const sf::RenderStates& _states)
 {
 	for (int i = 0; i < int(levelTiles.size()); i++)

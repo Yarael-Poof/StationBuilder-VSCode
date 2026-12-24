@@ -2,6 +2,7 @@
 #include <SFML/Graphics.hpp>
 #include <string>
 #include <vector>
+#include "turning.h"
 
 class isometricLevel;
 class tileObject;
@@ -91,6 +92,18 @@ namespace walking
 			double heightOffset = 0.0;
 		};
 		std::vector<landBeside> besideLand;
+		//bodies by the player that are turned from this one (one of the two is a ship parked turned): a deck level with this
+		//one, or a terrain, not both. their tile (0,0) is at corner among this deck's, turned so many eighths (turning.h)
+		struct turnedBeside
+		{
+			const isometricLevel* deck = nullptr;
+			const terrain* land = nullptr;
+			sf::Vector2<double> corner;
+			int turn = 0;
+			double heightOffset = 0.0;   //(as landBeside's)
+			sf::Vector2f toOther(sf::Vector2f _at) const { return sf::Vector2f(turning::turnedPlace(sf::Vector2<double>(_at) - corner, -turn)); }
+		};
+		std::vector<turnedBeside> turned;
 		//on terrain, the height the player is at (half steps from deck 0's floor): of a tile's floors, it can go onto the
 		//one nearest this, within terrainTuning::stepUp (terrain::floorNear)
 		double height = 0.0;
@@ -115,7 +128,8 @@ namespace walking
 	//stops it within _radius
 	bool fits(const ground& _ground, sf::Vector2f _at, float _radius);
 	//which deck the player stands on at a point: -1 its own, else the number of the deck beside it (in ground::beside), or
-	//past those, beside.size() + the number of the terrain beside it (in ground::besideLand)
+	//past those, beside.size() + the number of the terrain beside it (in ground::besideLand), or past those the number in
+	//ground::turned
 	int deckUnder(const ground& _ground, sf::Vector2f _at);
 	//the tiles a circle is over, in drawing order (rows, then along them)
 	std::vector<sf::Vector2i> tilesUnder(const isometricLevel& _level, sf::Vector2f _at, float _radius);

@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 #include "simulation.h"
+#include "turning.h"
 
 class station;
 class terrain;
@@ -34,13 +35,17 @@ struct miningCut
 	bool empty() const { return cells.empty(); }
 };
 
-//an asteroid beside the ship: its tile + offset is the ship's tile there, its deck + deckOffset the ship's deck
+//an asteroid beside the ship: where its tile (0,0) is among the ship's, and how it is turned from the ship (turning.h; the
+//ship may be parked turned); its deck + deckOffset is the ship's deck
 struct miningTarget
 {
 	terrain* ground = nullptr;
 	std::string name;
-	sf::Vector2i offset;
+	sf::Vector2<double> corner;
+	int turn = 0;
 	int deckOffset = 0;
+	sf::Vector2<double> toShip(sf::Vector2<double> _tile) const { return corner + turning::turnedPlace(_tile, turn); }
+	sf::Vector2<double> fromShip(sf::Vector2<double> _tile) const { return turning::turnedPlace(_tile - corner, -turn); }
 };
 
 enum class miningStatus { off, broken, notParked, nothingInReach, starting, noPower, cutting, piledUp };
@@ -55,11 +60,11 @@ struct miningLaser
 	double powerShare = 0.0;            //of its rated power it gets
 	double cutKg = 0.0;                 //how far through its cut it is
 	miningCut cut;
-	//where it cuts: a tile of the asteroid, its rock's top there (half steps), and where the asteroid is from the ship
+	//where it cuts: a tile of the asteroid, its rock's top there (half steps), and where that is among the ship's tiles
 	std::string asteroid;
 	sf::Vector2i target;
 	int targetTop = 0;
-	sf::Vector2i targetOffset;
+	sf::Vector2<double> targetAt;
 	int targetDeckOffset = 0;
 	double progress() const { return cut.kg > 0.0 ? cutKg / cut.kg : 0.0; }
 
@@ -111,8 +116,8 @@ const char* miningStatusName(miningStatus _status);
 
 namespace miningView
 {
-	//the beams of a body's lasers that are cutting, over the deck shown: the body's tile + _offset is the shown deck's
-	//tile, its deck + _deckOffset the shown deck's number. _seconds moves the flicker
-	void draw(sf::RenderTarget& _target, const isometricLevel& _shown, int _shownDeck, const miningSystem& _mining, sf::Vector2i _offset,
-		int _deckOffset, bool _uncut, float _seconds);
+	//the beams of a body's lasers that are cutting, over the deck shown: the body's tile (0,0) is at _corner among the shown
+	//deck's, turned _turn eighths from it; its deck + _deckOffset is the shown deck's number. _seconds moves the flicker
+	void draw(sf::RenderTarget& _target, const isometricLevel& _shown, int _shownDeck, const miningSystem& _mining, sf::Vector2<double> _corner,
+		int _deckOffset, bool _uncut, float _seconds, int _turn = 0);
 }

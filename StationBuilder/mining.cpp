@@ -184,15 +184,16 @@ bool miningSystem::aim(miningLaser& _laser, double _reach, const std::vector<min
 	double nearest = _reach * _reach + 1e-6;
 	int highest = 0;
 	_at = nullptr;
-	const int r = int(std::ceil(_reach));
+	const int r = int(std::ceil(_reach)) + 1;
 	for (const miningTarget& t : _targets)
 	{
-		const sf::Vector2i from = _laser.tile - t.offset;
+		const sf::Vector2<double> at = t.fromShip(sf::Vector2<double>(_laser.tile.x, _laser.tile.y));
+		const sf::Vector2i from(int(std::lround(at.x)), int(std::lround(at.y)));
 		for (int dy = -r; dy <= r; dy++)
 			for (int dx = -r; dx <= r; dx++)
 			{
 				const int x = from.x + dx, y = from.y + dy;
-				const double d = double(dx * dx + dy * dy);
+				const double d = (x - at.x) * (x - at.x) + (y - at.y) * (y - at.y);
 				if (d > nearest || !t.ground->inside(x, y))
 					continue;
 				const int top = t.ground->columnTop(x, y);
@@ -245,7 +246,7 @@ void miningSystem::tick(double _dt)
 			}
 			l.asteroid = at->name;
 			l.targetTop = at->ground->columnTop(l.target.x, l.target.y);
-			l.targetOffset = at->offset;
+			l.targetAt = at->toShip(sf::Vector2<double>(l.target.x, l.target.y));
 			l.targetDeckOffset = at->deckOffset;
 			if (rated > 0.0 && power)
 				l.powerShare = device >= 0 ? std::clamp(power->devices()[size_t(device)].power.real() / rated, 0.0, 1.0) : 0.0;
@@ -279,9 +280,10 @@ void miningSystem::tick(double _dt)
 
 namespace miningView
 {
-	void draw(sf::RenderTarget& _target, const isometricLevel& _shown, int _shownDeck, const miningSystem& _mining, sf::Vector2i _offset,
-		int _deckOffset, bool _uncut, float _seconds)
+	void draw(sf::RenderTarget& _target, const isometricLevel& _shown, int _shownDeck, const miningSystem& _mining, sf::Vector2<double> _corner,
+		int _deckOffset, bool _uncut, float _seconds, int _turn)
 	{
+		auto onShown = [&](sf::Vector2<double> _at) { return _shown.tileCentreWorld(sf::Vector2f(_corner + turning::turnedPlace(_at, _turn))); };
 		const float H = terrainTuning::stepPx;
 		const float per = float(terrainTuning::stepsPerDeck);
 		for (const miningLaser& l : _mining.lasers())
@@ -290,11 +292,11 @@ namespace miningView
 			if (l.status != miningStatus::cutting || (deck > _shownDeck && !_uncut))
 				continue;
 			//from its lens to the top of the rock (as the cutaway shows it)
-			const sf::Vector2f from = _shown.tileCentreWorld(sf::Vector2f(l.tile + _offset)) - sf::Vector2f(0.f, float(deck - _shownDeck) * per * H + 29.f);
+			const sf::Vector2f from = onShown(sf::Vector2<double>(l.tile.x, l.tile.y)) - sf::Vector2f(0.f, float(deck - _shownDeck) * per * H + 29.f);
 			float top = float(l.targetTop) + float(l.targetDeckOffset + _deckOffset - _shownDeck) * per;
 			if (!_uncut)
 				top = std::min(top, per);
-			const sf::Vector2f to = _shown.tileCentreWorld(sf::Vector2f(l.target + l.targetOffset + _offset)) - sf::Vector2f(0.f, top * H);
+			const sf::Vector2f to = onShown(l.targetAt) - sf::Vector2f(0.f, top * H);
 			const sf::Vector2f along = to - from;
 			const float length = std::hypot(along.x, along.y);
 			if (length < 1.f)

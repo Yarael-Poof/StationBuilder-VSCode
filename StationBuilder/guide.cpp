@@ -112,7 +112,7 @@ namespace guide
 					{ "", "Go to orbit: up again, from the ground or from flying over it. Both are at the helm and on the nav map." },
 				} },
 				{ "Parking and docking", {
-					{ "", "Park here: the autopilot squares the ship up beside what is there. Over a planet it lands on flat ground." },
+					{ "", "Park here: the autopilot brings the ship to rest where it is, facing the way it points. Over a planet it lands on flat ground." },
 					{ "", "Dock: the autopilot flies the ship in. It needs working thrusters." },
 					{ "", "Dock now: joins at once, if the ship is close, square and slow enough." },
 				} },

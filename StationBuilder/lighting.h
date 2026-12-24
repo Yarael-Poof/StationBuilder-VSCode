@@ -131,6 +131,7 @@ namespace lighting
 		bool noHull = false;                        //a deck over the shown one with the roofs off: its hull plating isn't drawn
 		bool roofed = false;                        //its body's roofs are drawn over it
 		bool roof = false;                          //a body's roofs, or their edges (roofs.h): all of it out in the open
+		int grid = 0;                               //which grid its offset is on: bodies turned another way have their own (paintParts)
 		const terrainMesh* ground = nullptr;        //its body's terrain as seen from it (terrainView.h), or nullptr. on a deck
 		                                            //with terrain, floors and open ground share a room where no wall is
 		                                            //between them (a lamp out on the ground lights the ground)

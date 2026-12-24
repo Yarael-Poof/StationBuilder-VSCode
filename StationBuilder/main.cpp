@@ -477,15 +477,18 @@ int main()
     bool cameraFollows = fills;   // gliding to the player while it walks; a drag of the view stops it (a small screen starts
                                   // off the station, so there it goes to the player at once)
     // the screen going to another body on the region grid (world.h) without moving: the view shifted by where that body's
-    // grid sits on this one's, at the same height. _offset: its tile + _offset is this one's tile; _deckOffset the same
-    // for decks. it happens at the start of the next frame (a tile clicked there is selected then)
+    // grid sits on this one's, at the same height. _corner: where its tile (0,0) is among this one's, turned _turn eighths
+    // from it; its deck + _deckOffset is this one's. it happens at the start of the next frame (a tile clicked there is
+    // selected then)
     bool selectAfterSwitch = false;
     int selectLevel = 0;
     sf::Vector2i selectTile;
-    auto goSeamlessly = [&](vessel& _from, vessel& _to, sf::Vector2i _offset, int _deckOffset, int _theirDeck = -1) {
+    auto goSeamlessly = [&](vessel& _from, vessel& _to, vec2 _corner, int _turn, int _deckOffset, int _theirDeck = -1) {
+        if (_to.layout.turnTo(turning::wrap(_from.layout.getHeading() + _turn)))
+            _to.lineArtRevision = 0;
         isometricLevel& mine = *_from.layout.getCurrentIsoLevel();
         isometricLevel& theirs = *_to.layout.getIsoLevel(0.f);
-        const sf::Vector2f shift = mine.tileCentreWorld(sf::Vector2f(float(1 + _offset.x), float(1 + _offset.y))) - theirs.tileCentreWorld(sf::Vector2f(1.f, 1.f));
+        const sf::Vector2f shift = mine.tileCentreWorld(sf::Vector2f(_corner + turning::turnedPlace(vec2(1.0, 1.0), _turn))) - theirs.tileCentreWorld(sf::Vector2f(1.f, 1.f));
         sf::View same = window.getView();
         same.move(-shift);
         const int level = _from.layout.getCurrentLevel() - _deckOffset;
@@ -1162,59 +1165,11 @@ int main()
                 }
                 else
                 {
-                    // what it walks on: its deck, and the decks of the bodies beside it on the region grid at its height
-                    walking::ground under(*HaxelPort.getIsoLevel(float(you.deck)));
-                    // on a body with terrain, the player walks on its surface, and the deck goes with the height
-                    under.land = here.ground.get();
-                    under.decks = here.layout.getLayerListSize();
-                    // (off terrain, its height is its deck's floor)
-                    if (!here.ground)
-                        you.height = double(you.deck * terrainTuning::stepsPerDeck);
-                    under.height = you.height;
-                    std::vector<besideVessel> nextTo, nextToLand;
-                    for (const besideVessel& b : universe.beside(here))
-                    {
-                        // a body with terrain beside it (the ground a ship has landed on): its floors, at its heights
-                        if (b.other->ground && !here.ground)
-                        {
-                            under.besideLand.push_back({ b.other->ground.get(), b.offset, -double(b.deckOffset * terrainTuning::stepsPerDeck) });
-                            nextToLand.push_back(b);
-                            continue;
-                        }
-                        const int theirDeck = you.deck - b.deckOffset;
-                        if (theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
-                            continue;
-                        under.beside.push_back({ b.other->layout.getIsoLevel(float(theirDeck)), b.offset });
-                        nextTo.push_back(b);
-                    }
-                    you.walk(under, way, frameTime.asSeconds() * pace);
+                    const world::step walked = universe.walkPlayer(way, frameTime.asSeconds() * pace);
                     cameraFollows = true;
                     // stepped onto a body beside it: it is on that one now, and the screen goes with it
-                    const int onto = walking::deckUnder(under, you.position);
-                    if (onto >= 0)
-                    {
-                        const bool ontoLand = onto >= int(nextTo.size());
-                        const besideVessel& b = ontoLand ? nextToLand[size_t(onto) - nextTo.size()] : nextTo[size_t(onto)];
-                        you.position -= sf::Vector2f(b.offset);
-                        you.deck -= b.deckOffset;
-                        // its height in the other body's heights: onto terrain, the floor it stepped onto there; onto decks, the
-                        // deck's floor
-                        you.height -= double(b.deckOffset * terrainTuning::stepsPerDeck);
-                        if (ontoLand)
-                        {
-                            walking::ground there(*b.other->layout.getIsoLevel(0.f));
-                            there.land = b.other->ground.get();
-                            there.decks = b.other->layout.getLayerListSize();
-                            there.height = you.height;
-                            you.height = walking::heightAt(there, you.position);
-                            you.deck = you.deckAt(there);
-                        }
-                        else
-                            you.height = double(you.deck * terrainTuning::stepsPerDeck);
-                        you.vessel = universe.numberOf(*b.other);
-                        universe.updateActive();
-                        goSeamlessly(here, *b.other, b.offset, b.deckOffset);
-                    }
+                    if (walked.onto.other)
+                        goSeamlessly(here, *walked.onto.other, walked.onto.corner, walked.onto.turn, walked.onto.deckOffset);
                 }
                 // stepping out into space (a jetty, a collar, a frame) shows the whole stack, as it does out on the ground;
                 // walking about inside goes back to the one deck
@@ -1312,11 +1267,11 @@ int main()
         // the bodies beside this one: on the region grid with it (the station, asteroids, parked and docked ships), or docked
         // to it. drawn with it, moved onto its grid
         const std::vector<besideVessel> alongside = universe.beside(here);
-        for (const besideVessel& b : alongside)   // (one last seen turned in flight stands square now)
-            if (b.other->layout.getHeading() != 0)
+        for (const besideVessel& b : alongside)   // (one last seen turned in flight stands at its own heading now)
+            if (b.other->layout.getHeading() != b.heading)
             {
                 const sf::Vector2<double> middle = b.other->flight.centreOnGrid();
-                b.other->camera.move(turnBody(*b.other, 0, sf::Vector2f(float(middle.x), float(middle.y))));
+                b.other->camera.move(turnBody(*b.other, b.heading, sf::Vector2f(float(middle.x), float(middle.y))));
             }
         // outside: the deck and tile under the mouse
         exteriorView::stackDeck exteriorHover;
@@ -1580,7 +1535,8 @@ int main()
                 if (mine || theirDeck < 0 || theirDeck >= b.other->layout.getLayerListSize())
                     continue;
                 isometricLevel& theirs = *b.other->layout.getIsoLevel(float(theirDeck));
-                const sf::Vector2i at = hoveredTile - b.offset;
+                const sf::Vector2i at = b.apart ? theirs.tileAtWorld(mouseWorld + theirs.tileCentreWorld(sf::Vector2f(1.f, 1.f)) -
+                    shownLevel.tileCentreWorld(sf::Vector2f(b.toViewed(vec2(1.0, 1.0))))) : hoveredTile - b.offset;
                 if (!theirs.isInLevel(at) || !theirs.inArea(at) || !theirs.levelTiles[size_t(theirs.coords2TileIndex(at.x, at.y))].hasAnything())
                     continue;
                 ImGui::PushFont(fonts.panel);
@@ -1590,7 +1546,7 @@ int main()
                 ImGui::PopFont();
                 if (leftClicked)
                 {
-                    goSeamlessly(here, *b.other, b.offset, b.deckOffset);
+                    goSeamlessly(here, *b.other, b.corner, b.turn, b.deckOffset);
                     selectAfterSwitch = !HaxelPort.getBuildMode() && !deleteMode && !repairMode && !levelMode && !blueprintMaker.active() && !deckTools.active();
                     selectLevel = theirDeck;
                     selectTile = at;
@@ -1826,7 +1782,7 @@ int main()
             }
             else
             {
-                goSeamlessly(here, *exteriorHover.body, exteriorHover.offset, HaxelPort.getCurrentLevel() - exteriorHover.below - exteriorHover.deck, exteriorHover.deck);
+                goSeamlessly(here, *exteriorHover.body, exteriorHover.corner, exteriorHover.turn, HaxelPort.getCurrentLevel() - exteriorHover.below - exteriorHover.deck, exteriorHover.deck);
                 selectAfterSwitch = true;
                 selectLevel = exteriorHover.deck;
                 selectTile = exteriorTile;
@@ -2117,6 +2073,8 @@ int main()
                 youSprite.setPosition(yourDeck.tileCentreWorld(you.position) - lift);
                 youFigure.drawable = &youSprite;
                 youFigure.over = walking::tilesUnder(yourDeck, you.position, player::radius);
+                youFigure.foot = yourDeck.tileCentreWorld(you.position);
+                youFigure.footKnown = true;
                 youFigure.after = youFigure.over.empty() ? you.tile() : youFigure.over.back();
                 youLit.sprite = &youSprite;
                 youLit.normals = &youArt.normals;
@@ -2172,7 +2130,7 @@ int main()
             {
                 std::vector<gridDeck> together;
                 for (size_t k = 0; k < shown.size(); k++)
-                    together.push_back({ shown[k].level, shown[k].offset, shown[k].moved, shown[k].builtOnly, int(k) == yourShown ? &youFigure : nullptr, shown[k].ground });
+                    together.push_back({ shown[k].level, shown[k].offset, shown[k].moved, shown[k].builtOnly, int(k) == yourShown ? &youFigure : nullptr, shown[k].ground, shown[k].grid, shown[k].lift });
                 drawDecksTogether(window, together);
             }
             if (planet.on && drawnLit)
@@ -2186,7 +2144,7 @@ int main()
             const float beamTime = float(std::fmod(universe.gameSeconds(), 1000.0));
             miningView::draw(window, shownLevel, HaxelPort.getCurrentLevel(), here.mining, { 0, 0 }, 0, fullView, beamTime);
             for (const besideVessel& b : alongside)
-                miningView::draw(window, shownLevel, HaxelPort.getCurrentLevel(), b.other->mining, b.offset, b.deckOffset, fullView, beamTime);
+                miningView::draw(window, shownLevel, HaxelPort.getCurrentLevel(), b.other->mining, b.corner, b.deckOffset, fullView, beamTime, b.turn);
             // and the loose pieces and limpets flying about
             miningView::drawLoose(window, textureMaster, universe, here, HaxelPort.getCurrentLevel(), fullView, float(simulation.tickFraction()), lighting.options.enabled);
         }
