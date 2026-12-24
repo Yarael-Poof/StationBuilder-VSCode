@@ -129,16 +129,19 @@ namespace surroundings
 			//seen from a deck level with the shown one, on a body that has it (the whole stack: from any)
 			vessel* first = nullptr;
 			int deck = 0;
+			bool overLand = false;
 			for (vessel* b : _bodies)
 			{
 				const int level = int(std::lround(place.below(*b, 0))), decks = b->layout.getLayerListSize();
-				if (!_whole && (level < 0 || level >= decks))
+				//(from inside a ship in the air too, a planet's ground is all seen: it is cut at the shown deck once landed)
+				overLand = flying && b->ground && b->ground->width() > 64;
+				if (!_whole && !overLand && (level < 0 || level >= decks))
 					continue;
 				first = b;
 				deck = std::clamp(level, 0, decks - 1);
 				//a planet's ground, all of it seen: from the deck a ship lands at, however high this one flies now (another deck
 				//has the whole of it made and lit anew: a jerk at every deck on the way down)
-				if (_whole && b->ground && b->ground->width() > 64)
+				if (overLand || (_whole && b->ground && b->ground->width() > 64))
 					deck = std::clamp((_here.parking ? _here.parkDeck : 0) + _shown - b->deckOffset, 0, decks - 1);
 				break;
 			}
@@ -156,13 +159,13 @@ namespace surroundings
 			g.past = _bodies.size() == 1 && shipView::turns(*first) ? pastOf(*first) : 0.f;
 			g.whole = _whole;
 			g.roofs = _roofs;
-			g.uncut = _uncut;
+			g.uncut = _uncut || overLand;
 			g.shift = rounded(place.shiftOf(*first, deck));
 			//(toDraw leaves the colours of the deck it is seen from as they are)
 			isometricLevel& level = *first->layout.getIsoLevel(float(deck));
 			for (const int i : level.builtTiles())
 				level.levelTiles[size_t(i)].forEachObject([](tileObject* _o) { _o->setColor(sf::Color::White); });
-			g.decks = exteriorView::toDraw(*first, deck, exteriorView::stackOf(*first, deck, others, _whole, _roofs), _whole, _uncut);
+			g.decks = exteriorView::toDraw(*first, deck, exteriorView::stackOf(*first, deck, others, _whole, _roofs), _whole, g.uncut);
 			for (lighting::deck& d : g.decks)
 				d.builtOnly = true;
 			s.apart.push_back(std::move(g));

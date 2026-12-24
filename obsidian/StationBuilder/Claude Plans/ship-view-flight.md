@@ -124,6 +124,12 @@ Smooth turning between the eight headings (Mike, 2026-12-23, from a sample: "gre
 - Pipes still jump a little as one picture hands over to the other: accepted for now.
 - turning_render draws the angles and times the frames.
 
+The slow inside view (Mike, 2026-12-23), fixed. insideview_render times it against outside:
+- Landed, or parked by an asteroid, every bare tile of the land in view was gone to each frame, because the ship's own grid was
+  shown. Now only the ship's own tiles and what is built are.
+- Coming down over a planet, the ground was cut and made again at each deck. From inside a ship in the air it is now whole, as
+  from outside; it is cut at the shown deck once landed.
+
 Each step gets tests, and steps 1 to 4 get a hidden render to look at.
 
 ## Questions

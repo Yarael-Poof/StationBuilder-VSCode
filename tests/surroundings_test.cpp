@@ -1,6 +1,7 @@
 // built by CMake (tests/CMakeLists.txt): SB_GAME_DIR is the game's folder (StationBuilder/, where it runs from)
 // what is round a ship under way (surroundings.h): drawn where it really is, on the ship's grid when both stand square and
 // apart when they don't; no jump as a ship leaves, docks or parks; and how high a ship flies
+#include <algorithm>
 #include <SFML/Graphics.hpp>
 #include <cmath>
 #include <filesystem>
@@ -162,6 +163,26 @@ int main()
     ship.height = ground + 1.0;
     const lighting::shadowCaster lower = casterOnGround(look());
     check(close(over.toFloor, lower.toFloor, 1.5f), "the place under it is the same however high it flies");
+    // from inside, coming down: the ground is seen whole and from the one deck all the way (else it is made anew at each)
+    {
+        std::vector<int> seenFrom;
+        bool whole = true;
+        for (double up = 6.0; up >= 0.0; up -= 0.5)
+        {
+            ship.height = ground + up;
+            const auto m = f.centreOnGrid();
+            const sf::View view(ship.layout.getIsoLevel(0.f)->tileCentreWorld(sf::Vector2f(float(m.x), float(m.y))), sf::Vector2f(1600.f, 900.f));
+            const surroundings::scene inside = surroundings::around(w, ship, 0, false, false, false, view, 0.0);
+            for (const surroundings::group& g : inside.apart)
+                if (g.first == site)
+                {
+                    seenFrom.push_back(g.deck);
+                    whole = whole && g.uncut;
+                }
+        }
+        check(seenFrom.size() == 13 && std::count(seenFrom.begin(), seenFrom.end(), seenFrom.front()) == 13 && whole,
+            "from inside a ship coming down, the ground stays whole and drawn from one deck");
+    }
     ship.height = ground;
     check(casterOnGround(look()).strength < 0.01f, "none once it is down");
     std::cout << (failures ? std::to_string(failures) + " FAILED" : std::string("all passed")) << "\n";

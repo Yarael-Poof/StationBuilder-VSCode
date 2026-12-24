@@ -1316,21 +1316,31 @@ namespace lighting
 				right = std::min(right, sr);
 				bottom = std::min(bottom, sb);
 			}
-			//out on terrain every deck is drawn built-only and nearly all of their tiles are bare: only the ones with something
-			//on them, or someone, are gone to, in the same order as going to them all
+			//with terrain about, nearly all the tiles there are bare: of a deck drawn built-only just the ones with something on
+			//them, or someone, are gone to, and of the others (a parked ship's own, its blank grid showing) their own tiles,
+			//not the whole land's. in the same order as going to them all
 			struct stop { int y, x; size_t deck; };
 			std::vector<stop> stops;
 			bool onlyStops = false;
 			for (const deck& d : _decks)
 				onlyStops = onlyStops || d.ground;
 			for (const deck& d : _decks)
-				onlyStops = onlyStops && d.builtOnly && turning::wrap(d.level->getHeading()) == 0;
+				onlyStops = onlyStops && turning::wrap(d.level->getHeading()) == 0;
+			std::vector<size_t> entire;   //those gone all over
+			int entireLeft = right + 1, entireRight = left - 1;
 			if (onlyStops)
 			{
 				for (size_t k = 0; k < _decks.size(); k++)
 				{
 					const deck& d = _decks[k];
 					const int wide = int(d.level->getSizeW());
+					if (!d.builtOnly)
+					{
+						entire.push_back(k);
+						entireLeft = std::max(left, std::min(entireLeft, 1 + d.offset.x));
+						entireRight = std::min(right, std::max(entireRight, wide + d.offset.x));
+						continue;
+					}
 					auto add = [&](int _x, int _y) {
 						const int gx = _x + d.offset.x, gy = _y + d.offset.y;
 						if (gx >= left && gx <= right && gy >= top && gy <= bottom)
@@ -1417,8 +1427,20 @@ namespace lighting
 						}
 				};
 				if (onlyStops)
-					for (; nextStop < stops.size() && stops[nextStop].y <= gy; nextStop++)
-						visitTile(stops[nextStop].deck, sf::Vector2i(stops[nextStop].x, stops[nextStop].y));
+				{
+					auto stopsBefore = [&](int _x, size_t _deck) {
+						for (; nextStop < stops.size() && stops[nextStop].y == gy && (stops[nextStop].x < _x || (stops[nextStop].x == _x && stops[nextStop].deck < _deck)); nextStop++)
+							visitTile(stops[nextStop].deck, sf::Vector2i(stops[nextStop].x, gy));
+					};
+					for (int gx = entireLeft; gx <= entireRight; gx++)
+						for (const size_t k : entire)
+							if (const int y = gy - _decks[k].offset.y; y >= 1 && y <= int(_decks[k].level->getSizeH()))
+							{
+								stopsBefore(gx, k);
+								visitTile(k, sf::Vector2i(gx, gy));
+							}
+					stopsBefore(right + 1, 0);
+				}
 				else
 					for (int column = 0; column < order.columns(); column++)
 						for (size_t k = 0; k < _decks.size(); k++)
