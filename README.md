@@ -14,7 +14,7 @@ bases, plus a fleet of spacecraft, and build all of them in the same tile editor
 
 **Contents:** [Your first station](#your-first-station) · [Building](#building) ·
 [Simulations](#simulations) · [Ships](#ships) · [Mining](#mining) · [Planets](#planets) ·
-[Making your own content](#making-your-own-content) · [Controls](#controls) ·
+[Tech tree](#tech-tree) · [Making your own content](#making-your-own-content) · [Controls](#controls) ·
 [Compiling the game](#compiling-the-game) · [Roadmap](#roadmap)
 
 ## Your first station
@@ -39,7 +39,8 @@ With the power back on and some machines in, it can look like this:
 
 - Place floors, walls, cables, pipes, item tubes and machines tile by tile. Cables, pipes and tubes join their neighbours
   on their own, or can be given a fixed shape.
-- Machines can cover several tiles and turn with R. The preview marks their ports: power, liquid or items, in or out.
+- Machines can cover several tiles and turn with R. The preview marks their ports (power, liquid or gas,
+  items) and which way each one goes.
 - Run cables, pipes and tubes under the floor (U) to keep them out of the way.
 - Stack decks of any shape. Risers carry cables, pipes, air and item tubes between them.
 - Copy and paste any part of a station, or save it as a blueprint: a small TOML file you can share.
@@ -67,12 +68,20 @@ Everything runs on one clock, ten ticks a second, and each simulation has its ow
 - Every floored tile holds air that warms and cools. Walls insulate, and an open edge loses heat to space.
 - Heaters have thermostats. Generators give off waste heat, and give less power when they are hot.
 
-### Liquids (L)
+### Liquids and gases (L)
 
 ![The liquid view: a pump drives coolant round two heat exchangers and out to a radiator](docs/screenshots/liquid.jpg)
 
 - Pipes, pumps and tanks with real pressures and flows. The liquid carries its heat along with it.
 - Heat exchangers take heat out of a room, and radiators on the hull shed it to space.
+
+![Hydrogen being pumped from one gas tank into another, with the filling tank's pressure in the panel](docs/screenshots/gas.jpg)
+
+- Gases run in the same pipes, but keep to tanks of their own, and a network holds one liquid or one gas. A gas spreads
+  from high pressure to low, and its pressure rises as it warms.
+- A compressor packs gas into a tank, up to 5,000 kPa. Above, it is filling the marked tank with hydrogen.
+- Hydrogen and oxygen are in the game now. Engines can burn a gas and machines can use or make one, but none of the
+  game's own do yet: they are there for you to add.
 
 ### Items and machines (I)
 
@@ -101,7 +110,7 @@ and they run the same simulations. The starter ship is a bulk hauler, 30 tiles l
 
 - **Fly by hand:** stand by the flight console and press E. Flight is Newtonian, with real mass, thrust and fuel.
 - **Or give orders:** on the nav map (N), right click where the ship should go and the autopilot flies it there.
-- **Park** facing any of eight headings, or **dock** at a station's jetty to move cargo and liquids across.
+- **Park** facing any of eight headings, or **dock** at a station's jetty to move cargo, liquids and gases across.
 - **Travel** to other regions from the sector map (M): asteroid fields, ice fields, old relays and planets. It takes
   time and fuel.
 
@@ -131,6 +140,19 @@ A ship arrives in orbit. Order it to land and it goes down through the clouds an
 - Walk out of the ship and explore. Level the ground (G) to build on it; the rock you cut goes into storage.
 
 ![The hauler landed among the trees on an island](docs/screenshots/landed-isles.jpg)
+
+## Tech tree
+
+![The designer's tech tree side, showing its sample tree](docs/screenshots/tech-tree.jpg)
+
+Techs unlock things to build, ship parts, recipes, materials and kinds of region. In a new game, whatever a tech unlocks is
+locked until it is learnt, and materials you haven't learnt about show as unknown.
+
+This is the first step, so there are limits:
+
+- The game doesn't come with a tree yet, so everything is unlocked. Draw one in the
+  [designer](tools/techtree/README.md), which starts with the sample above, and save it.
+- There is no way to earn a tech yet. Debug mode (the bug button) has a switch for each one.
 
 ## Making your own content
 
