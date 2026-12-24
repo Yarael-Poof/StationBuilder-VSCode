@@ -333,6 +333,8 @@ const materialInfo* findMaterial(const std::string& _key)
 	return nullptr;
 }
 
+bool portInfo::passes(const materialInfo& _material) const { return only.empty() || only == _material.key; }
+
 const char* phaseName(materialInfo::phase _phase)
 {
 	switch (_phase)
@@ -400,14 +402,38 @@ namespace fluid
 		return _f.emissivity * stefanBoltzmann * _f.radiatingArea * (t * t * t * t - sink * sink * sink * sink);
 	}
 
+	double gasKg(const materialInfo& _gas, double _litres, double _kPa, double _celsius)
+	{
+		return _gas.kilogramsPerLitre() * _litres * _kPa / gasReferencePressure * gasReferenceKelvin / std::max(_celsius + 273.15, 1.0);
+	}
+
+	double gasPressure(const materialInfo& _gas, double _litres, double _kg, double _celsius)
+	{
+		const double full = gasKg(_gas, _litres, gasReferencePressure, _celsius);
+		return full > 0.0 ? _kg / full * gasReferencePressure : 0.0;
+	}
+
+	bool tankTakes(const fluidProperties& _tank, const materialInfo& _material)
+	{
+		return _tank.tank && _material.state == (_tank.gas ? materialInfo::phase::gas : materialInfo::phase::liquid);
+	}
+
+	double fullAmount(const fluidProperties& _tank, const materialInfo& _material)
+	{
+		return _tank.gas ? gasKg(_material, _tank.capacity, _tank.fullPressure) : _tank.capacity;
+	}
+
 	std::string summary(const fluidProperties& _f)
 	{
 		static const char* sides[4] = { "upper left", "upper right", "lower left", "lower right" };
 		char text[160];
 		if (!_f.carriesLiquid)
 			return "";
-		if (_f.tank)
-			snprintf(text, sizeof(text), "Tank: holds %.0f L (placed full)", _f.capacity);
+		const char* placed = _f.placedFull ? "placed full" : "placed empty";
+		if (_f.tank && _f.gas)
+			snprintf(text, sizeof(text), "Gas tank: %.0f L, up to %.0f kPa (%s)", _f.capacity, _f.fullPressure, placed);
+		else if (_f.tank)
+			snprintf(text, sizeof(text), "Tank: holds %.0f L (%s)", _f.capacity, placed);
 		else if (_f.pump)
 			snprintf(text, sizeof(text), "Pump: %.0f kPa, up to %.1f L/s,\n%s%s", _f.pumpHead, _f.pumpFlow,
 				_f.pumpSide >= 0 && _f.pumpSide < 4 ? "pushes " : "from its in port to its out port",
@@ -602,7 +628,7 @@ namespace recipes
 		{
 			const materialInfo* material = findMaterial(key);
 			char part[96];
-			snprintf(part, sizeof(part), "%g %s %s", amount, material && material->state == materialInfo::phase::liquid ? "L" : "kg", nameOf(key).c_str());
+			snprintf(part, sizeof(part), "%g %s %s", amount, material ? material->unit() : "kg", nameOf(key).c_str());
 			text += (text.empty() ? "" : " + ") + std::string(part);
 		}
 		return text.empty() ? "nothing" : text;

@@ -43,7 +43,7 @@ namespace
 			const materialInfo* material = findMaterial(held.material);
 			if (!material)
 				continue;
-			kg += material->state == materialInfo::phase::liquid ? held.amount * material->kilogramsPerLitre() : held.amount;
+			kg += held.amount * material->kilogramsPerUnit();
 		}
 		return kg;
 	}
@@ -411,8 +411,8 @@ double flightSystem::burnFuel(double _kg)
 		{
 			if (left <= 1e-9 || !p.fuel || p.fuelNode < 0 || !liquids)
 				continue;
-			const double kgPerLitre = std::max(p.fuel->kilogramsPerLitre(), 1e-9);
-			left -= liquids->takeLiquid(p.fuelNode, *p.fuel, left / kgPerLitre) * kgPerLitre;
+			const double kgPerUnit = std::max(p.fuel->kilogramsPerUnit(), 1e-9);
+			left -= liquids->takeLiquid(p.fuelNode, *p.fuel, left / kgPerUnit) * kgPerUnit;
 		}
 	weigh();
 	return _kg - std::max(left, 0.0);
@@ -658,7 +658,7 @@ void flightSystem::fly(double _dt)
 			const double kgWanted = share * e.newtons / e.exhaustVelocity * _dt;
 			double kgGot = 0.0;
 			if (kgWanted > 0.0 && e.fuel && e.fuelNode >= 0 && liquids)
-				kgGot = liquids->takeLiquid(e.fuelNode, *e.fuel, kgWanted / e.fuel->kilogramsPerLitre()) * e.fuel->kilogramsPerLitre();
+				kgGot = liquids->takeLiquid(e.fuelNode, *e.fuel, kgWanted / e.fuel->kilogramsPerUnit()) * e.fuel->kilogramsPerUnit();
 			newtons = kgWanted > 0.0 ? share * e.newtons * (kgGot / kgWanted) : 0.0;
 		}
 		const vec2 f = e.push * newtons;
@@ -690,7 +690,7 @@ void flightSystem::fly(double _dt)
 			const double kgWanted = askedNewtons * portion / t.exhaustVelocity * _dt;
 			double kgGot = 0.0;
 			if (t.fuel && t.fuelNode >= 0 && liquids)
-				kgGot = liquids->takeLiquid(t.fuelNode, *t.fuel, kgWanted / t.fuel->kilogramsPerLitre()) * t.fuel->kilogramsPerLitre();
+				kgGot = liquids->takeLiquid(t.fuelNode, *t.fuel, kgWanted / t.fuel->kilogramsPerUnit()) * t.fuel->kilogramsPerUnit();
 			got += portion * (kgWanted > 0.0 ? kgGot / kgWanted : 0.0) * powerShare(t);
 		}
 		force += asked * got;

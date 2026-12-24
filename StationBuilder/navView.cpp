@@ -1087,7 +1087,7 @@ float navMap::drawPanel(world& _world, const uiTheme::pin& _at, float _scale, Im
 				ImGui::PopID();
 			};
 			transfer("cargo", link->cargo, link->cargoRate, link->cargoNote, "kg/s");
-			transfer("liquid", link->liquid, link->liquidRate, link->liquidNote, "L/s");
+			transfer("pipes", link->liquid, link->liquidRate, link->liquidNote, link->movesGas ? "kg/s" : "L/s");
 			if (ImGui::Button("Undock"))
 				_world.undock(v);
 		}

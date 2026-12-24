@@ -144,6 +144,7 @@ namespace dockTuning
 {
 	const double cargoRate = 20.0;      //kg/s of solids through a dock
 	const double liquidRate = 20.0;     //L/s of liquid
+	const double gasRate = 5.0;         //kg/s of a gas, through the same pipes
 	const double climbRate = 0.5;       //decks/s a ship goes up or down
 	const double levelWithin = 80.0;    //m from its dock: it starts to come level with it
 	const double descendWithin = 25.0;  //m from where it lands: it comes down over these
@@ -169,7 +170,8 @@ struct dockLink
 	int cargo = 0;
 	int liquid = 0;
 	double cargoRate = 0.0;     //as of the last tick: kg/s, + to the ship
-	double liquidRate = 0.0;    //L/s, + to the ship
+	double liquidRate = 0.0;    //L/s, + to the ship (kg/s of a gas)
+	bool movesGas = false;      //what the pipes at the dock send is a gas
 	std::string cargoNote;      //why nothing moves, or what does
 	std::string liquidNote;
 };

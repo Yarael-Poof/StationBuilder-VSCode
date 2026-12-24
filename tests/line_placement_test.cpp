@@ -86,7 +86,7 @@ int main()
     {
         if (t.category.empty()) continue;
         visibleWalls += familyOf(t.key) && familyOf(t.key)->name == "Wall";
-        visiblePumps += t.fluid.pump;
+        visiblePumps += t.fluid.pump && t.name == "Pump";   //(a compressor is another machine)
     }
     check(visibleWalls == 1 && visiblePumps == 1 && !findTileType("wallUL")->category.empty() && !findTileType("pump")->category.empty(), "the menu shows one wall and one pump");
     std::string aliasSettings;

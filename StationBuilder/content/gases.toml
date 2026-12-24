@@ -1,0 +1,44 @@
+# Gases: tanks and a compressor for them. They run in the same pipes as liquids (liquids.toml), and a pipe network holds
+# one or the other. The pictures are the liquid tank's and the pump's for now.
+# Field reference: README.md in this folder ("Gases in a network").
+
+[material.hydrogen]
+name = "Hydrogen"
+phase = "gas"
+colour = "#f2d2e6"
+density = 0.083         # kg/m3 at 100 kPa and 20 C
+heat_capacity = 14300
+
+[material.oxygen]
+name = "Oxygen"
+phase = "gas"
+colour = "#7fd4e8"
+density = 1.31
+heat_capacity = 918
+
+[item.gasTank]
+name = "Gas tank"
+tab = "Tanks"
+art = ["tiles/blackworks/tank_0.png", "tiles/blackworks/tank_1.png", "tiles/blackworks/tank_2.png", "tiles/blackworks/tank_3.png", "tiles/blackworks/tank_4.png", "tiles/blackworks/tank_5.png", "tiles/blackworks/tank_6.png", "tiles/blackworks/tank_7.png"]
+blocked = "cannot place a tank here, it needs a floor or wall"
+fluid.tank = { litres = 2500, conductance = 5, gas = "oxygen", kpa = 5000, full = false }   # placed empty; takes any gas
+
+# The compressor: a pump that pushes much harder, to pack a gas into a tank. It pushes from its "in" face to its "out"
+# face like the pump, and gas can't run back through it.
+[item.compressor]
+name = "Compressor"
+tab = "Pipes"
+art = ["tiles/blackworks/pump_0.png", "tiles/blackworks/pump_1.png", "tiles/blackworks/pump_2.png", "tiles/blackworks/pump_3.png", "tiles/blackworks/pump_4.png", "tiles/blackworks/pump_5.png", "tiles/blackworks/pump_6.png", "tiles/blackworks/pump_7.png"]
+draw_arms = "pipe"
+blocked = "cannot place a compressor here, it needs a floor or wall"
+electrical.load = { watts = 2000 }
+fluid.pump = { kpa = 5000, flow = 200, conductance = 0.5, litres = 10 }
+thermal = { mass = 2000 }
+ports = [
+    { side = "LR", carries = "liquid", flow = "in" },
+    { side = "UL", carries = "liquid", flow = "out" },
+]
+settings = [
+    { key = "on", label = "Running", toggle = true, default = true },
+    { key = "s", label = "Speed", default = 100, min = 10, max = 100, step = 10, unit = "%" },
+]

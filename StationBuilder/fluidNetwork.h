@@ -1,6 +1,7 @@
 #pragma once
 #include <SFML/System/Vector2.hpp>
 #include <cstdint>
+#include <string>
 #include <vector>
 #include "simulation.h"
 #include "tileNetwork.h"
@@ -22,6 +23,8 @@ namespace fluidTuning
 	const double tankFullPressure = 30.0;   //kPa a full tank pushes out with (half full: half that)
 	const double referenceLeak = 1e-9;      //(L/s)/kPa from every tile to the reference, so the matrix always solves
 	const double startTemperature = 20.0;   //C: the liquid in a newly placed tank
+	const double gasPullRatio = 50.0;       //gas: a pump pushes with at most this many times the pressure at its inlet
+	const double gasStillSpeed = 0.01;      //L/s (at 100 kPa) of a gas that counts as still
 	const double portConductance = 1.0;     //(L/s)/kPa through a machine's liquid port when it has no fluid behaviour of its own
 }
 
@@ -30,7 +33,7 @@ enum class fluidState
 {
 	noLiquid,    //no tank, or its tanks are empty
 	notEnough,   //its tanks don't hold enough to fill its pipes, pumps and exchangers: nothing flows
-	filled,      //full: pumps can move liquid round it
+	filled,      //full: pumps can move liquid round it (or it holds a gas, which flows however little there is)
 	mixed        //its tanks hold different liquids: nothing flows until they are separated or one is drained
 };
 const char* fluidStateName(fluidState _state);
@@ -42,9 +45,14 @@ struct fluidTank
 	tileObject* object = nullptr;  //the placed tank: its liquid and contents are kept on it (and saved with it)
 	const materialInfo* liquid = nullptr;   //what it holds, nullptr when empty
 	double capacity = 0.0;         //L
-	double contents = 0.0;         //L in it, counting what it lends to fill the network's pipes
+	double contents = 0.0;         //L in it (kg of a gas), counting what it lends to fill the network's pipes
+	bool gas = false;              //a gas tank: takes any gas and no liquid (a liquid tank: any liquid and no gas)
+	double fullPressure = 0.0;     //a gas tank: kPa it is full at
+	double room = 0.0;             //a gas tank: L its gas spreads through, its own and its share of the pipes'
+	double pressure = 0.0;         //a gas tank: kPa in it (from nothing: 0 is empty space)
+	double fill() const;           //0..1: how full it is, a gas tank by its pressure
 	double free = 0.0;             //L left once its share of the pipes is filled: what sets its pressure
-	double outflow = 0.0;          //L/s out of it into the network (negative: filling up)
+	double outflow = 0.0;          //L/s (kg/s of a gas) out of it into the network (negative: filling up)
 	bool blocked = false;          //empty and asked to give, or full and asked to take: shut for this tick
 };
 
@@ -65,7 +73,10 @@ struct fluidPump
 	double speed = 1.0;            //its Speed setting, 0..1
 	double powerFraction = 0.0;    //how much of its rated electrical power it is getting, 0..1
 	double head = 0.0;             //kPa it is actually pushing with: rated x speed x power, 0 when off
-	double flow = 0.0;             //L/s through it in the direction it pushes
+	double flow = 0.0;             //L/s (kg/s of a gas) through it in the direction it pushes
+	//with a gas: pushing with all it has, held back by how little is at its inlet (thin), or shut, as gas never runs back
+	//through a pump
+	enum class gasMode { push, thin, shut } mode = gasMode::push;
 };
 
 struct fluidExchanger
@@ -92,6 +103,9 @@ struct fluidRadiator
 //flows (pumps push along their link, tanks push by how full they are), moves liquid between tanks, then solves
 //the liquid's temperatures: heat is carried along with the flow, and heat exchangers trade it with their tile's
 //air. that heat reaches the thermal simulation through tileHeatSource
+//a network can hold a gas instead, in gas tanks. a gas needs no filling: it spreads through the tanks and pipes however
+//little there is, at a pressure set by how many kg are in how many litres and by its temperature, and it flows from high
+//pressure to low (solveGas). amounts and flows of a gas are in kg and kg/s. a gas and a liquid joined up are "mixed"
 class fluidNetwork : public simulationSystem, public tileHeatSource
 {
 public:
@@ -110,14 +124,20 @@ public:
 	const materialInfo* islandLiquidType(int _island) const;
 	//every liquid in a network's tanks: one normally, two or more when mixed
 	std::vector<const materialInfo*> islandLiquidTypes(int _island) const;
-	//J/K a litre of a network's liquid takes per degree
-	double islandHeatPerLitre(int _island) const;
+	bool islandHoldsGas(int _island) const;
+	//J/K a litre of a network's liquid (a kg of its gas) takes per degree
+	double islandHeatPerUnit(int _island) const;
 	double islandLiquid(int _island) const;   //L in its tanks
 	double islandNeeds(int _island) const;    //L its pipes, pumps and exchangers hold
 	double pressure(int _node) const;         //kPa
 	double liquidTemperature(int _node) const;
-	double flow(int _edge) const;             //L/s from the edge's a to its b
-	//L of liquid on a tile: what its pipes, pumps and exchangers hold (when full) plus its tanks' contents
+	double flow(int _edge) const;             //L/s (kg/s of a gas) from the edge's a to its b
+	//a flow in words for the network _node is on: "1.30 L/s", or "4.20 g/s" of a gas; and whether it is as good as none
+	std::string flowText(int _node, double _flow) const;
+	bool still(int _node, double _flow) const;
+	//what a tank holds in words: "850 of 1000 L", "2.10 kg, 640 of 1000 kPa"
+	static std::string amountText(const fluidTank& _tank);
+	//L of liquid (kg of gas) on a tile: what its pipes, pumps and exchangers hold (when full) plus its tanks' contents
 	double liquidOnNode(int _node) const;
 	const std::vector<fluidTank>& tanks() const { return tankList; }
 	const std::vector<fluidPump>& pumps() const { return pumpList; }
@@ -127,7 +147,7 @@ public:
 	double totalRadiated() const;
 	//W from the liquid into the air on a tile, all its exchangers together (negative: the air warms the liquid)
 	double heatToAir(int _node) const;
-	double totalLiquid() const;               //L in every tank
+	double totalLiquid() const;               //L of liquid in every tank
 
 	//the exchangers' heat, for the thermal simulation
 	void forEachTileHeat(const std::function<void(int, sf::Vector2i, double)>& _add) const override;
@@ -137,10 +157,12 @@ public:
 	void setTankContents(int _tank, double _litres);
 
 	//a machine's liquid port on _node: takes up to _litres of _liquid from its network's tanks. only a full network of
-	//that liquid gives any, and only what its tanks hold beyond filling the pipes. returns the litres taken
+	//that liquid gives any, and only what its tanks hold beyond filling the pipes. returns the litres taken. a gas is the
+	//same in kg, from the nearest tanks first, and through a pump only from the side it pulls from
 	double takeLiquid(int _node, const materialInfo& _liquid, double _litres);
 	//puts up to _litres of _liquid into its network's tanks, as far as they have room: a network of that liquid, or one
-	//with no liquid yet (never a mixed one). returns the litres put in
+	//with no liquid yet (never a mixed one). returns the litres put in. a gas is the same in kg, into gas tanks up to their
+	//full pressure, the nearest first, and through a pump only the way it pushes
 	double putLiquid(int _node, const materialInfo& _liquid, double _litres);
 
 private:
@@ -155,6 +177,11 @@ private:
 	void storeTanks();
 	void drivePumps();
 	void solveFlow(double _dt);
+	//a gas's pressures and flows, over the networks that hold one
+	void solveGas(double _dt);
+	//the gas tanks a machine's port on _node reaches, nearest first: across a pump only the way it pushes (_giving) or
+	//the way it pulls
+	std::vector<int> gasTanksFrom(int _node, bool _giving) const;
 	void solveTemperatures(double _dt);
 	double airTemperature(int _node) const;   //NaN when the tile has no air
 
@@ -174,6 +201,7 @@ private:
 	std::vector<double> needs, liquid;     //per island, L
 	std::vector<std::vector<const materialInfo*>> liquidTypes;   //per island: the liquids in its tanks
 	std::vector<double> pressures, temps, flows;
+	std::vector<double> gasPressures;      //per node, kPa: a gas's as of the last tick
 	std::vector<fluidTank> tankList;
 	std::vector<fluidPump> pumpList;
 	std::vector<fluidExchanger> exchangerList;
@@ -181,6 +209,10 @@ private:
 
 	nodalSolver<double> flowSolver;
 	bool flowFactorised = false;
+	nodalSolver<double> gasSolver;
+	bool gasFactorised = false;
+	std::vector<double> gasFactorKey;      //the tanks, pumps and temperatures it was factorised with
+	std::vector<int> edgePump;             //per edge, the pump that pushes along it, -1 for none
 	std::vector<bool> flowFactorKey;       //which tanks were open (and which islands full) when it was factorised
 	nodalSolver<double> heatSolver;
 	std::vector<double> heatFactorKey;     //the flows and capacities it was factorised with

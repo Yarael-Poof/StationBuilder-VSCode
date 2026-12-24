@@ -325,7 +325,8 @@ namespace contentWriter
 		const fluidProperties& f = _t.fluid;
 		if (f.tank)
 			line("fluid.tank", inlineTable({ { "litres", number(f.capacity) }, { "conductance", number(f.conductance) },
-				{ "liquid", f.liquid.empty() ? "" : quoted(f.liquid) } }));
+				{ f.gas ? "gas" : "liquid", f.liquid.empty() ? "" : quoted(f.liquid) }, { "kpa", f.gas ? number(f.fullPressure) : "" },
+				{ "full", f.placedFull ? "" : "false" } }));
 		else if (f.pump)
 			line("fluid.pump", inlineTable({ { "pushes", f.pumpSide >= 0 ? quoted(sideName(f.pumpSide)) : "" }, { "kpa", number(f.pumpHead) },
 				{ "flow", number(f.pumpFlow) }, { "conductance", number(f.conductance) }, { "litres", unlessZero(f.volume) } }));
@@ -397,7 +398,8 @@ namespace contentWriter
 			for (const portInfo& port : _t.ports)
 				lines.push_back("    " + inlineTable({ { "tile", "[" + std::to_string(port.cell.x) + ", " + std::to_string(port.cell.y) + "]" },
 					{ "side", quoted(sideName(port.side)) }, { "carries", quoted(portKindName(port.carries)) },
-					{ "flow", port.flow == portInfo::direction::both ? "" : quoted(portFlowName(port.flow)) } }) + ",");
+					{ "flow", port.flow == portInfo::direction::both ? "" : quoted(portFlowName(port.flow)) },
+					{ "only", port.only.empty() ? "" : quoted(port.only) } }) + ",");
 			lines.push_back("]");
 		}
 		std::vector<std::string> settingLines;

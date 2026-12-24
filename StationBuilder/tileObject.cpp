@@ -143,9 +143,10 @@ bool tileObject::holdsContents() const
 
 std::vector<tileObject::heldMaterial> tileObject::defaultContents() const
 {
-	//a tank is placed full of its liquid
-	if (holdsContents() && findMaterial(type->fluid.liquid) && type->fluid.capacity > 0.0)
-		return { heldMaterial{ type->fluid.liquid, type->fluid.capacity } };
+	//a tank is placed full of its liquid or gas (unless its item says empty)
+	const materialInfo* filling = holdsContents() && type->fluid.placedFull ? findMaterial(type->fluid.liquid) : nullptr;
+	if (filling && fluid::tankTakes(type->fluid, *filling) && type->fluid.capacity > 0.0)
+		return { heldMaterial{ type->fluid.liquid, fluid::fullAmount(type->fluid, *filling) } };
 	return {};
 }
 
@@ -296,18 +297,19 @@ bool tileObject::applySettingsText(const std::string& _text)
 					(output ? produced : held).push_back(heldMaterial{ material, amount });
 				continue;
 			}
-			//a tank holds one liquid (litres); storage holds solids (kg)
+			//a tank holds one liquid (litres) or gas (kg); storage holds solids (kg)
 			const bool tank = holdsContents() && type->fluid.tank;
 			const bool store = holdsContents() && type->storage.isStore();
-			const materialInfo::phase wanted = tank ? materialInfo::phase::liquid : materialInfo::phase::solid;
-			if (!(tank || store) || !known || known->state != wanted || !parsed)
+			const bool right = known && (tank ? fluid::tankTakes(type->fluid, *known) : known->state == materialInfo::phase::solid);
+			if (!(tank || store) || !right || !parsed)
 			{
 				std::cout << "[WARN] " << tileTextureKey << ": ignored what it held, '" << entry << "'\n";
 				allGood = false;
 				continue;
 			}
 			if (tank && amount > 0.0)
-				held = { heldMaterial{ material, std::min(amount, type->fluid.capacity) } };
+				//(a cold gas packs tighter, so a gas tank may hold more kg than fills it at 20 C)
+				held = { heldMaterial{ material, std::min(amount, fluid::fullAmount(type->fluid, *known) * (type->fluid.gas ? 4.0 : 1.0)) } };
 			if (store && amount > 0.0 && storage::put(*this, *known, amount) < amount - 1e-9)
 			{
 				std::cout << "[WARN] " << tileTextureKey << ": not all of '" << entry << "' fits in it any more\n";

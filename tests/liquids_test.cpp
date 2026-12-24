@@ -181,7 +181,7 @@ int main()
         station sc(&tm); buildRing(sc, "coolantTank", "exchanger");
         fluidNetwork fw(sw, nullptr), fc(sc, nullptr);   // no air temperatures: the exchangers see 20 C
         fw.tick(dt); fc.tick(dt);
-        check(std::abs(fw.islandHeatPerLitre(0) - 4180.0) < 1e-9 && std::abs(fc.islandHeatPerLitre(0) - 3531.0) < 1e-9, "the networks: 4180 and 3531 J/K per litre");
+        check(std::abs(fw.islandHeatPerUnit(0) - 4180.0) < 1e-9 && std::abs(fc.islandHeatPerUnit(0) - 3531.0) < 1e-9, "the networks: 4180 and 3531 J/K per litre");
         for (fluidNetwork* fl : { &fw, &fc })
             for (int n = 0; n < int(fl->network().nodes().size()); n++) fl->setLiquidTemperature(n, 60.0);
         const double w0 = heatIn(fw), c0 = heatIn(fc);
@@ -225,8 +225,8 @@ int main()
         content::reload(cases + "/hot", st, arts);
         fs::current_path(before);
         fl.tick(dt);
-        check(std::abs(fl.islandHeatPerLitre(0) - 2000.0 * 1070.0 / 1000.0) < 1e-9 && objectOn(st, 1, 2, "coolantTank")->amountOf("coolant") > 900,
-            "F5 with coolant at 2000 J/(kg K): the network carries " + f(fl.islandHeatPerLitre(0), 0) + " J/K per litre now, its tank still full of coolant");
+        check(std::abs(fl.islandHeatPerUnit(0) - 2000.0 * 1070.0 / 1000.0) < 1e-9 && objectOn(st, 1, 2, "coolantTank")->amountOf("coolant") > 900,
+            "F5 with coolant at 2000 J/(kg K): the network carries " + f(fl.islandHeatPerUnit(0), 0) + " J/K per litre now, its tank still full of coolant");
         fixedSizes::load(SB_WORK_DIR "/liquids_sizes");
     }
 

@@ -63,6 +63,8 @@ namespace electrical
 	std::string summary(const electricalProperties& _properties);
 }
 
+struct materialInfo;
+
 //what an item does in the fluid (coolant) simulation. every fluid item holds liquid and links its tile to
 //neighbouring tiles that also hold one, so pumps, tanks and heat exchangers sit in a pipe run as part of it
 struct fluidProperties
@@ -79,7 +81,10 @@ struct fluidProperties
 	//tank: holds up to capacity L, and is placed full
 	bool tank = false;
 	double capacity = 0.0;
-	std::string liquid;             //tanks: the liquid material a newly placed one is full of (content: fluid.tank.liquid)
+	std::string liquid;             //tanks: the liquid or gas material a newly placed one is full of (content: fluid.tank.liquid or .gas)
+	bool gas = false;               //a gas tank: takes any gas, never a liquid (and a liquid tank never a gas)
+	double fullPressure = 0.0;      //a gas tank: kPa it is full at (content: fluid.tank.kpa)
+	bool placedFull = true;         //tanks: false, a new one is empty (content: fluid.tank.full)
 	//heat exchanger: moves heat between its tile's air and the liquid, W/K
 	double exchange = 0.0;
 	//a pipe riser: as well as its neighbours, it links through the floor to a pipe riser on the same tile of the
@@ -105,6 +110,16 @@ namespace fluid
 	const double stefanBoltzmann = 5.670374419e-8;   //W/(m2 K4)
 	//W a radiator sheds to space with its liquid at _celsius (negative if it were colder than space)
 	double radiatedWatts(const fluidProperties& _properties, double _celsius);
+	//gas: a material's density is its density at this pressure and temperature, and it takes more or less room as either changes
+	const double gasReferencePressure = 100.0;   //kPa
+	const double gasReferenceKelvin = 293.15;    //20 C
+	//kg of a gas in _litres at a pressure (kPa, from nothing: 0 is empty space) and temperature, and the pressure so many kg make
+	double gasKg(const materialInfo& _gas, double _litres, double _kPa, double _celsius = 20.0);
+	double gasPressure(const materialInfo& _gas, double _litres, double _kg, double _celsius = 20.0);
+	//whether a tank can hold a material (a liquid in a liquid tank, a gas in a gas one), and how much fills it: L, or kg of a
+	//gas at 20 C
+	bool tankTakes(const fluidProperties& _tank, const materialInfo& _material);
+	double fullAmount(const fluidProperties& _tank, const materialInfo& _material);
 	//short description for the build menu preview, e.g. "Tank: holds 1000 L (placed full)". "" if not a fluid item
 	std::string summary(const fluidProperties& _properties);
 }
@@ -160,7 +175,7 @@ struct recipeInfo
 {
 	std::string name;
 	double seconds = 1.0;                                     //one cycle at full power
-	std::vector<std::pair<std::string, double>> inputs;       //material key, amount a cycle: kg of a solid, L of a liquid
+	std::vector<std::pair<std::string, double>> inputs;       //material key, amount a cycle: kg of a solid or gas, L of a liquid
 	std::vector<std::pair<std::string, double>> outputs;
 	double heat = 0.0;                                        //W it gives off while working, as well as what its power becomes
 };
@@ -200,19 +215,21 @@ struct portInfo
 	int side = 0;                   //the face of that tile it is on: 0 UL, 1 UR, 2 LL, 3 LR
 	kind carries = kind::liquid;
 	direction flow = direction::both;
+	std::string only;               //a liquid port: the one liquid or gas it passes (content: only), "" for any
+	bool passes(const materialInfo& _material) const;
 };
 const char* portKindName(portInfo::kind _kind);
 const char* portFlowName(portInfo::direction _flow);
 
 //a ship's main engine (content: engine = { newtons, exhaust_velocity, fuel, pushes }): it pushes the ship towards one
-//side of its grid (pushes, unturned: "UL", "UR", "LL" or "LR"; R turns it), burning fuel, a liquid it takes through its
+//side of its grid (pushes, unturned: "UL", "UR", "LL" or "LR"; R turns it), burning fuel, a liquid or gas it takes through its
 //liquid port, at newtons / exhaust_velocity kg/s. its power (electrical.load) is only drawn while it fires. with no
 //fuel it is electric: it runs on its power alone (full thrust at full power), burning nothing
 struct engineProperties
 {
 	double newtons = 0.0;          //full thrust
 	double exhaustVelocity = 0.0;  //m/s: how far a kg of fuel goes (the rocket equation's v_e); unused when electric
-	std::string fuel;              //the liquid it burns (a material's key); "" = electric
+	std::string fuel;              //the liquid or gas it burns (a material's key); "" = electric
 	int pushes = 0;                //0 UL, 1 UR, 2 LL, 3 LR, unturned
 	bool isEngine() const { return newtons > 0.0; }
 	bool electric() const { return fuel.empty(); }
@@ -386,6 +403,12 @@ struct materialInfo
 	double heatPerLitre() const { return heatCapacity * density / 1000.0; }
 	//kg in one litre
 	double kilogramsPerLitre() const { return density / 1000.0; }
+	//what goes in pipes and tanks
+	bool isFluid() const { return state != phase::solid; }
+	//amounts are kept in L of a liquid, and in kg of a solid or a gas: what one of them is called, weighs and takes to warm
+	const char* unit() const { return state == phase::liquid ? "L" : "kg"; }
+	double kilogramsPerUnit() const { return state == phase::liquid ? kilogramsPerLitre() : 1.0; }
+	double heatPerUnit() const { return state == phase::liquid ? heatPerLitre() : heatCapacity; }
 };
 const char* phaseName(materialInfo::phase _phase);
 

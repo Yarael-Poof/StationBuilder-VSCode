@@ -358,7 +358,16 @@ namespace
 				const double capacity = q.number("litres", 100.0, true, 0.0, unlimited, true);
 				const double g = q.number("conductance", 1.0, true, 0.0, unlimited, true);
 				_f = fluid::tank(capacity, g);
-				_f.liquid = q.text("liquid", "");   //checked against the materials once they are all read
+				//gas = "oxygen": a gas tank, full at kpa. both are checked against the materials once they are all read
+				_f.gas = q.has("gas");
+				if (_f.gas && q.has("liquid"))
+					q.fieldError("gas", "a tank holds a liquid or a gas, not both");
+				_f.liquid = q.text(_f.gas ? "gas" : "liquid", "", _f.gas);
+				if (_f.gas)
+					_f.fullPressure = q.number("kpa", 1000.0, false, 0.0, unlimited, true);
+				else if (q.has("kpa"))
+					q.fieldError("kpa", "only a gas tank (gas = \"...\") has a pressure it is full at");
+				_f.placedFull = q.flag("full", true);
 			}
 			else if (name == "exchanger")
 			{
@@ -512,6 +521,16 @@ namespace
 				else if (!carries.empty())
 					q.fieldError("carries", "must be \"power\", \"liquid\" or \"items\"");
 				const std::string flow = q.text("flow", "both");
+				//only = "oxygen": the one liquid or gas it passes
+				port.only = q.text("only", "");
+				if (!port.only.empty())
+				{
+					const materialInfo* passed = findMaterial(port.only);
+					if (port.carries != portInfo::kind::liquid)
+						q.fieldError("only", "only liquid ports (carries = \"liquid\") can say what they pass");
+					else if (!passed || passed->removed || !passed->isFluid())
+						q.fieldError("only", "\"" + port.only + "\" isn't a liquid or gas material");
+				}
 				if (flow == "in")
 					port.flow = portInfo::direction::in;
 				else if (flow == "out")
@@ -604,15 +623,10 @@ namespace
 						q.fieldError(field, "\"" + key + "\" isn't a material");
 						continue;
 					}
-					if (material->state == materialInfo::phase::gas)
-					{
-						q.fieldError(field, "\"" + key + "\" is a gas: machines take and give solids and liquids only");
-						continue;
-					}
 					const double amount = value.value<double>().value_or(0.0);
 					if (!value.is_number() || !std::isfinite(amount) || amount <= 0.0)
 					{
-						q.fieldError(field + "." + key, "must be a number above 0 (kg of a solid, L of a liquid, each cycle)");
+						q.fieldError(field + "." + key, "must be a number above 0 (kg of a solid or gas, L of a liquid, each cycle)");
 						continue;
 					}
 					(output ? recipe.outputs : recipe.inputs).push_back({ key, amount });
@@ -626,7 +640,7 @@ namespace
 	}
 
 	//a machine that makes things has to be able to get its inputs and give its outputs: a solid through an item port, a
-	//liquid through a liquid port, each facing the right way
+	//liquid or gas through a liquid port, each facing the right way
 	void checkRecipes(fieldReader& _r, const tileTypeInfo& _type)
 	{
 		if (_type.recipes.empty())
@@ -635,9 +649,9 @@ namespace
 			_r.error("recipe: an item makes things or stores them, not both (its buffers hold its inputs and outputs)");
 		if (_type.fluid.tank || _type.fluid.pump)
 			_r.error("recipe: a tank or pump can't make things too: give the machine liquid ports instead");
-		auto hasPort = [&](portInfo::kind _kind, bool _output) {
+		auto hasPort = [&](portInfo::kind _kind, bool _output, const materialInfo& _material) {
 			return std::any_of(_type.ports.begin(), _type.ports.end(), [&](const portInfo& _p) {
-				return _p.carries == _kind && _p.flow != (_output ? portInfo::direction::in : portInfo::direction::out);
+				return _p.carries == _kind && _p.flow != (_output ? portInfo::direction::in : portInfo::direction::out) && _p.passes(_material);
 			});
 		};
 		std::set<std::string> reported;
@@ -653,12 +667,28 @@ namespace
 					const bool solid = material->state == materialInfo::phase::solid;
 					const portInfo::kind needs = solid ? portInfo::kind::items : portInfo::kind::liquid;
 					const std::string what = std::string(solid ? "an item" : "a liquid") + " port with flow = \"" + (output ? "out" : "in") + "\" or \"both\"";
-					if (!hasPort(needs, output) && reported.insert(what).second)
+					if (!hasPort(needs, output, *material) && reported.insert(what).second)
 						_r.error("recipe[" + std::to_string(i) + "]." + (output ? "out" : "in") + ": " + material->name + " is a " +
-							(solid ? "solid" : "liquid") + ": the machine needs " + what + " to " + (output ? "give" : "take") + " it");
+							phaseName(material->state) + ": the machine needs " + what + " to " + (output ? "give" : "take") + " it");
 				}
 			}
+			//two liquids or gases out: a port that passes either fills whatever pipes are empty with the first of them
+			const int fluidsOut = int(std::count_if(_type.recipes[i].outputs.begin(), _type.recipes[i].outputs.end(), [](const auto& _o) {
+				const materialInfo* m = findMaterial(_o.first);
+				return m && m->isFluid();
+			}));
+			const bool open = std::any_of(_type.ports.begin(), _type.ports.end(), [](const portInfo& _p) {
+				return _p.carries == portInfo::kind::liquid && _p.flow != portInfo::direction::in && _p.only.empty();
+			});
+			if (fluidsOut > 1 && open && reported.insert("only").second)
+				_r.warn("recipe[" + std::to_string(i) + "].out: it gives more than one liquid or gas: say which goes out of each liquid port with only = \"<material>\", or one may fill the other's pipes");
 		}
+	}
+
+	//a tank that names something it can't hold
+	std::string tankMaterialError(const fluidProperties& _tank)
+	{
+		return std::string("fluid.tank.") + (_tank.gas ? "gas" : "liquid") + ": \"" + _tank.liquid + "\" isn't a " + (_tank.gas ? "gas" : "liquid") + " material";
 	}
 
 	//one [item.<key>] table into _type. true if it had no errors
@@ -993,8 +1023,8 @@ namespace
 			const materialInfo* material = findMaterial(fuel);
 			if (!material)
 				r.fieldError(field + ".fuel", "\"" + fuel + "\" is not a material in the content files");
-			else if (material->state != materialInfo::phase::liquid)
-				r.fieldError(field + ".fuel", material->name + " is a solid: fuel has to be a liquid (it comes through a pipe)");
+			else if (!material->isFluid())
+				r.fieldError(field + ".fuel", material->name + " is a solid: fuel has to be a liquid or a gas (it comes through a pipe)");
 			const bool hasLiquidIn = std::any_of(_type.ports.begin(), _type.ports.end(), [](const portInfo& _p) {
 				return _p.carries == portInfo::kind::liquid && _p.flow != portInfo::direction::out;
 			});
@@ -1157,8 +1187,8 @@ namespace content
 		if (_into.fluid.tank && !_into.fluid.liquid.empty())
 		{
 			const materialInfo* liquid = findMaterial(_into.fluid.liquid);
-			if (!liquid || liquid->removed || liquid->state != materialInfo::phase::liquid)
-				messages.push_back({ true, _where, "fluid.tank.liquid: \"" + _into.fluid.liquid + "\" isn't a liquid material" });
+			if (!liquid || liquid->removed || !fluid::tankTakes(_into.fluid, *liquid))
+				messages.push_back({ true, _where, tankMaterialError(_into.fluid) });
 		}
 		return messages;
 	}
@@ -1385,7 +1415,7 @@ namespace content
 			fluidProperties& f = readItems[i].fluid;
 			if (!f.tank)
 				continue;
-			if (f.liquid.empty())
+			if (f.liquid.empty() && !f.gas)
 			{
 				if (defaultLiquid)
 					f.liquid = defaultLiquid->key;
@@ -1397,9 +1427,9 @@ namespace content
 				continue;
 			}
 			const materialInfo* chosen = findMaterial(f.liquid);
-			if (!chosen || chosen->removed || chosen->state != materialInfo::phase::liquid)
+			if (!chosen || chosen->removed || !fluid::tankTakes(f, *chosen))
 			{
-				result.messages.push_back({ true, readItems[i].origin, "fluid.tank.liquid: \"" + f.liquid + "\" isn't a liquid material" });
+				result.messages.push_back({ true, readItems[i].origin, tankMaterialError(f) });
 				readOk[i] = false;
 			}
 		}

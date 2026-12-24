@@ -107,11 +107,17 @@ void processingSystem::moveLiquids(processorState& _state, double _dt)
 {
 	_state.liquidIn = 0.0;
 	_state.liquidOut = 0.0;
+	_state.gasIn = 0.0;
+	_state.gasOut = 0.0;
 	if (!liquids)
 		return;
 	tileObject& machine = *_state.machine;
 	const recipeInfo* recipe = recipes::current(machine);
-	const double perPort = processingTuning::liquidRate * _dt;
+	//each port moves so much a tick: the share of it left is what the next material gets
+	auto mostOf = [&](const materialInfo& _m) { return (_m.state == materialInfo::phase::gas ? processingTuning::gasRate : processingTuning::liquidRate) * _dt; };
+	auto count = [&](const materialInfo& _m, double _amount, double& _liquid, double& _gas) {
+		(_m.state == materialInfo::phase::gas ? _gas : _liquid) += _amount / _dt;
+	};
 	for (const portInfo& port : footprint::turnedPorts(*machine.type, machine.turns()))
 	{
 		if (port.carries != portInfo::kind::liquid)
@@ -119,38 +125,38 @@ void processingSystem::moveLiquids(processorState& _state, double _dt)
 		const int node = liquids->network().nodeAt(_state.level, machine.origin + port.cell);
 		if (node < 0)
 			continue;
-		//in: the liquids its recipe takes, as far as its input buffer has room
+		//in: the liquids and gases its recipe takes, as far as its input buffer has room
 		if (port.flow != portInfo::direction::out && recipe)
 		{
-			double budget = perPort;
+			double budget = 1.0;
 			for (const auto& [key, amount] : recipe->inputs)
 			{
 				const materialInfo* material = findMaterial(key);
-				if (!material || material->state != materialInfo::phase::liquid || budget <= 0.0)
+				if (!material || !material->isFluid() || !port.passes(*material) || budget <= 0.0)
 					continue;
-				const double want = std::min(budget, recipes::inputRoom(machine, *material));
+				const double want = std::min(budget * mostOf(*material), recipes::inputRoom(machine, *material));
 				const double got = want > 1e-9 ? liquids->takeLiquid(node, *material, want) : 0.0;
 				recipes::putInput(machine, *material, got);
-				budget -= got;
-				_state.liquidIn += got / _dt;
+				budget -= got / mostOf(*material);
+				count(*material, got, _state.liquidIn, _state.gasIn);
 			}
 		}
-		//out: any liquid in its output buffer, as far as the network's tanks take it
+		//out: any liquid or gas in its output buffer, as far as the network's tanks take it
 		if (port.flow != portInfo::direction::in)
 		{
-			double budget = perPort;
+			double budget = 1.0;
 			std::vector<std::pair<std::string, double>> waiting;
 			for (const tileObject::heldMaterial& held : machine.outputs())
 				waiting.push_back({ held.material, held.amount });
 			for (const auto& [key, amount] : waiting)
 			{
 				const materialInfo* material = findMaterial(key);
-				if (!material || material->state != materialInfo::phase::liquid || budget <= 0.0)
+				if (!material || !material->isFluid() || !port.passes(*material) || budget <= 0.0)
 					continue;
-				const double put = liquids->putLiquid(node, *material, std::min(budget, amount));
+				const double put = liquids->putLiquid(node, *material, std::min(budget * mostOf(*material), amount));
 				recipes::takeOutput(machine, key, put);
-				budget -= put;
-				_state.liquidOut += put / _dt;
+				budget -= put / mostOf(*material);
+				count(*material, put, _state.liquidOut, _state.gasOut);
 			}
 		}
 	}

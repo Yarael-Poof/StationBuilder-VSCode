@@ -35,13 +35,6 @@ namespace
 		const sf::Vector2i right = _window.mapCoordsToPixel(sf::Vector2f(64.f, 0.f));
 		return std::hypot(float(right.x - left.x), float(right.y - left.y));
 	}
-	//"0.25 L/s", "1.30 L/s"
-	std::string flowText(double _litresPerSecond)
-	{
-		char text[32];
-		snprintf(text, sizeof(text), "%.2f L/s", _litresPerSecond);
-		return text;
-	}
 	const ImU32 mixedColour = IM_COL32(230, 40, 40, 255);
 	//"Water", "Water + Coolant" (mixed), "no liquid"
 	std::string liquidNames(const fluidNetwork& _fluid, int _island)
@@ -49,7 +42,7 @@ namespace
 		std::string names;
 		for (const materialInfo* liquid : _fluid.islandLiquidTypes(_island))
 			names += (names.empty() ? "" : " + ") + progression::nameOf(*liquid);
-		return names.empty() ? "no liquid" : names;
+		return names.empty() ? "nothing in it" : names;
 	}
 	//a coloured square followed by text, in a panel
 }
@@ -110,11 +103,14 @@ namespace fluidView
 			drawList->AddLine(from, to, pipeOutline, lineWidth + 2.f);
 			drawList->AddLine(from, to, full ? toImGui(thermalView::temperatureColour(t)) : noLiquidColour, lineWidth);
 			const double q = _fluid.flow(e);
-			if (!full || std::abs(q) < 1e-4)
+			if (!full || _fluid.still(edges[e].a, q))
 				continue;
 			const ImVec2 start = q > 0.0 ? from : to;
 			const ImVec2 end = q > 0.0 ? to : from;
-			const double speed = 0.4 + 1.2 * std::min(std::abs(q), 2.0);   //tile lengths per second
+			//(a gas: by its litres at 100 kPa, which run ten times as fast as a liquid's for the same look)
+			const materialInfo* gas = _fluid.islandHoldsGas(nodes[edges[e].a].island) ? _fluid.islandLiquidType(nodes[edges[e].a].island) : nullptr;
+			const double litres = gas ? 0.1 * std::abs(q) / gas->kilogramsPerLitre() : std::abs(q);
+			const double speed = 0.4 + 1.2 * std::min(litres, 2.0);   //tile lengths per second
 			for (double offset : { 0.0, 0.5 })
 			{
 				const float s = float(std::fmod(_animationSeconds * speed + offset, 1.0));
@@ -158,7 +154,7 @@ namespace fluidView
 			const float width = std::max(4.f, tilePixels * 0.08f), height = tilePixels * 0.45f;
 			const ImVec2 topLeft(centre.x + tilePixels * 0.22f, centre.y - height * 0.8f);
 			const ImVec2 bottomRight(topLeft.x + width, topLeft.y + height);
-			const float fill = float(std::clamp(tank.contents / tank.capacity, 0.0, 1.0));
+			const float fill = float(tank.fill());
 			drawList->AddRectFilled(ImVec2(topLeft.x - 1.f, topLeft.y - 1.f), ImVec2(bottomRight.x + 1.f, bottomRight.y + 1.f), IM_COL32(0, 0, 0, 230));
 			drawList->AddRectFilled(ImVec2(topLeft.x, bottomRight.y - height * fill), bottomRight, tank.liquid ? toImGui(tank.liquid->colour) : IM_COL32(70, 160, 255, 255));
 		}
@@ -261,7 +257,7 @@ namespace fluidView
 		}
 		double capacity = 0.0;
 		for (const fluidTank& tank : _fluid.tanks())
-			capacity += tank.capacity;
+			capacity += tank.gas ? 0.0 : tank.capacity;
 		int running = 0;
 		for (const fluidPump& pump : _fluid.pumps())
 			running += pump.head > 0.0;
@@ -271,14 +267,14 @@ namespace fluidView
 			if (exchanger.heatToAir > 0) toAir += exchanger.heatToAir;
 			else fromAir -= exchanger.heatToAir;
 		}
-		ImGui::Text("networks: %d full, %d short of liquid, %d with none", full, short_, dry);
+		ImGui::Text("networks: %d full or holding gas, %d short of liquid, %d with none", full, short_, dry);
 		if (mixed > 0)
-			ImGui::TextColored(ImVec4(1.f, 0.35f, 0.35f, 1.f), "%d with mixed liquids: nothing flows (separate them, or drain a tank)", mixed);
+			ImGui::TextColored(ImVec4(1.f, 0.35f, 0.35f, 1.f), "%d with mixed contents: nothing flows (separate them, or drain a tank)", mixed);
 		ImGui::Text("liquid in tanks: %.0f of %.0f L", _fluid.totalLiquid(), capacity);
 		for (const auto& [liquid, litres] : held)
 		{
 			char text[96];
-			snprintf(text, sizeof(text), "%s: %.0f L", progression::nameOf(*liquid).c_str(), litres);
+			snprintf(text, sizeof(text), liquid->state == materialInfo::phase::gas ? "%s: %.2f %s" : "%s: %.0f %s", progression::nameOf(*liquid).c_str(), litres, liquid->unit());
 			ImGui::SameLine();
 			materialIcon::line(*liquid, text);
 		}
@@ -310,17 +306,19 @@ namespace fluidView
 		ImGui::SameLine(0.f, ImGui::CalcTextSize(" ").x);   //a space before what follows (the GUI's style has no gap)
 		const std::string names = liquidNames(_fluid, n.island);
 		if (full)
-			ImGui::TextDisabled("liquid network %d: %s, full", n.island + 1, names.c_str());
+			ImGui::TextDisabled(_fluid.islandHoldsGas(n.island) ? "gas network %d: %s" : "liquid network %d: %s, full", n.island + 1, names.c_str());
 		else if (state == fluidState::mixed)
-			ImGui::TextColored(ImVec4(1.f, 0.35f, 0.35f, 1.f), "liquid network %d: mixed liquids, %s: nothing flows", n.island + 1, names.c_str());
+			ImGui::TextColored(ImVec4(1.f, 0.35f, 0.35f, 1.f), "pipe network %d: mixed contents, %s: nothing flows", n.island + 1, names.c_str());
+		else if (state == fluidState::noLiquid)
+			ImGui::TextColored(ImVec4(1.f, 0.75f, 0.2f, 1.f), "pipe network %d: nothing in it", n.island + 1);
 		else
 			ImGui::TextColored(ImVec4(1.f, 0.75f, 0.2f, 1.f), "liquid network %d: %s, %s (has %.0f L, needs %.0f L)", n.island + 1, names.c_str(),
 				fluidStateName(state), _fluid.islandLiquid(n.island), _fluid.islandNeeds(n.island));
 		if (full)
 		{
 			const double t = _fluid.liquidTemperature(node);
-			ImGui::TextColored(toImGuiVec(thermalView::temperatureColour(t)), "liquid %.1f%sC, %.1f kPa, %.0f L here", t, degree, _fluid.pressure(node),
-				_fluid.liquidOnNode(node));
+			ImGui::TextColored(toImGuiVec(thermalView::temperatureColour(t)), _fluid.islandHoldsGas(n.island) ? "gas %.1f%sC, %.1f kPa, %.2f kg here" :
+				"liquid %.1f%sC, %.1f kPa, %.0f L here", t, degree, _fluid.pressure(node), _fluid.liquidOnNode(node));
 			for (int e = 0; e < int(_fluid.network().edges().size()); e++)
 			{
 				const networkEdge& edge = _fluid.network().edges()[e];
@@ -329,18 +327,18 @@ namespace fluidView
 				const int other = edge.a == node ? edge.b : edge.a;
 				const double outward = edge.a == node ? _fluid.flow(e) : -_fluid.flow(e);
 				const networkNode& far = _fluid.network().nodes()[other];
-				const char* direction = std::abs(outward) < 1e-4 ? "(still)" : (outward > 0 ? "out" : "in");
+				const char* direction = _fluid.still(node, outward) ? "(still)" : (outward > 0 ? "out" : "in");
 				if (edge.vertical)
-					ImGui::Text("  %s to level %d: %s %s", far.level > _level ? "up" : "down", far.level, flowText(std::abs(outward)).c_str(), direction);
+					ImGui::Text("  %s to level %d: %s %s", far.level > _level ? "up" : "down", far.level, _fluid.flowText(node, std::abs(outward)).c_str(), direction);
 				else
-					ImGui::Text("  to %d,%d: %s %s", far.tile.x, far.tile.y, flowText(std::abs(outward)).c_str(), direction);
+					ImGui::Text("  to %d,%d: %s %s", far.tile.x, far.tile.y, _fluid.flowText(node, std::abs(outward)).c_str(), direction);
 			}
 		}
 		for (const fluidTank& tank : _fluid.tanks())
 		{
 			if (tank.node == node)
-				ImGui::Text("Tank: %s %.0f of %.0f L%s", tank.liquid ? progression::nameOf(*tank.liquid).c_str() : "empty,", tank.contents, tank.capacity,
-					std::abs(tank.outflow) > 1e-4 ? (tank.outflow > 0 ? ", emptying" : ", filling") : "");
+				ImGui::Text("%s: %s %s%s", tank.gas ? "Gas tank" : "Tank", tank.liquid ? progression::nameOf(*tank.liquid).c_str() : "empty,",
+					fluidNetwork::amountText(tank).c_str(), !_fluid.still(node, tank.outflow) ? (tank.outflow > 0 ? ", emptying" : ", filling") : "");
 		}
 		for (const fluidPump& pump : _fluid.pumps())
 		{
@@ -353,7 +351,7 @@ namespace fluidView
 			else if (pump.edge < 0)
 				ImGui::TextColored(ImVec4(1.f, 0.75f, 0.2f, 1.f), "Pump (%s): nothing to push into on that side", turning::sideName(pump.side, _heading));
 			else
-				ImGui::Text("Pump (%s): %.0f kPa, %s", turning::sideName(pump.side, _heading), pump.head, flowText(pump.flow).c_str());
+				ImGui::Text("Pump (%s): %.0f kPa, %s", turning::sideName(pump.side, _heading), pump.head, _fluid.flowText(node, pump.flow).c_str());
 		}
 		for (const fluidExchanger& exchanger : _fluid.exchangers())
 		{

@@ -75,7 +75,7 @@ The key is the item's name in save files. It must start with a letter, then lett
 | `shape` | `true` for line pieces: placed as Auto, straight, corner or T (Shift+R), turned with R | `false` |
 | `draw_arms` | How the art shows its links: `"cross"` (the art is a four-way cross, cut down to the arms that actually link), `"cross_upright"` (the same, keeping an upright like a riser's), or another item's key (the art is drawn over that item's arms, e.g. a pump over `"pipe"` stubs) | as drawn |
 | `electrical` | What it does with electricity (below) | nothing |
-| `fluid` | What it does with liquid (below) | nothing |
+| `fluid` | What it does with liquid or gas (below) | nothing |
 | `thermal` | Heat capacity, walls and air ducts (below) | nothing |
 | `storage` | A container of solids: `{ litres = 1000, kg = 2000 }` (below) | not storage |
 | `items` | An item tube: `items.tube = { kg_per_s = 20 }`, or a tube riser `items.riser = { kg_per_s = 20 }` (below) | not a tube |
@@ -119,8 +119,8 @@ Loads and generators connect through a cable on their own tile.
 |---|---|
 | `fluid.pipe` | `conductance` in (L/s)/kPa for one tile (above 0, required), `litres` it holds |
 | `fluid.riser` | the same as `pipe`, and it also links to a pipe riser directly above or below |
-| `fluid.pump` | `kpa` head with nothing flowing, `flow` L/s it can push against no pressure, `conductance`, `litres`. Give it ports: one liquid `in` and one `out`; it pushes from one to the other (and R turns it). A pump with no ports takes `pushes = "UL"` / `"UR"` / `"LL"` / `"LR"` and joins pipes in line (front and back) |
-| `fluid.tank` | `litres` it holds, `conductance`, `liquid` (the liquid material it is placed full of; water if it doesn't say) |
+| `fluid.pump` | `kpa` head with nothing flowing, `flow` L/s it can push against no pressure, `conductance`, `litres`. Give it ports: one liquid `in` and one `out`; it pushes from one to the other (and R turns it). With a gas, `flow` is in L/s of it at 100 kPa. A pump with no ports takes `pushes = "UL"` / `"UR"` / `"LL"` / `"LR"` and joins pipes in line (front and back) |
+| `fluid.tank` | `litres` it holds, `conductance`, `liquid` (the liquid material it is placed full of; water if it doesn't say), `full = false` to place it empty. A gas tank gives `gas` (the gas material it is placed full of) in place of `liquid`, and `kpa`, the pressure it is full at (default 1000) |
 | `fluid.exchanger` | `watts_per_kelvin` between its tile's air and the liquid, `conductance`, `litres` |
 | `fluid.radiator` | `area_m2` radiating (both faces, required), `emissivity` 0..1 (default 0.9), `conductance`, `litres`. Outside items only, in practice (see Outside) |
 
@@ -134,6 +134,18 @@ Pipes, pumps, tanks and exchangers are perfectly insulated: only exchangers move
 - An empty tank takes whatever liquid fills it.
 - Each tank keeps its liquid and how much it holds, and saves them: `tank{@coolant=850}`, or `tank{@empty}`.
 - For testing, the tile panel can fill a tank with any liquid, or drain it.
+
+**Gases in a network.** A gas runs in the same pipes, pumps, exchangers and ports as a liquid, with its own tanks:
+
+- A gas tank takes any gas but no liquid, and a liquid tank takes any liquid but no gas. A gas and a liquid, or two gases,
+  joined up are *mixed*, and nothing flows.
+- A gas needs no filling: it spreads through its tanks and pipes however little there is, from high pressure to low.
+- It is kept in kg. Its pressure is how much is packed into how many litres, and rises as it warms. kPa are counted from
+  empty space, so 0 is nothing there.
+- A full gas tank takes no more. A pump or compressor (`fluid.pump`) packs gas in harder, one way only: gas never runs
+  back through it. It pushes with at most 50 times the pressure at its inlet, so it can't empty a tank all the way.
+- A network needs a gas tank on it somewhere: the pipes' gas is kept with the tanks.
+- Each tank saves its gas in kg: `gasTank{@oxygen=12.5}`.
 
 **Radiators** (`fluid.radiator = { area_m2 = 6, emissivity = 0.9, conductance = 1, litres = 20 }`) shed the liquid's
 heat to space as e sigma A (T^4 - Ts^4), with T the liquid's temperature and Ts deep space (-270 C). A hot radiator
@@ -263,8 +275,9 @@ ports = [
 |---|---|---|
 | `tile` | Which tile of the footprint, unturned: `[0, 0]` is its upper tile, x along the lower right, y along the lower left | `[0, 0]` |
 | `side` | The face of that tile: `"UL"`, `"UR"`, `"LL"` or `"LR"`. It must be an outside face of the machine | required |
-| `carries` | `"power"`, `"liquid"` or `"items"` (for item tubes) | required |
+| `carries` | `"power"`, `"liquid"` (liquids and gases) or `"items"` (for item tubes) | required |
 | `flow` | `"in"`, `"out"` or `"both"` (`"any"` is the same as `"both"`) | `"both"` |
+| `only` | Liquid ports: the key of the one liquid or gas it passes, e.g. `only = "oxygen"`. A machine that gives two of them needs it on its `out` ports, or the first may fill the other's pipes | anything |
 
 The game marks ports on the placement ghost, round a selected machine, and in the power, liquid and logistics views.
 Each port gets a tag labelled **In**, **Out** or **Any** (for `both`), pointing into its face, out of it, or both ways.
@@ -383,7 +396,7 @@ mass is every item's `kg` plus what its tanks and containers hold, at the items'
 - **Electric engines:** leave out `fuel` (and `exhaust_velocity`): it runs on its `electrical.load` alone, its thrust
   following the power it gets, and burns nothing (the panel's delta-v is unlimited when every main engine is
   electric). It needs the load, and a power port if it is a machine. See the Electric drive.
-- **Fuels:** any liquid material can be a fuel. A new fuel is a new `[material.<key>]` with `phase = "liquid"`; give
+- **Fuels:** any liquid or gas material can be a fuel. A new fuel is a new `[material.<key>]` with `phase = "liquid"`; give
   a tank `liquid = "<key>"` to hold it, and an engine `fuel = "<key>"` to burn it.
 - **`thrusters = { newtons, exhaust_velocity, fuel }`:** small pushes any way, through the centre of mass, for fine
   moves. Fuel through a liquid port; with no `fuel`, electric like an engine (a load drawn while they fire).
@@ -809,7 +822,7 @@ heat = 2000                      # W it gives off while working (optional; negat
 |---|---|---|
 | `name` | Shown in the tile panel's recipe list | `Recipe 1`, ... |
 | `time` | Seconds one cycle takes at full power, above 0 | required |
-| `in` | Materials a cycle takes: kg of a solid, L of a liquid | nothing |
+| `in` | Materials a cycle takes: kg of a solid or gas, L of a liquid | nothing |
 | `out` | Materials a cycle gives, the same way | nothing |
 | `heat` | W of heat it gives off while working, on top of its power's own heat | 0 |
 
@@ -831,7 +844,8 @@ A recipe needs `in`, `out` or both: a mining intake has only `out`.
 
 - **Solids** through item ports (`carries = "items"`): an `in` port takes the solids its recipe uses, an `out` port
   gives what it has made, and a `both` port does both. The item tubes treat it like a container (see `items` above).
-- **Liquids** through liquid ports, straight from and to the tanks on that pipe network (up to 2 L/s a port). It
+- **Liquids and gases** through liquid ports, straight from and to the tanks on that pipe network (up to 2 L/s of a
+  liquid or 1 kg/s of a gas a port). A gas goes to and from the nearest gas tanks, never backwards through a pump. It
   takes only from a full network of the liquid it needs, and gives only to a network holding that liquid or none yet.
 - The loader checks it has the ports it needs: a recipe that gives a liquid needs a liquid port with `flow = "out"`
   or `"both"`, and so on.
@@ -891,7 +905,7 @@ tabs = ["Floors", "Walls", "Cables"]   # tabs in this order; any others follow i
 | `phase` | `"solid"`, `"liquid"` or `"gas"` | required |
 | `colour` | `"#rrggbb"`, used in the views | white |
 | `icon` | A picture for it in the panels, e.g. `"tiles/parts/chips.png"`. Any size, on a clear background; the empty edges are cut off | a square of its `colour` |
-| `density` | kg/m3 (solids: as they pack, gaps included) | required |
+| `density` | kg/m3 (solids: as they pack, gaps included; gases: at 100 kPa and 20 C) | required |
 | `heat_capacity` | J/(kg K) | required |
 
 Liquids are what pipes and tanks hold. Their heat per litre (`heat_capacity` x `density` / 1000: water 4180

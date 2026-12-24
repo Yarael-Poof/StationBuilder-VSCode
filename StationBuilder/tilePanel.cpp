@@ -143,10 +143,10 @@ namespace
 			const double rising = _fluid.flow(_edge);
 			if (!full)
 				ImGui::Text("%s: linked to level %d, not full", _way, _other);
-			else if (std::abs(rising) < 1e-4)
+			else if (_fluid.still(node, rising))
 				ImGui::Text("%s: linked to level %d, still", _way, _other);
 			else
-				ImGui::Text("%s: linked to level %d, %.2f L/s %s", _way, _other, std::abs(rising), rising > 0 ? "rising" : "falling");
+				ImGui::Text("%s: linked to level %d, %s %s", _way, _other, _fluid.flowText(node, std::abs(rising)).c_str(), rising > 0 ? "rising" : "falling");
 		});
 	}
 
@@ -183,9 +183,11 @@ namespace
 			std::string names;
 			for (const materialInfo* liquid : _fluid.islandLiquidTypes(island))
 				names += (names.empty() ? "" : " and ") + progression::nameOf(*liquid);
-			ImGui::TextColored(red, "mixed liquids: %s", names.c_str());
+			ImGui::TextColored(red, "mixed contents: %s", names.c_str());
 			ImGui::TextColored(red, "nothing flows until they are separated, or a tank is drained");
 		}
+		else if (state == fluidState::noLiquid)
+			ImGui::TextColored(amber, "nothing in its pipes: no tank on them holds anything");
 		else if (state != fluidState::filled)
 			ImGui::TextColored(amber, "%s: has %.0f L, needs %.0f L", fluidStateName(state), _fluid.islandLiquid(island), _fluid.islandNeeds(island));
 		if (_type.fluid.tank)
@@ -196,11 +198,16 @@ namespace
 				if (tank.node != node || seen++ != _tankIndex)
 					continue;
 				if (tank.liquid)
-					materialIcon::line(*tank.liquid, progression::nameOf(*tank.liquid) + ": " + std::to_string(int(std::round(tank.contents))) + " of " +
-						std::to_string(int(std::round(tank.capacity))) + " L" +
-						(std::abs(tank.outflow) > 1e-4 ? (tank.outflow > 0 ? ", emptying" : ", filling") : ""));
+					materialIcon::line(*tank.liquid, progression::nameOf(*tank.liquid) + ": " + fluidNetwork::amountText(tank) +
+						(!_fluid.still(node, tank.outflow) ? (tank.outflow > 0 ? ", emptying" : ", filling") : ""));
+				else if (tank.gas)
+					ImGui::TextDisabled("empty (%.0f L, holds a gas up to %.0f kPa)", tank.capacity, tank.fullPressure);
 				else
 					ImGui::TextDisabled("empty (holds %.0f L)", tank.capacity);
+				if (!tank.gas && _fluid.islandHoldsGas(island))
+					ImGui::TextColored(amber, "a liquid tank: the gas in its pipes can't go in it");
+				else if (tank.gas && _fluid.islandLiquidType(island) && !_fluid.islandHoldsGas(island))
+					ImGui::TextColored(amber, "a gas tank: the liquid in its pipes can't go in it");
 			}
 		}
 		else if (const materialInfo* liquid = _fluid.islandLiquidType(island))
@@ -226,13 +233,17 @@ namespace
 				if (!pump.switchedOn)
 					ImGui::TextDisabled("switched off");
 				else if (state == fluidState::mixed)
-					ImGui::TextColored(red, "can't pump: mixed liquids in its network");
+					ImGui::TextColored(red, "can't pump: mixed contents in its network");
 				else if (pump.powerFraction <= 0.0)
 					ImGui::TextColored(red, "no power: it needs a cable on its tile, on a live network");
 				else if (pump.edge < 0)
 					ImGui::TextColored(amber, "nothing on its %s side to push into", turning::sideName(pump.side, _heading));
 				else
-					ImGui::Text("pushing %s: %.0f kPa, %.2f L/s", turning::sideName(pump.side, _heading), pump.head, pump.flow);
+					ImGui::Text("pushing %s: %.0f kPa, %s", turning::sideName(pump.side, _heading), pump.head, _fluid.flowText(node, pump.flow).c_str());
+				if (pump.head > 0.0 && _fluid.islandHoldsGas(island) && pump.mode == fluidPump::gasMode::shut)
+					ImGui::TextColored(amber, "as far as it can push: the pressure past it is too high");
+				else if (pump.head > 0.0 && _fluid.islandHoldsGas(island) && pump.mode == fluidPump::gasMode::thin)
+					ImGui::TextDisabled("little gas is reaching it");
 			}
 		}
 		if (_type.fluid.exchange > 0.0)
@@ -246,7 +257,7 @@ namespace
 				ImGui::Text("cooling the air by %s", powerView::formatPower(-watts).c_str());
 		}
 		if (state == fluidState::filled && !_type.fluid.tank)
-			ImGui::TextDisabled("liquid %.1f\xC2\xB0" "C, %.1f kPa", _fluid.liquidTemperature(node), _fluid.pressure(node));
+			ImGui::TextDisabled("%s %.1f\xC2\xB0" "C, %.1f kPa", _fluid.islandHoldsGas(island) ? "gas" : "liquid", _fluid.liquidTemperature(node), _fluid.pressure(node));
 	}
 
 	//live readings for a load: how much of its rated power it is getting
@@ -621,14 +632,14 @@ void tilePanel::tankControls(tileObject* _tank, isometricLevel* _level, float _s
 	std::vector<const materialInfo*> liquids;
 	for (const materialInfo& material : materialCatalogue())
 	{
-		if (material.state == materialInfo::phase::liquid && !material.removed)
+		if (_tank->type && fluid::tankTakes(_tank->type->fluid, material) && !material.removed)
 			liquids.push_back(&material);
 	}
 	if (liquids.empty() || !_tank->type)
 		return;
 	//the liquid to fill it with: the one picked, or else what it holds (or was made for)
 	const materialInfo* chosen = findMaterial(fillLiquid);
-	if (!chosen || chosen->removed || chosen->state != materialInfo::phase::liquid)
+	if (!chosen || chosen->removed || !fluid::tankTakes(_tank->type->fluid, *chosen))
 	{
 		chosen = findMaterial(_tank->contents().empty() ? _tank->type->fluid.liquid : _tank->contents().front().material);
 		if (!chosen)
@@ -658,7 +669,7 @@ void tilePanel::tankControls(tileObject* _tank, isometricLevel* _level, float _s
 		}
 		else
 		{
-			_tank->setContents(chosen->key, _tank->type->fluid.capacity);
+			_tank->setContents(chosen->key, fluid::fullAmount(_tank->type->fluid, *chosen));
 			_level->markChanged();   //the liquid network reads it back from the tank
 			tankMessage.clear();
 		}
@@ -875,6 +886,8 @@ void tilePanel::processorControls(tileObject* _machine, isometricLevel* _level, 
 	uiTheme::progressBar(float(std::clamp(_machine->progress, 0.0, 1.0)), ImVec2(260.f * _scale, 0.f), text);
 	if (state && (state->liquidIn > 1e-6 || state->liquidOut > 1e-6))
 		ImGui::Text("liquid: %.2f L/s in, %.2f L/s out", state->liquidIn, state->liquidOut);
+	if (state && (state->gasIn > 1e-9 || state->gasOut > 1e-9))
+		ImGui::Text("gas: %.3f kg/s in, %.3f kg/s out", state->gasIn, state->gasOut);
 	if (_items)
 	{
 		const double rate = _items->rateOf(*_machine);
@@ -885,14 +898,14 @@ void tilePanel::processorControls(tileObject* _machine, isometricLevel* _level, 
 	//its buffers: each holds up to a couple of cycles' worth
 	auto bufferLine = [&](const std::string& _key, double _have, double _perCycle) {
 		const materialInfo* material = findMaterial(_key);
-		const bool liquid = material && material->state == materialInfo::phase::liquid;
+		const char* unit = material ? material->unit() : "kg";
 		char line[160];
 		if (_perCycle > 0.0)
-			snprintf(line, sizeof(line), "%s: %.1f of %.0f %s", material ? progression::nameOf(*material).c_str() : _key.c_str(), _have,
-				_perCycle * recipes::bufferCycles, liquid ? "L" : "kg");
+			snprintf(line, sizeof(line), "%s: %.4g of %.4g %s", material ? progression::nameOf(*material).c_str() : _key.c_str(), _have,
+				_perCycle * recipes::bufferCycles, unit);
 		else
 			snprintf(line, sizeof(line), "%s: %.1f %s (not used now: it goes back out)", material ? progression::nameOf(*material).c_str() : _key.c_str(), _have,
-				liquid ? "L" : "kg");
+				unit);
 		if (material)
 			materialIcon::line(*material, line);
 		else

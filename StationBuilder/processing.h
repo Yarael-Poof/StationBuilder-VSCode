@@ -16,6 +16,7 @@ class thermalNetwork;
 namespace processingTuning
 {
 	const double liquidRate = 2.0;     //L/s each of a machine's liquid ports can take in or give out
+	const double gasRate = 1.0;        //kg/s of a gas, the same way
 	const double hotBand = 2.0;        //C: a machine stopped for being too hot starts again this far below its limit
 	const double minimumPower = 0.05;  //below this share of its rated power a machine makes no progress at all
 	const double fullPower = 0.9;      //from this share up it counts as working normally (below: low power)
@@ -52,8 +53,10 @@ struct processorState
 	double speed = 0.0;                 //how fast its cycle runs, 0..1 of full speed
 	double heat = 0.0;                  //W its recipe gives off right now (its power's heat is the electrical side's)
 	double temperature = 0.0;           //C, the hottest air on its tiles (NaN with no air)
-	double liquidIn = 0.0;              //L/s taken in through its liquid ports this tick
+	double liquidIn = 0.0;              //L/s of liquids taken in through its liquid ports this tick
 	double liquidOut = 0.0;             //L/s given out through them
+	double gasIn = 0.0;                 //kg/s of gases taken in through them, and given out
+	double gasOut = 0.0;
 	bool hot = false;                   //stopped for heat (it starts again hotBand below its limit)
 	bool idle = false;                  //its power is switched off while it has nothing to do
 	bool electrical = false;            //it uses power

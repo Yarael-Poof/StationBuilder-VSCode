@@ -460,6 +460,7 @@ void world::moveLiquid(dockLink& _link, const dockPoint& _shipDock, const dockPo
 {
 	_link.liquidRate = 0.0;
 	_link.liquidNote.clear();
+	_link.movesGas = false;
 	if (_link.liquid == 0)
 		return;
 	vessel& giverVessel = _link.liquid > 0 ? *_link.host : *_link.ship;
@@ -487,7 +488,8 @@ void world::moveLiquid(dockLink& _link, const dockPoint& _shipDock, const dockPo
 		_link.liquidNote = giverVessel.name + " has " + progression::nameOf(*liquid) + ", " + takerVessel.name + " " + progression::nameOf(*theirs) + ": they don't mix";
 		return;
 	}
-	const double got = giverVessel.liquid.takeLiquid(giverNode, *liquid, dockTuning::liquidRate * _dt);
+	_link.movesGas = liquid->state == materialInfo::phase::gas;
+	const double got = giverVessel.liquid.takeLiquid(giverNode, *liquid, (_link.movesGas ? dockTuning::gasRate : dockTuning::liquidRate) * _dt);
 	const double put = got > 0.0 ? takerVessel.liquid.putLiquid(takerNode, *liquid, got) : 0.0;
 	if (put < got)
 		giverVessel.liquid.putLiquid(giverNode, *liquid, got - put);

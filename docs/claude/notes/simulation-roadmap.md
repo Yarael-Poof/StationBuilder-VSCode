@@ -24,6 +24,12 @@ the menu; art by tools/art/roof_art.py, to be painted over). On terrain only roo
 player in such a room counts as inside, and roofs come off while a tool or a view is on.
 Liquids/cooling (section D: tanks, pipes, pumps, heat exchangers) finished 2026-11-15; the user's stated goal is cooling generators and future components. Open: pipes between levels, freezing/boiling, liquid-cooled components, saving tank contents. The user is happy to have a whole lettered section done in one run.
 
+Gases (24 Dec 2026, the owner: "for fuel and processing and making intermediate products. Not for breathing, but I might add
+that later"): they run in the liquid pipes and ports, a network holding one liquid or one gas, with tanks of their own
+(`fluid.tank` with `gas`, `kpa`). Kept in kg; pressure from kg, litres and temperature; solved in `fluidNetwork::solveGas`,
+apart from the liquids. Pumps push a gas one way only. Checks: tests/gas_test.cpp. Room air would be a system of its own
+that joins these pipes through vents.
+
 User decisions (2026-11-14):
 - Generator per-item settings: on/off + output voltage only. Frequency stays separate items (50 Hz / 60 Hz); rating fixed.
 - Risers link only when both levels have a riser on the same tile.

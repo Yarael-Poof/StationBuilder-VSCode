@@ -125,7 +125,7 @@ namespace guide
 					{ "", "Tiles are coloured by temperature. A marked edge is open to space: build a wall there to stop the leak." },
 				} },
 				{ "Liquid", {
-					{ "", "Pipes are coloured by the liquid's temperature, and dots show it flowing. Tiles are tinted by the liquid in them: faint, there is not enough of it; red, liquids are mixed." },
+					{ "", "Pipes are coloured by the liquid's temperature, and dots show it flowing. Tiles are tinted by the liquid in them: faint, there is not enough of it; red, its contents are mixed. A gas runs in the same pipes, but keeps to gas tanks, and flows however little there is." },
 					{ "", "Bars are tank levels. Arrows are pumps." },
 				} },
 				{ "Items", {
